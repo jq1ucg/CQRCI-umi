@@ -3422,7 +3422,7 @@ begin
        if old_version < 21 then    //ignorelog to pass by update on defined log
       begin                        //ignore is binary flag (1) in order
         trQ1.StartTransaction;     //HamQTH,CLublog,Hrdlog,Udplog,Qrzlog -> %11111 (Hamlog is MSB, Qrzlog LSB)
-        Q1.SQL.Text := 'alter table log_changes add ignorelog int(1) default 0';
+        Q1.SQL.Text := 'alter table log_changes add column if not exists ignorelog int(1) default 0';
         if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
         Q1.ExecSQL;
         trQ1.Commit
