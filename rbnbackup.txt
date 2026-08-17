@@ -1,0 +1,211 @@
+procedure TfrmRbnMonitor.sgRbnDblClick(Sender: TObject);
+var i:Double;
+    f:TFormatSettings;
+    sFreq: String;
+    sSafeCall: AnsiString; // ★変化点：メモリ干渉を防ぐための安全な AnsiString ローカル変数
+    sSafeMode: AnsiString; // ★変化点：メモリ干渉を防ぐための安全な AnsiString ローカル変数
+begin
+  //if (sgRbn.Cells[1,sgRbn.Row]<>'Freq') then  //easy way, but works only with header
+  f := DefaultFormatSettings;
+  f.DecimalSeparator := '.';
+//  if TryStrToFloat( sgRbn.Cells[1,sgRbn.Row],i,f) then
+//    frmNewQSO.NewQSOFromSpot(sgRbn.Cells[2,sgRbn.Row],sgRbn.Cells[1,sgRbn.Row],sgRbn.Cells[3,sgRbn.Row],True);
+
+  sFreq := Trim(sgRbn.Cells[2, sgRbn.Row]); // Freq列 = 2
+  if (sgRbn.Row >= sgRbn.FixedRows) and TryStrToFloat(sFreq, i, f) then
+  begin
+    // ★変化点：StringGridのセルバッファから、ローカルの AnsiString 変数へ明示的に文字をコピー
+    sSafeCall := AnsiString(Trim(sgRbn.Cells[3, sgRbn.Row]));  // DXコールサイン列 = 3
+    sSafeMode := AnsiString(Trim(sgRbn.Cells[4, sgRbn.Row]));  // Mode列 = 4
+
+    // ★変化点：参照カウンタを切り離し、メモリ空間を完全に物理隔離・一意化する
+    UniqueString(sSafeCall);
+    UniqueString(sSafeMode);
+
+    // ★変化点：完全に隔離が確定した安全な文字列を引数に指定し、NewQSOウインドウへ転送
+    frmNewQSO.NewQSOFromSpot(
+      String(sSafeCall),
+      sFreq,
+      String(sSafeMode),
+      True
+    );
+  end; // ★ if 文の閉じ
+		
+  frmRbnMonitor.Caption:= 'RBN Monitor';
+  NoScroll:=false;
+  
+ // if Assigned(frmNewQSO) and frmNewQSO.dbgrdQSOBefore.Visible then
+ // begin
+ //   frmNewQSO.acShowRecentQSOsExecute(nil); // 一旦リフレッシュ（非表示化）
+ //   frmNewQSO.acShowRecentQSOsExecute(nil); // 正規55カラムのみで安全に再描画
+ // end;
+  
+ // if not frmNewQSO.dbgrdQSOBefore.Visible then
+   // frmNewQSO.acShowRecentQSOsExecute(nil);
+    
+   // if Assigned(frmNewQSO) and frmNewQSO.dbgrdQSOBefore.Visible then
+   // frmNewQSO.dbgrdQSOBefore.Invalidate;
+  
+end;
+
+
+
+
+
+
+
+
+
+
+procedure TfrmRbnMonitor.sgRbnDblClick(Sender: TObject);
+var i:Double;
+    f:TFormatSettings;
+    sSafeFreq: AnsiString;
+    sSafeCall: AnsiString; // ★変化点：メモリ干渉を防ぐための安全な AnsiString ローカル変数
+    sSafeMode: AnsiString; // ★変化点：メモリ干渉を防ぐための安全な AnsiString ローカル変数
+    iRow  : Integer;
+begin
+  //if (sgRbn.Cells[1,sgRbn.Row]<>'Freq') then  //easy way, but works only with header
+  f := DefaultFormatSettings;
+  f.DecimalSeparator := '.';
+//  if TryStrToFloat( sgRbn.Cells[1,sgRbn.Row],i,f) then
+//    frmNewQSO.NewQSOFromSpot(sgRbn.Cells[2,sgRbn.Row],sgRbn.Cells[1,sgRbn.Row],sgRbn.Cells[3,sgRbn.Row],True);
+
+ // sFreq := AnsiString(Trim(sgRbn.Cells[2, sgRbn.Row])); // Freq列 = 2
+ // UniqueString(sSafeFreq);
+  //if (sgRbn.Row >= sgRbn.FixedRows) and TryStrToFloat(sFreq, i, f) then
+  if (iRow >= sgRbn.FixedRows) and (iRow < sgRbn.RowCount) then
+  begin
+    // ★変化点：StringGridのセルバッファから、ローカルの AnsiString 変数へ明示的に文字をコピー
+  	  sFreq := AnsiString(Trim(sgRbn.Cells[2, sgRbn.Row])); // Freq列 = 2
+  	  sSafeCall := AnsiString(Trim(sgRbn.Cells[3, sgRbn.Row]));  // DXコールサイン列 = 3
+  	  sSafeMode := AnsiString(Trim(sgRbn.Cells[4, sgRbn.Row]));  // Mode列 = 4
+
+    // ★変化点：参照カウンタを切り離し、メモリ空間を完全に物理隔離・一意化する
+ 	  UniqueString(sSafeFreq);
+  	  UniqueString(sSafeCall);
+  	  UniqueString(sSafeMode);
+
+    // ★変化点：完全に隔離が確定した安全な文字列を引数に指定し、NewQSOウインドウへ転送
+ 	   frmNewQSO.NewQSOFromSpot(
+ 	     String(sSafeCall),
+  	    //sFreq,
+  	    String(sSafeFreq),
+   	   String(sSafeMode),
+   	   True
+  	  );
+  	end; // ★ if 文の閉じ
+		
+  frmRbnMonitor.Caption:= 'RBN Monitor';
+  NoScroll:=false;
+  
+ // if Assigned(frmNewQSO) and frmNewQSO.dbgrdQSOBefore.Visible then
+ // begin
+ //   frmNewQSO.acShowRecentQSOsExecute(nil); // 一旦リフレッシュ（非表示化）
+ //   frmNewQSO.acShowRecentQSOsExecute(nil); // 正規55カラムのみで安全に再描画
+ // end;
+  
+ // if not frmNewQSO.dbgrdQSOBefore.Visible then
+   // frmNewQSO.acShowRecentQSOsExecute(nil);
+    
+   // if Assigned(frmNewQSO) and frmNewQSO.dbgrdQSOBefore.Visible then
+   // frmNewQSO.dbgrdQSOBefore.Invalidate;
+  
+end;
+
+
+______________ fNewQSO
+function CleanStr(const S: string): string;
+var
+  i: Integer;
+begin
+  Result := '';
+  for i := 1 to Length(S) do
+  begin
+    if (ord(S[i]) >= 32) or (ord(S[i]) = 0) then
+      if S[i] in [#0..#31] then continue else Result := Result + S[i];
+  end;
+  Result := Trim(Result);
+end;
+
+
+
+
+
+
+
+
+
+procedure TfrmMain.FormShow(Sender: TObject);
+begin
+  dlgOpen.InitialDir := dmData.HomeDir;
+  dlgSave.InitialDir := dmData.HomeDir;
+  dmUtils.LoadFontSettings(Self);
+  InRefresh      := False;
+  sbMain.Visible := False;  //without this workaround statusbar was hidden
+  sbMain.Visible := True;   // and after resize windows was visible again
+
+  dmData.qCQRLOG.Close;
+  dmData.qCQRLOG.SQL.Text := 'select * from view_cqrlog_main_by_qsodate LIMIT '+IntToStr(cDB_LIMIT)+' OFFSET 0';
+  dmData.qCQRLOG.Open;
+
+  sbMain.Panels[2].Text := '';
+  dmData.IsFilter       := False;
+  dmData.IsSFilter      := False;
+
+
+  dbgrdMain.DataSource   := dmData.dsrMain;
+  dbtComment.DataSource  := dmData.dsrMain;
+  dbtLoTWQSLS.DataSource := dmData.dsrMain;
+  dbtLoTWQSLR.DataSource := dmData.dsrMain;
+  dbtAward.DataSource    := dmData.dsrMain;
+  dbtQSLSDate.DataSource := dmData.dsrMain;
+  dbtQSLRDate.DataSource := dmData.dsrMain;
+  dbtComment.DataField   := 'remarks';
+  dbtLoTWQSLS.DataField  := 'lotw_qslsdate';
+  dbtLoTWQSLR.DataField  := 'lotw_qslrdate';
+  dbtAward.DataField     := 'award';
+  dbtQSLSDate.DataField  := 'qsls_date';
+  dbtQSLRDate.DataField  := 'qslr_date';
+
+  lblDist.Caption := '';
+  lblSumDist.Caption := '';
+  lblLongest.Caption := '';
+
+  sbMain.Panels[1].Text := 'Ver. ' + dmData.VersionString;
+  tmrTime.Enabled := True;
+
+  ShowFields;
+
+  {
+  if dmData.Ascening then
+    dmData.qCQRLOG.Last
+  else
+    dmData.qCQRLOG.First;
+  }
+  RefreshQSODXCCCount;
+
+  Repaint;
+  sbMain.Visible := False;  //without this workaround statusbar was hidden
+  sbMain.Visible := True;   // and after resize windows was visible again
+
+  toolMain.Visible   := cqrini.ReadBool('Main', 'Toolbar', True);
+  pnlButtons.Visible := cqrini.ReadBool('Main', 'Buttons', True);
+  pnlDetails.Visible := cqrini.ReadBool('Main', 'Details', True);
+  pnlProfile.Visible := cqrini.ReadBool('Main', 'Profile', True);
+
+  if pnlProfile.Visible then
+    lblProf.Constraints.MaxWidth:=Self.Width - lblProfile.Width -20;
+
+  dmUtils.LoadWindowPos(Self);
+
+  CheckAttachment;
+  mnuShowButtons.Checked := pnlButtons.Visible;
+  mnuShowToolBar.Checked := toolMain.Visible;
+  mnuShowDetails.Checked := pnlDetails.Visible;
+  //Sets AutoSizeColumns to saved value
+  acAutoSizeColumnsExecute(nil);
+  acToggleOnTopExecute(nil);
+  idlist:='';
+  Self.Caption:=dmUtils.GetNewQSOCaption('');
+end;

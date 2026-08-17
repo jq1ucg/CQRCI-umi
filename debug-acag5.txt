@@ -1,0 +1,39 @@
+
+Cqrlog_Improved Ver:CI_(143)_KN_QT6 Build:1 Date:2026-07-30 LCL Version: 4.99.0.0
+
+**** DEBUG LEVEL 255 ****
+
+OS:
+Linux version 6.18.38-current-rockchip64 (build@armbian) (aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT Sat Jul  4 11:44:22 UTC 2026
+SSL libraries:
+   libssl.so
+   libcrypto.so
+Loaded 226893 LoTW users
+Loaded 195792 eQSL users
+loading master.scp into aSCP[0]
+Loaded 5742 SCP calls
+*
+User home directory:    /home/ao/
+Program home directory: /home/ao/.config/cqrlog/
+Data directory:         /home/ao/.config/cqrlog/database/
+Memebers directory:     /home/ao/.config/cqrlog/members/
+ZIP code directory:     /usr/local/share/cqrlog/zipcodes/
+Binary dir:             /usr/local/bin/
+Shaqt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+re dir:              /usr/local/share/cqrlog/
+*
+56 us states loaded
+Closing DXCluster window
+Closing GrayLine window
+Closing TRXControl window
+End dmDXCC
+Complete end dmDXCC
+Closing dDXCC
+Closing dData

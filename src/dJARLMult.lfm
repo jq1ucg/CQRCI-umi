@@ -1,0 +1,12 @@
+object dmJARLMult: TdmJARLMult
+  OldCreateOrder = False
+  Height = 240
+  Width = 320
+  object TimerInit: TTimer
+    Enabled = False
+    Interval = 100
+    OnTimer = TimerInitTimer
+    left = 40
+    top = 32
+  end
+end

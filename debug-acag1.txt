@@ -1,0 +1,1230 @@
+
+Cqrlog_Improved Ver:CI_(143)_KN_QT6 Build:1 Date:2026-07-30 LCL Version: 4.99.0.0
+
+**** DEBUG LEVEL 1 ****
+
+OS:
+Linux version 6.18.38-current-rockchip64 (build@armbian) (aarch64-linux-gnu-gcc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #1 SMP PREEMPT Sat Jul  4 11:44:22 UTC 2026
+SSL libraries:
+   libssl.so
+   libcrypto.so
+Loaded 226893 LoTW users
+Loaded 195792 eQSL users
+loading master.scp into aSCP[0]
+Loaded 5742 SCP calls
+*
+User home directory:    /home/ao/
+Program home directory: /home/ao/.config/cqrlog/
+Data directory:         /home/ao/.config/cqrlog/database/
+Memebers directory:     /home/ao/.config/cqrlog/members/
+ZIP code directory:     /usr/local/share/cqrlog/zipcodes/
+Binary dir:             /usr/local/bin/
+Shareqt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+ dir:              /usr/local/share/cqrlog/
+*
+56 us states loaded
+select * from tables where table_schema = 'cqrlog_common'
+
+SELECT log_nr,log_name FROM cqrlog_common.log_list order by log_nr
+
+use cqrlog001
+
+use cqrlog001
+
+use cqrlog001
+
+use cqrlog001
+
+use cqrlog001
+
+use cqrlog001
+
+SELECT * FROM cqrlog_config
+
+select * from db_version
+
+[UpgradeMainDatabase] Old version: 21  cDB_MAIN_VER: 21
+select * from cqrlog_common.db_version
+
+SELECT * FROM cqrlog_common.dxcc_ref ORDER BY ADIF
+
+SELECT * FROM cqrlog_common.dxcc_ref ORDER BY ADIF
+
+SELECT * FROM cqrlog_common.bands 
+
+
+Settings:
+-----------------------------------------------------
+RigCtldPath:/usr/local/bin/rigctld
+RigCtldArgs:-m 2 -t 54532   --set-conf=serial_parity=None
+RunRigCtld: FALSE
+RigDevice:  
+RigCtldPort:54532
+RigCtldHost:127.0.0.1
+RigPoll:    1000
+RigSendCWR: FALSE
+RigChkVfo   TRUE
+RigId:      2
+
+Not started rigctld process. (Run is set FALSE)
+Waiting for rigctld Poll 1 @ 127.0.0.1:54532
+Connecting to rigctld Poll (OnConnect)
+Connected to rigctld Poll (RigConnected)
+Polling - allowcommand:12
+
+Rig init sending: +\chk_vfo
+Sent :10 TRUE
+Msg from rig:CHKVFO: 0
+"--vfo" checked:0 using VfoString:
+Polling - allowcommand:11
+
+Rig init sending: +\dump_caps
+Sent :12 TRUE
+Msg from rig:DUMP_CAPS:|CAPS DUMP FOR MODEL: 3078|MODEL NAME: IC-7610|MFG NAME: ICOM|HAMLIB VERSION: HAMLIB 5.0.0~GIT 2026-08-02T02:56:16Z SHA=E08E3978F 64-BIT|BACKEND VERSION: 20250517.15|BACKEND COPYRIGHT: LGPL|BACKEND STATUS: STABLE|RIG TYPE: OTHER RECEIVER TRANSMITTER TRANSCEIVER |PTT TYPE: NONE|DCD TYPE: RIG CAPABLE|PORT TYPE: RS-232|SERIAL SPEED: 300..115200 BAUD, 8N1, CTRL=NONE|WRITE DELAY: 0MS, TIMEOUT 1000MS, 3 RETRY|POST WRITE DELAY: 0MS|HAS TARGETABLE VFO: Y|TARGETABLE FEATURES: FREQ MODE SPECTRUM|HAS ASYNC DATA SUPPORT: Y|ANNOUNCE: 0X0|MAX RIT: -9.999KHZ/+9.999KHZ|MAX XIT: -9.999KHZ/+9.999KHZ|MAX IF-SHIFT: -0.0KHZ/+0.0KHZ|PREAMP: 12DB 20DB|ATTENUATOR: 6DB 12DB 18DB|AGC LEVELS: 2=FAST 5=MEDIUM 3=SLOW|CTCSS: 67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1 HZ, 50 TONES|DCS: NONE|GET FUNCTIONS: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC |SET FUNCTIONS: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC |EXTRA FUNCTIONS:| DIGI_SEL|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: DIGI-SEL ENABLE|  TOOLTIP: | IPP|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: IP PLUS|  TOOLTIP: | TX_INHIBIT|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: TX INHIBIT|  TOOLTIP: | DPP|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: DIGITAL PRE DISTORTION-SEL ENABLE|  TOOLTIP: | ICPW2|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: ICOM PW2 ENABLE|  TOOLTIP: |GET LEVEL: PREAMP(0..0/0) ATT(0..0/0) VOXDELAY(0..20/1) AF(0.000000..0.000000/0.000000) RF(0.000000..0.000000/0.000000) SQL(0.000000..0.000000/0.000000) NR(0.000000..0.000000/0.000000) PBT_IN(0.000000..0.000000/0.000000) PBT_OUT(0.000000..0.000000/0.000000) CWPITCH(300..900/1) RFPOWER(0.000000..0.000000/0.000000) MICGAIN(0.000000..0.000000/0.000000) KEYSPD(6..48/1) COMP(0.000000..0.000000/0.000000) AGC(0..0/0) BKINDL(0..0/0) BAL(0.000000..0.000000/0.000000) VOXGAIN(0.000000..0.000000/0.000000) ANTIVOX(0.000000..0.000000/0.000000) RAWSTR(0..255/0) SWR(0.000000..0.000000/0.000000) ALC(0.000000..0.000000/0.000000) STRENGTH(0..0/0) RFPOWER_METER(0.000000..0.000000/0.000000) COMP_METER(0.000000..0.000000/0.000000) VD_METER(0.000000..0.000000/0.000000) ID_METER(0.000000..0.000000/0.000000) NOTCHF_RAW(0.000000..0.000000/0.000000) MONITOR_GAIN(0.000000..0.000000/0.000000) NB(0.000000..0.000000/0.000000) RFPOWER_METER_WATTS(0.000000..0.000000/0.000000) SPECTRUM_MODE(0..0/0) SPECTRUM_SPAN(0..0/0) SPECTRUM_EDGE_LOW(0..0/0) SPECTRUM_EDGE_HIGH(0..0/0) SPECTRUM_SPEED(0..2/1) SPECTRUM_REF(-30.000000..10.000000/0.500000) SPECTRUM_AVG(0..3/1) AGC_TIME(0.000000..0.000000/0.000000) |SET LEVEL: PREAMP(0..0/0) ATT(0..0/0) VOXDELAY(0..20/1) AF(0.000000..0.000000/0.000000) RF(0.000000..0.000000/0.000000) SQL(0.000000..0.000000/0.000000) NR(0.000000..0.000000/0.000000) PBT_IN(0.000000..0.000000/0.000000) PBT_OUT(0.000000..0.000000/0.000000) CWPITCH(300..900/1) RFPOWER(0.000000..0.000000/0.000000) MICGAIN(0.000000..0.000000/0.000000) KEYSPD(6..48/1) COMP(0.000000..0.000000/0.000000) AGC(0..0/0) BKINDL(0..0/0) BAL(0.000000..0.000000/0.000000) VOXGAIN(0.000000..0.000000/0.000000) ANTIVOX(0.000000..0.000000/0.000000) NOTCHF_RAW(0.000000..0.000000/0.000000) MONITOR_GAIN(0.000000..0.000000/0.000000) NB(0.000000..0.000000/0.000000) SPECTRUM_MODE(0..0/0) SPECTRUM_SPAN(0..0/0) SPECTRUM_EDGE_LOW(0..0/0) SPECTRUM_EDGE_HIGH(0..0/0) SPECTRUM_SPEED(0..2/1) SPECTRUM_REF(-30.000000..10.000000/0.500000) SPECTRUM_AVG(0..3/1) AGC_TIME(0.000000..0.000000/0.000000) |EXTRA LEVELS:| DIGI_SEL_LEVEL|  TYPE: NUMERIC|  DEFAULT: |  LABEL: DIGI-SEL LEVEL|  TOOLTIP: |  RANGE: 0.000000..255.000000/1.000000| DRIVE_GAIN|  TYPE: NUMERIC|  DEFAULT: |  LABEL: DRIVE GAIN|  TOOLTIP: |  RANGE: 0.000000..255.000000/1.000000| SPECTRUM_SELECT|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE MAIN/SUB|  TOOLTIP: |  VALUES: 0="MAIN" 1="SUB"| SPECTRUM_DUAL|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE SINGLE/DUAL|  TOOLTIP: |  VALUES: 0="SINGLE" 1="DUAL"| SPECTRUM_EDGE|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE EDGE|  TOOLTIP: EDGE SELECTION FOR FIXED SCOPE MODE|  VALUES: 0="1" 1="2" 2="3" 3="4"| SPECTRUM_TX|  TYPE: CHECKBUTTON|  DEFAULT: |  LABEL: SPECTRUM SCOPE TX OPERATION|  TOOLTIP: | SPECTRUM_CENTER|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE CENTER FREQUENCY TYPE|  TOOLTIP: |  VALUES: 0="FILTER CENTER" 1="CARRIER POINT CENTER" 2="CARRIER POINT CENTER (ABS. FREQ.)"| SPECTRUM_VBW|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE VBW|  TOOLTIP: VIDEO BAND WIDTH|  VALUES: 0="NARROW" 1="WIDE"| SPECTRUM_RBW|  TYPE: COMBO|  DEFAULT: |  LABEL: SPECTRUM SCOPE RBW|  TOOLTIP: RESOLUTION BAND WIDTH|  VALUES: 0="WIDE" 1="MID" 2="NARROW"|GET PARAMETERS: ANN(0..2/1) BACKLIGHT(0..1/0.004) BEEP(0..1/1) TIME(0..86399/1) |SET PARAMETERS: ANN(0..2/1) BACKLIGHT(0..1/0.004) BEEP(0..1/1) TIME(0..86399/1) |EXTRA PARAMETERS:|MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR|VFO LIST: SUB MAIN MEM |VFO OPS: CPY XCHG FROM_VFO TO_VFO MCL TUNE |SCAN OPS: MEM PRIO PROG DELTA VFO |NUMBER OF BANKS: 0|MEMORY NAME DESC SIZE: 0|MEMORIES:| 1..99:    MEM|   MEM CAPS: | 100..101:    EDGE|   MEM CAPS: | 1..8:    VOICE|   MEM CAPS: | 1..8:    MORSE|   MEM CAPS: |TX RANGES #1 FOR ITU1:| 1810000 HZ - 2000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 3500000 HZ - 3800000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 7000000 HZ - 7200000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 10100000 HZ - 10150000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 14000000 HZ - 14350000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 18068000 HZ - 18168000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 21000000 HZ - 21450000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 24890000 HZ - 24990000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 28000000 HZ - 29700000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 50000000 HZ - 54000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 1810000 HZ - 2000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 3500000 HZ - 3800000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 7000000 HZ - 7200000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 10100000 HZ - 10150000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 14000000 HZ - 14350000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 18068000 HZ - 18168000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 21000000 HZ - 21450000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 24890000 HZ - 24990000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 28000000 HZ - 29700000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 50000000 HZ - 54000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W|RX RANGES #1 FOR TBD:| 30000 HZ - 60000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |TX RANGES #2 FOR TBD:| 1800000 HZ - 2000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 3500000 HZ - 4000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 7000000 HZ - 7300000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 10100000 HZ - 10150000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 14000000 HZ - 14350000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 18068000 HZ - 18168000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 21000000 HZ - 21450000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 24890000 HZ - 24990000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 28000000 HZ - 29700000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 50000000 HZ - 54000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 1800000 HZ - 2000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 3500000 HZ - 4000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 7000000 HZ - 7300000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 10100000 HZ - 10150000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 14000000 HZ - 14350000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 18068000 HZ - 18168000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 21000000 HZ - 21450000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 24890000 HZ - 24990000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 28000000 HZ - 29700000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 50000000 HZ - 54000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM AM-D|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 1 W, HIGH POWER: 30 W| 5330500 HZ - 5333500 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 5346500 HZ - 5349500 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 5366500 HZ - 5369500 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 5371500 HZ - 5374500 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W| 5403500 HZ - 5406500 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |  LOW POWER: 2 W, HIGH POWER: 100 W|RX RANGES #2 FOR TBD:| 30000 HZ - 60000000 HZ|  VFO LIST: SUB MAIN MEM |  MODE LIST: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR|  ANTENNA LIST: ANT1 ANT2 |TX RANGES #3 FOR TBD:|RX RANGES #3 FOR TBD:|TX RANGES #4 FOR TBD:|RX RANGES #4 FOR TBD:|TX RANGES #5 FOR TBD:|RX RANGES #5 FOR TBD:|TX RANGES #1 STATUS FOR ITU1: OK (0)|RX RANGES #1 STATUS FOR TBD: OK (0)|TX RANGES #2 STATUS FOR TBD: OK (0)|RX RANGES #2 STATUS FOR TBD: OK (0)|TX RANGES #3 STATUS FOR TBD: OK (0)|RX RANGES #3 STATUS FOR TBD: OK (0)|TX RANGES #4 STATUS FOR TBD: OK (0)|RX RANGES #4 STATUS FOR TBD: OK (0)|TX RANGES #5 STATUS FOR TBD: OK (0)|RX RANGES #5 STATUS FOR TBD: OK (0)|TUNING STEPS:| 1.0 HZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 100.0 HZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 1.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 5.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 9.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 10.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 12.5000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 20.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR| 25.0000 KHZ:    AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR|TUNING STEPS STATUS: OK (0)|FILTERS:| 2.4000 KHZ:     USB LSB PKTLSB PKTUSB| 1.8000 KHZ:     USB LSB PKTLSB PKTUSB| 3.0000 KHZ:     USB LSB PKTLSB PKTUSB| 500.0 HZ:     CW RTTY CWR RTTYR PSK PSKR| 250.0 HZ:     CW RTTY CWR RTTYR PSK PSKR| 1.2000 KHZ:     CW CWR PSK PSKR| 2.4000 KHZ:     RTTY RTTYR| 6.0000 KHZ:    AM AM-D| 3.0000 KHZ:    AM AM-D| 9.0000 KHZ:    AM AM-D| 10.0000 KHZ:     FM FM-D| 7.0000 KHZ:     FM FM-D| 15.0000 KHZ:     FM FM-D|BANDWIDTHS:| AM NORMAL: 6.0000 KHZ, NARROW: 3.0000 KHZ, WIDE: 9.0000 KHZ| CW NORMAL: 500.0 HZ, NARROW: 250.0 HZ, WIDE: 1.2000 KHZ| USB NORMAL: 2.4000 KHZ, NARROW: 1.8000 KHZ, WIDE: 3.0000 KHZ| LSB NORMAL: 2.4000 KHZ, NARROW: 1.8000 KHZ, WIDE: 3.0000 KHZ| RTTY NORMAL: 500.0 HZ, NARROW: 250.0 HZ, WIDE: 2.4000 KHZ| FM NORMAL: 10.0000 KHZ, NARROW: 7.0000 KHZ, WIDE: 15.0000 KHZ| CWR NORMAL: 500.0 HZ, NARROW: 250.0 HZ, WIDE: 1.2000 KHZ| RTTYR NORMAL: 500.0 HZ, NARROW: 250.0 HZ, WIDE: 2.4000 KHZ| PKTLSB NORMAL: 2.4000 KHZ, NARROW: 1.8000 KHZ, WIDE: 3.0000 KHZ| PKTUSB NORMAL: 2.4000 KHZ, NARROW: 1.8000 KHZ, WIDE: 3.0000 KHZ| FM-D NORMAL: 10.0000 KHZ, NARROW: 7.0000 KHZ, WIDE: 15.0000 KHZ| AM-D NORMAL: 6.0000 KHZ, NARROW: 3.0000 KHZ, WIDE: 9.0000 KHZ| PSK NORMAL: 500.0 HZ, NARROW: 250.0 HZ, WIDE: 1.2000 KHZ|SPECTRUM SCOPES: 0="MAIN" 1="SUB"|SPECTRUM MODES: 1=CENTER 2=FIXED 3=CENTER_SCROLL 4=FIXED_SCROLL |SPECTRUM SPANS: 5000 10000 20000 50000 100000 200000 500000 1000000 |SPECTRUM AVERAGING MODES: 0="OFF" 1="2" 2="3" 3="4" |SPECTRUM ATTENUATOR: NONE|HAS PRIV DATA: Y|HAS INIT: Y|HAS CLEANUP: Y|HAS OPEN: Y|HAS CLOSE: Y|CAN SET CONF: Y|CAN GET CONF: Y|CAN SET FREQUENCY: Y|CAN GET FREQUENCY: Y|CAN SET MODE: Y|CAN GET MODE: Y|CAN SET VFO: Y|CAN GET VFO: N|CAN SET PTT: Y|CAN GET PTT: Y|CAN GET DCD: Y|CAN SET REPEATER DUPLEX: N|CAN GET REPEATER DUPLEX: N|CAN SET REPEATER OFFSET: N|CAN GET REPEATER OFFSET: N|CAN SET SPLIT FREQ: Y|CAN GET SPLIT FREQ: Y|CAN SET SPLIT MODE: Y|CAN GET SPLIT MODE: Y|CAN SET SPLIT VFO: Y|CAN GET SPLIT VFO: Y|CAN SET TUNING STEP: Y|CAN GET TUNING STEP: Y|CAN SET RIT: Y|CAN GET RIT: Y|CAN SET XIT: Y|CAN GET XIT: Y|CAN SET CTCSS: Y|CAN GET CTCSS: Y|CAN SET DCS: N|CAN GET DCS: N|CAN SET CTCSS SQUELCH: Y|CAN GET CTCSS SQUELCH: Y|CAN SET DCS SQUELCH: N|CAN GET DCS SQUELCH: N|CAN SET POWER STAT: Y|CAN GET POWER STAT: Y|CAN RESET: N|CAN GET ANT: Y|CAN SET ANT: Y|CAN SET TRANSCEIVE: E|CAN GET TRANSCEIVE: N|CAN SET FUNC: Y|CAN GET FUNC: Y|CAN SET LEVEL: Y|CAN GET LEVEL: Y|CAN SET PARAM: Y|CAN GET PARAM: Y|CAN SEND DTMF: N|CAN RECV DTMF: N|CAN SEND MORSE: Y|CAN STOP MORSE: Y|CAN WAIT MORSE: Y|CAN SEND VOICE: Y|CAN DECODE EVENTS: Y|CAN SET BANK: N|CAN SET MEM: Y|CAN GET MEM: N|CAN SET CHANNEL: E|CAN GET CHANNEL: E|CAN CTL MEM/VFO: Y|CAN SCAN: Y|CAN GET INFO: N|CAN GET POWER2MW: N|CAN GET MW2POWER: N||OVERALL BACKEND WARNINGS: 0   |RPRT 0
+
+This is New Hamlib: TRUE
+Cqrlog can switch power: TRUE
+Cqrlog can get VFO: FALSE
+Cqrlog can get func: TRUE
+Cqrlog can set func: TRUE
+Cqrlog can get level: TRUE
+Cqrlog can set level: TRUE
+Cqrlog can get param: TRUE
+Cqrlog can set param: TRUE
+Cqrlog can set vfoOps: TRUE
+Cqrlog can send Morse: TRUE
+Cqrlog can launch voice memories: TRUE
+Cqrlog can get power2mW: FALSE
+Cqrlog can set mW2power: FALSE
+
+Polling - allowcommand:10
+
+Rig init sending: +\get_func ?
+Sent :13 TRUE
+Msg from rig:GET_FUNC: ?|NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC |RPRT 0
+
+Get functions: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC 
+Polling - allowcommand:9
+
+Rig init sending: +\set_func ?
+Sent :13 TRUE
+Msg from rig:SET_FUNC: ?|NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC |RPRT 0
+
+Set functions: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC 
+Polling - allowcommand:8
+
+Rig init sending: +\get_level ?
+Sent :14 TRUE
+Msg from rig:GET_LEVEL: ?|PREAMP ATT VOXDELAY AF RF SQL NR PBT_IN PBT_OUT CWPITCH RFPOWER MICGAIN KEYSPD COMP AGC BKINDL BAL VOXGAIN ANTIVOX RAWSTR SWR ALC STRENGTH RFPOWER_METER COMP_METER VD_METER ID_METER NOTCHF_RAW MONITOR_GAIN NB RFPOWER_METER_WATTS SPECTRUM_MODE SPECTRUM_SPAN SPECTRUM_EDGE_LOW SPECTRUM_EDGE_HIGH SPECTRUM_SPEED SPECTRUM_REF SPECTRUM_AVG AGC_TIME DIGI_SEL_LEVEL DRIVE_GAIN SPECTRUM_SELECT SPECTRUM_DUAL SPECTRUM_EDGE SPECTRUM_TX SPECTRUM_CENTER SPECTRUM_VBW SPECTRUM_RBW ||RPRT 0
+
+Get levels: PREAMP ATT VOXDELAY AF RF SQL NR PBT_IN PBT_OUT CWPITCH RFPOWER MICGAIN KEYSPD COMP AGC BKINDL BAL VOXGAIN ANTIVOX RAWSTR SWR ALC STRENGTH RFPOWER_METER COMP_METER VD_METER ID_METER NOTCHF_RAW MONITOR_GAIN NB RFPOWER_METER_WATTS SPECTRUM_MODE SPECTRUM_SPAN SPECTRUM_EDGE_LOW SPECTRUM_EDGE_HIGH SPECTRUM_SPEED SPECTRUM_REF SPECTRUM_AVG AGC_TIME DIGI_SEL_LEVEL DRIVE_GAIN SPECTRUM_SELECT SPECTRUM_DUAL SPECTRUM_EDGE SPECTRUM_TX SPECTRUM_CENTER SPECTRUM_VBW SPECTRUM_RBW 
+Polling - allowcommand:7
+
+Rig init sending: +\set_level ?
+Sent :14 TRUE
+Msg from rig:SET_LEVEL: ?|PREAMP ATT VOXDELAY AF RF SQL NR PBT_IN PBT_OUT CWPITCH RFPOWER MICGAIN KEYSPD COMP AGC BKINDL BAL VOXGAIN ANTIVOX NOTCHF_RAW MONITOR_GAIN NB SPECTRUM_MODE SPECTRUM_SPAN SPECTRUM_EDGE_LOW SPECTRUM_EDGE_HIGH SPECTRUM_SPEED SPECTRUM_REF SPECTRUM_AVG AGC_TIME DIGI_SEL_LEVEL DRIVE_GAIN SPECTRUM_SELECT SPECTRUM_DUAL SPECTRUM_EDGE SPECTRUM_TX SPECTRUM_CENTER SPECTRUM_VBW SPECTRUM_RBW |RPRT 0
+
+Set Levels: PREAMP ATT VOXDELAY AF RF SQL NR PBT_IN PBT_OUT CWPITCH RFPOWER MICGAIN KEYSPD COMP AGC BKINDL BAL VOXGAIN ANTIVOX NOTCHF_RAW MONITOR_GAIN NB SPECTRUM_MODE SPECTRUM_SPAN SPECTRUM_EDGE_LOW SPECTRUM_EDGE_HIGH SPECTRUM_SPEED SPECTRUM_REF SPECTRUM_AVG AGC_TIME DIGI_SEL_LEVEL DRIVE_GAIN SPECTRUM_SELECT SPECTRUM_DUAL SPECTRUM_EDGE SPECTRUM_TX SPECTRUM_CENTER SPECTRUM_VBW SPECTRUM_RBW 
+Polling - allowcommand:6
+
+Rig init sending: +\get_parm ?
+Sent :13 TRUE
+Msg from rig:GET_PARM: ?|ANN BACKLIGHT BEEP TIME |RPRT 0
+
+Get Parms: ANN BACKLIGHT BEEP TIME 
+Polling - allowcommand:5
+
+Rig init sending: +\set_parm ?
+Sent :13 TRUE
+Msg from rig:SET_PARM: ?|ANN BACKLIGHT BEEP TIME |RPRT 0
+
+Set Parms: ANN BACKLIGHT BEEP TIME 
+Polling - allowcommand:4
+
+Rig init sending: +\vfo_op ?
+Sent :11 TRUE
+Msg from rig:VFO_OP: ?|CPY XCHG FROM_VFO TO_VFO MCL TUNE |RPRT 0
+
+VFO Ops: CPY XCHG FROM_VFO TO_VFO MCL TUNE 
+Polling - allowcommand:3
+
+**** Rig init ended ****
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Radio1 CW settings:
+CW init keyer type:4
+address: 127.0.0.1
+port:    54532
+CW speed changed to:28  L KEYSPD 28
+
+CW keyer reloaded by TRControl radio1 change
+CWint connected to hamlib
+CW send +\chk_vfo
+ROTControl/Rot model or ROTControl/Host is empty!
+FreqmemSql:select id,freq,mode,bandwidth,info from freqmem order by id
+
+FreqmemNR:0=0
+FreqmemFirst:0  FreqmemLast:0
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+CW commands need parameter: 
+CW send +\dump_caps
+HLresp MSG:ChkVFO: 0 :
+Load window pos: frmNewQSO
+Reading section:frmNewQSO Local only:FALSE
+Loading window size a position (frmNewQSO) (height|width|top|left):557|1000|34|7
+LoadDBGridInForm: frmMain
+Loading:  Section: frmMain_dbgrdMain Ident: id_cqrlog_main Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsodate Width: 79 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: time_on Width: 64 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: time_off Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: callsign Width: 68 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: freq Width: 53 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: mode Width: 49 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rst_s Width: 44 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rst_r Width: 43 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: name Width: 49 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qth Width: 62 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_s Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_r Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_via Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: iota Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: pwr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: itu Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: waz Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: my_loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: county Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: award Width: 53 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: remarks Width: 66 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: band Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: dxcc_ref Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qso_dxcc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: profile Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: idcall Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: state Width: 47 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qslr Width: 39 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslsdate Width: 100 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslrdate Width: 99 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qsls Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: cont Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsls_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qslr_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr1 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr2 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr3 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr4 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr5 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_sent Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qslsdate Width: 99 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_rcvd Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qslrdate Width: 98 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: country Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rxfreq Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: satellite Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: prop_mode Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: srx Width: 34 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: stx Width: 34 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: srx_string Width: 76 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: stx_string Width: 76 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: contestname Width: 106 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: dok Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: operator Width: 0 LocalOnly: FALSE
+Load window pos: frmMain
+Reading section:frmMain Local only:FALSE
+Loading window size a position (frmMain) (height|width|top|left):357|909|643|17
+Load window pos: frmRbnMonitor
+Reading section:frmRbnMonitor Local only:FALSE
+Loading window size a position (frmRbnMonitor) (height|width|top|left):973|616|0|1934
+SELECT * FROM profiles WHERE visible > 0 ORDER BY nr
+
+SELECT * FROM profiles WHERE nr = 1
+
+SELECT * FROM profiles WHERE visible > 0 ORDER BY nr
+
+SELECT * FROM profiles WHERE nr = 1
+
+select * from view_cqrlog_main_by_qsodate where qsodate >= '2026-08-02' order by qsodate,time_on
+
+LoadDBGridInForm: frmNewQSO
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsodate Width: 90 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: time_on Width: 63 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: time_off Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: callsign Width: 70 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: freq Width: 58 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: mode Width: 43 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: rst_s Width: 42 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: rst_r Width: 41 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: name Width: 49 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qth Width: 73 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_s Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_r Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_via Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: iota Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: pwr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: itu Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: waz Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: my_loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: county Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: award Width: 60 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: remarks Width: 181 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: band Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qso_dxcc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: profile Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: idcall Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: state Width: 45 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslsdate Width: 98 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslrdate Width: 92 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qslsdate Width: 117 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qsls Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: cont Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsls_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: qslr_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr1 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr2 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr3 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr4 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr5 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qsl_sent Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qsl_rcvd Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qslrdate Width: 97 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: rxfreq Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: satellite Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: prop_mode Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: srx Width: 60 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: stx Width: 60 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: srx_string Width: 74 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: stx_string Width: 74 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: contestname Width: 239 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: dok Width: 0 LocalOnly: FALSE
+Loading:  Section: frmNewQSO_dbgrdQSOBefore Ident: operator Width: 0 LocalOnly: FALSE
+Color for xplanetQso:0xFFFFFF
+Hamlib is new
+End of +\dump_caps
+CW speed changed to:28  L KEYSPD 28
+
+HLresp MSG:dump_caps: Caps dump for model: 3078 Model name:	IC-7610 Mfg name:	Icom Hamlib version:	Hamlib 5.0.0~git 2026-08-02T02:56:16Z SHA=e08e3978f 64-bit Backend version:	20250517.15 Backend copyright:	LGPL Backend status:	Stable Rig type:	Other Receiver Transmitter Transceiver  PTT type:	None DCD type:	Rig capable Port type:	RS-232 Serial speed: 300..115200 baud, 8N1, ctrl=NONE Write delay: 0ms, timeout 1000ms, 3 retry Post write delay: 0ms Has targetable VFO: Y Targetable features: FREQ MODE SPECTRUM Has async data support: Y Announce: 0x0 Max RIT: -9.999kHz/+9.999kHz Max XIT: -9.999kHz/+9.999kHz Max IF-SHIFT: -0.0kHz/+0.0kHz Preamp: 12dB 20dB Attenuator: 6dB 12dB 18dB AGC levels: 2=FAST 5=MEDIUM 3=SLOW CTCSS: 67.0 69.3 71.9 74.4 77.0 79.7 82.5 85.4 88.5 91.5 94.8 97.4 100.0 103.5 107.2 110.9 114.8 118.8 123.0 127.3 131.8 136.5 141.3 146.2 151.4 156.7 159.8 162.2 165.5 167.9 171.3 173.8 177.3 179.9 183.5 186.2 189.9 192.8 196.6 199.5 203.5 206.5 210.7 218.1 225.7 229.1 233.6 241.8 250.3 254.1 Hz, 50 tones DCS: None Get functions: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC  Set functions: NB COMP VOX TONE TSQL SBKIN FBKIN ANF NR APF MON MN LOCK RIT TUNER XIT DUAL_WATCH TRANSCEIVE SPECTRUM SPECTRUM_HOLD OVF_STATUS SYNC  Extra functions: 	digi_sel 		Type: CHECKBUTTON 		Default:  		Label: DIGI-SEL enable 		Tooltip:  	IPP 		Type: CHECKBUTTON 		Default:  		Label: IP Plus 		Tooltip:  	TX_INHIBIT 		Type: CHECKBUTTON 		Default:  		Label: TX Inhibit 		Tooltip:  	DPP 		Type: CHECKBUTTON 		Default:  		Label: Digital Pre Distortion-SEL enable 		Tooltip:  	ICPW2 		Type: CHECKBUTTON 		Default:  		Label: Icom PW2 enable 		Tooltip:  Get level: PREAMP(0..0/0) ATT(0..0/0) VOXDELAY(0..20/1) AF(0.000000..0.000000/0.000000) RF(0.000000..0.000000/0.000000) SQL(0.000000..0.000000/0.000000) NR(0.000000..0.000000/0.000000) PBT_IN(0.000000..0.000000/0.000000) PBT_OUT(0.000000..0.000000/0.000000) CWPITCH(300..900/1) RFPOWER(0.000000..0.000000/0.000000) MICGAIN(0.000000..0.000000/0.000000) KEYSPD(6..48/1) COMP(0.000000..0.000000/0.000000) AGC(0..0/0) BKINDL(0..0/0) BAL(0.000000..0.000000/0.000000) VOXGAIN(0.000000..0.000000/0.000000) ANTIVOX(0.000000..0.000000/0.000000) RAWSTR(0..255/0) SWR(0.000000..0.000000/0.000000) ALC(0.000000..0.000000/0.000000) STRENGTH(0..0/0) RFPOWER_METER(0.000000..0.000000/0.000000) COMP_METER(0.000000..0.000000/0.000000) VD_METER(0.000000..0.000000/0.000000) ID_METER(0.000000..0.000000/0.000000) NOTCHF_RAW(0.000000..0.000000/0.000000) MONITOR_GAIN(0.000000..0.000000/0.000000) NB(0.000000..0.000000/0.000000) RFPOWER_METER_WATTS(0.000000..0.000000/0.000000) SPECTRUM_MODE(0..0/0) SPECTRUM_SPAN(0..0/0) SPECTRUM_EDGE_LOW(0..0/0) SPECTRUM_EDGE_HIGH(0..0/0) SPECTRUM_SPEED(0..2/1) SPECTRUM_REF(-30.000000..10.000000/0.500000) SPECTRUM_AVG(0..3/1) AGC_TIME(0.000000..0.000000/0.000000)  Set level: PREAMP(0..0/0) ATT(0..0/0) VOXDELAY(0..20/1) AF(0.000000..0.000000/0.000000) RF(0.000000..0.000000/0.000000) SQL(0.000000..0.000000/0.000000) NR(0.000000..0.000000/0.000000) PBT_IN(0.000000..0.000000/0.000000) PBT_OUT(0.000000..0.000000/0.000000) CWPITCH(300..900/1) RFPOWER(0.000000..0.000000/0.000000) MICGAIN(0.000000..0.000000/0.000000) KEYSPD(6..48/1) COMP(0.000000..0.000000/0.000000) AGC(0..0/0) BKINDL(0..0/0) BAL(0.000000..0.000000/0.000000) VOXGAIN(0.000000..0.000000/0.000000) ANTIVOX(0.000000..0.000000/0.000000) NOTCHF_RAW(0.000000..0.000000/0.000000) MONITOR_GAIN(0.000000..0.000000/0.000000) NB(0.000000..0.000000/0.000000) SPECTRUM_MODE(0..0/0) SPECTRUM_SPAN(0..0/0) SPECTRUM_EDGE_LOW(0..0/0) SPECTRUM_EDGE_HIGH(0..0/0) SPECTRUM_SPEED(0..2/1) SPECTRUM_REF(-30.000000..10.000000/0.500000) SPECTRUM_AVG(0..3/1) AGC_TIME(0.000000..0.000000/0.000000)  Extra levels: 	digi_sel_level 		Type: NUMERIC 		Default:  		Label: DIGI-SEL level 		Tooltip:  		Range: 0.000000..255.000000/1.000000 	drive_gain 		Type: NUMERIC 		Default:  		Label: Drive gain 		Tooltip:  		Range: 0.000000..255.000000/1.000000 	SPECTRUM_SELECT 		Type: COMBO 		Default:  		Label: Spectrum Scope Main/Sub 		Tooltip:  		Values: 0="Main" 1="Sub" 	SPECTRUM_DUAL 		Type: COMBO 		Default:  		Label: Spectrum Scope Single/Dual 		Tooltip:  		Values: 0="Single" 1="Dual" 	SPECTRUM_EDGE 		Type: COMBO 		Default:  		Label: Spectrum Scope Edge 		Tooltip: Edge selection for fixed scope mode 		Values: 0="1" 1="2" 2="3" 3="4" 	SPECTRUM_TX 		Type: CHECKBUTTON 		Default:  		Label: Spectrum Scope TX operation 		Tooltip:  	SPECTRUM_CENTER 		Type: COMBO 		Default:  		Label: Spectrum Scope Center Frequency Type 		Tooltip:  		Values: 0="Filter center" 1="Carrier point center" 2="Carrier point center (Abs. Freq.)" 	SPECTRUM_VBW 		Type: COMBO 		Default:  		Label: Spectrum Scope VBW 		Tooltip: Video Band Width 		Values: 0="Narrow" 1="Wide" 	SPECTRUM_RBW 		Type: COMBO 		Default:  		Label: Spectrum Scope RBW 		Tooltip: Resolution Band Width 		Values: 0="Wide" 1="Mid" 2="Narrow" Get parameters: ANN(0..2/1) BACKLIGHT(0..1/0.004) BEEP(0..1/1) TIME(0..86399/1)  Set parameters: ANN(0..2/1) BACKLIGHT(0..1/0.004) BEEP(0..1/1) TIME(0..86399/1)  Extra parameters: Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR VFO list: Sub Main MEM  VFO Ops: CPY XCHG FROM_VFO TO_VFO MCL TUNE  Scan Ops: MEM PRIO PROG DELTA VFO  Number of banks:	0 Memory name desc size:	0 Memories: 	1..99:   	MEM 	  Mem caps:  	100..101:   	EDGE 	  Mem caps:  	1..8:   	VOICE 	  Mem caps:  	1..8:   	MORSE 	  Mem caps:  TX ranges #1 for ITU1: 	1810000 Hz - 2000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	3500000 Hz - 3800000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	7000000 Hz - 7200000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	10100000 Hz - 10150000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	14000000 Hz - 14350000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	18068000 Hz - 18168000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	21000000 Hz - 21450000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	24890000 Hz - 24990000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	28000000 Hz - 29700000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	50000000 Hz - 54000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	1810000 Hz - 2000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	3500000 Hz - 3800000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	7000000 Hz - 7200000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	10100000 Hz - 10150000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	14000000 Hz - 14350000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	18068000 Hz - 18168000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	21000000 Hz - 21450000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	24890000 Hz - 24990000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	28000000 Hz - 29700000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	50000000 Hz - 54000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W RX ranges #1 for TBD: 	30000 Hz - 60000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 		Antenna list: ANT1 ANT2  TX ranges #2 for TBD: 	1800000 Hz - 2000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	3500000 Hz - 4000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	7000000 Hz - 7300000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	10100000 Hz - 10150000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	14000000 Hz - 14350000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	18068000 Hz - 18168000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	21000000 Hz - 21450000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	24890000 Hz - 24990000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	28000000 Hz - 29700000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	50000000 Hz - 54000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	1800000 Hz - 2000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	3500000 Hz - 4000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	7000000 Hz - 7300000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	10100000 Hz - 10150000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	14000000 Hz - 14350000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	18068000 Hz - 18168000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	21000000 Hz - 21450000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	24890000 Hz - 24990000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	28000000 Hz - 29700000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	50000000 Hz - 54000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM AM-D 		Antenna list: ANT1 ANT2  		Low power: 1 W, High power: 30 W 	5330500 Hz - 5333500 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	5346500 Hz - 5349500 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	5366500 Hz - 5369500 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	5371500 Hz - 5374500 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W 	5403500 Hz - 5406500 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D PSK PSKR 		Antenna list: ANT1 ANT2  		Low power: 2 W, High power: 100 W RX ranges #2 for TBD: 	30000 Hz - 60000000 Hz 		VFO list: Sub Main MEM  		Mode list: AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 		Antenna list: ANT1 ANT2  TX ranges #3 for TBD: RX ranges #3 for TBD: TX ranges #4 for TBD: RX ranges #4 for TBD: TX ranges #5 for TBD: RX ranges #5 for TBD: TX ranges #1 status for ITU1:	OK (0) RX ranges #1 status for TBD:	OK (0) TX ranges #2 status for TBD:	OK (0) RX ranges #2 status for TBD:	OK (0) TX ranges #3 status for TBD:	OK (0) RX ranges #3 status for TBD:	OK (0) TX ranges #4 status for TBD:	OK (0) RX ranges #4 status for TBD:	OK (0) TX ranges #5 status for TBD:	OK (0) RX ranges #5 status for TBD:	OK (0) Tuning steps: 	1.0 Hz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	100.0 Hz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	1.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	5.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	9.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	10.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	12.5000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	20.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR 	25.0000 kHz:   	AM CW USB LSB RTTY FM CWR RTTYR PKTLSB PKTUSB FM-D AM-D PSK PSKR Tuning steps status:	OK (0) Filters: 	2.4000 kHz:   	 USB LSB PKTLSB PKTUSB 	1.8000 kHz:   	 USB LSB PKTLSB PKTUSB 	3.0000 kHz:   	 USB LSB PKTLSB PKTUSB 	500.0 Hz:   	 CW RTTY CWR RTTYR PSK PSKR 	250.0 Hz:   	 CW RTTY CWR RTTYR PSK PSKR 	1.2000 kHz:   	 CW CWR PSK PSKR 	2.4000 kHz:   	 RTTY RTTYR 	6.0000 kHz:   	AM AM-D 	3.0000 kHz:   	AM AM-D 	9.0000 kHz:   	AM AM-D 	10.0000 kHz:   	 FM FM-D 	7.0000 kHz:   	 FM FM-D 	15.0000 kHz:   	 FM FM-D Bandwidths: 	AM	Normal: 6.0000 kHz,	Narrow: 3.0000 kHz,	Wide: 9.0000 kHz 	CW	Normal: 500.0 Hz,	Narrow: 250.0 Hz,	Wide: 1.2000 kHz 	USB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 3.0000 kHz 	LSB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 3.0000 kHz 	RTTY	Normal: 500.0 Hz,	Narrow: 250.0 Hz,	Wide: 2.4000 kHz 	FM	Normal: 10.0000 kHz,	Narrow: 7.0000 kHz,	Wide: 15.0000 kHz 	CWR	Normal: 500.0 Hz,	Narrow: 250.0 Hz,	Wide: 1.2000 kHz 	RTTYR	Normal: 500.0 Hz,	Narrow: 250.0 Hz,	Wide: 2.4000 kHz 	PKTLSB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 3.0000 kHz 	PKTUSB	Normal: 2.4000 kHz,	Narrow: 1.8000 kHz,	Wide: 3.0000 kHz 	FM-D	Normal: 10.0000 kHz,	Narrow: 7.0000 kHz,	Wide: 15.0000 kHz 	AM-D	Normal: 6.0000 kHz,	Narrow: 3.0000 kHz,	Wide: 9.0000 kHz 	PSK	Normal: 500.0 Hz,	Narrow: 250.0 Hz,	Wide: 1.2000 kHz Spectrum scopes: 0="Main" 1="Sub" Spectrum modes: 1=CENTER 2=FIXED 3=CENTER_SCROLL 4=FIXED_SCROLL  Spectrum spans: 5000 10000 20000 50000 100000 200000 500000 1000000  Spectrum averaging modes: 0="OFF" 1="2" 2="3" 3="4"  Spectrum attenuator: None Has priv data:	Y Has Init:	Y Has Cleanup:	Y Has Open:	Y Has Close:	Y Can set Conf:	Y Can get Conf:	Y Can set Frequency:	Y Can get Frequency:	Y Can set Mode:	Y Can get Mode:	Y Can set VFO:	Y Can get VFO:	N Can set PTT:	Y Can get PTT:	Y Can get DCD:	Y Can set Repeater Duplex:	N Can get Repeater Duplex:	N Can set Repeater Offset:	N Can get Repeater Offset:	N Can set Split Freq:	Y Can get Split Freq:	Y Can set Split Mode:	Y Can get Split Mode:	Y Can set Split VFO:	Y Can get Split VFO:	Y Can set Tuning Step:	Y Can get Tuning Step:	Y Can set RIT:	Y Can get RIT:	Y Can set XIT:	Y Can get XIT:	Y Can set CTCSS:	Y Can get CTCSS:	Y Can set DCS:	N Can get DCS:	N Can set CTCSS Squelch:	Y Can get CTCSS Squelch:	Y Can set DCS Squelch:	N Can get DCS Squelch:	N Can set Power Stat:	Y Can get Power Stat:	Y Can Reset:	N Can get Ant:	Y Can set Ant:	Y Can set Transceive:	E Can get Transceive:	N Can set Func:	Y Can get Func:	Y Can set Level:	Y Can get Level:	Y Can set Param:	Y Can get Param:	Y Can send DTMF:	N Can recv DTMF:	N Can send Morse:	Y Can stop Morse:	Y Can wait Morse:	Y Can send Voice:	Y Can decode Events:	Y Can set Bank:	N Can set Mem:	Y Can get Mem:	N Can set Channel:	E Can get Channel:	E Can ctl Mem/VFO:	Y Can Scan:	Y Can get Info:	N Can get power2mW:	N Can get mW2power:	N  Overall backend warnings: 0    RPRT 0 :
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+select * from view_cqrlog_main_by_qsodate LIMIT 500 OFFSET 0
+
+SELECT COUNT(*) FROM cqrlog_main
+
+select count(*) from (select distinct adif from cqrlog_main where adif <> 0 and (adif not in (2,8,19,23,25,26,28,30,39,42,44,55,57,58,59,67,68,81,85,93,101,102,113,115,119,127,128,134,139,151,154,155,164,178,183,184,186,193,193,194,196,198,200,208,210,218,220,226,228,229,231,243,244,255,258,261,264,267,268,271,307,488,493))) as foo 
+
+select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and (dxcc_ref NOT LIKE '%*') AND ((qsl_r = 'Q') OR (lotw_qslr = 'L') OR (eqsl_qsl_rcvd='E'))) as foo
+
+SELECT * FROM profiles WHERE nr = 1
+
+SELECT COUNT(*) FROM cqrlog_main
+
+select count(*) from (select distinct adif from cqrlog_main where adif <> 0 and (adif not in (2,8,19,23,25,26,28,30,39,42,44,55,57,58,59,67,68,81,85,93,101,102,113,115,119,127,128,134,139,151,154,155,164,178,183,184,186,193,193,194,196,198,200,208,210,218,220,226,228,229,231,243,244,255,258,261,264,267,268,271,307,488,493))) as foo 
+
+select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and (dxcc_ref NOT LIKE '%*') AND ((qsl_r = 'Q') OR (lotw_qslr = 'L') OR (eqsl_qsl_rcvd='E'))) as foo
+
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+HLresp MSG:RPRT 0 :
+SELECT * FROM profiles WHERE nr = 1
+
+RBNMonitor: Wrong source callsign - ES5PC
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - DM6EE
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - DC8YZ
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - DL8LAS
+RBNMonitor: Wrong source callsign - G4ZFE
+RBNMonitor: Wrong source callsign - OK1FCJ
+RBNMonitor: Wrong source callsign - DL8LAS
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - DK3WW
+RBNMonitor: Wrong source callsign - SE5E
+RBNMonitor: Wrong source callsign - DK3WW
+RBNMonitor: Wrong source callsign - DL1HWS
+RBNMonitor: Wrong source callsign - PI4CC
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - PI4CC
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: qt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - PA5KT
+Load window pos: frmContest
+Reading section:frmContest Local only:FALSE
+Loading window size a position (frmContest) (height|width|top|left):417|785|88|569
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - MM0ZBH
+RBNMonitor: Wrong source callsign - MM0ZBH
+RBNMonitor: Wrong source callsign - WZ7I
+RBNMonitor: Wrong source callsign - EA5WU
+RBNMonitor: Wrong source callsign - EA5WU
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - OE9GHV
+RBNMonitor: Wrong source callsign - F4GOU
+RBNMonitor: Wrong source callsign - IT9GSF
+Start WkdCall
+call query: select count(callsign) as sumCA from cqrlog_main where callsign='' and band='40M' and mode='CW' and qsodate >= '2026-08-01'union all select count(callsign) from cqrlog_main where callsign='' and band='40M' and qsodate >= '2026-08-01'union all select count(callsign) from cqrlog_main where callsign='' and qsodate >= '2026-08-01'
+
+0
+0
+0
+WkdCall is:0
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - IT9GSF
+RBNMonitor: Wrong source callsign - DL8TG
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+RBNMonitor: Wrong source callsign - W4KAZ
+RBNMonitor: Wrong source callsign - ES2RR
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - ES5PC
+RBNMonitor: Wrong source callsign - N2EPE
+RBNMonitor: Wrong source callsign - TI7W
+RBNMonitor: Wrong source callsign - MM9PSY
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - KM3T
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - G3YPP
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - SZ1A
+RBNMonitor: Wrong source callsign - LZ7AA
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - S53WW
+RBNMonitor: Wrong source callsign - PA5KT
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - W6YX
+RBNMonitor: Wrong source callsign - K9IMM
+RBNMonitor: Wrong source callsign - PE5TT
+RBNMonitor: Wrong source callsign - MM0ZBH
+RBNMonitor: Wrong source callsign - ON6ZQ
+RBNMonitor: Wrong source callsign - EA8/DF4UE
+RBNMonitor: Wrong source callsign - EA8/DF4UE
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - DK0KK
+RBNMonitor: Wrong source callsign - F4GOU
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - IT9GSF
+RBNMonitor: Wrong source callsign - IT9GSF
+RBNMonitor: Wrong source callsign - IT9GSF
+RBNMonitor: Wrong source callsign - DL8LAS
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - ES2RR
+RBNMonitor: Wrong source callsign - RN4WA
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Source callsign passed - JJ2VLY
+NOT found - S01A
+RBNMonitor: LotW+eQSL - R0AKG - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'R0AKG') and (band = '20M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+IsInLog from RBNmonitor call:R0AKG Band:20M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+SELECT DISTINCT contestname FROM cqrlog_main WHERE contestname IS NOT NULL and contestname <> "" ORDER BY contestname ASC
+
+Contest: 2025-0915-XPO-TEST
+Contest: 2025-ACAG
+Contest: 2025-ALL-ASIAN-DX-CW
+Contest: 2025-JARL_ALLJA
+Contest: 20250112-Saitama-Contest
+Contest: 20250118-Miyagi-Contest
+Contest: 20250122-AWT
+Contest: 20250126-KNNY-QRV-Party
+Contest: 20250129-AWT-Test
+Contest: 20250201-Kyoto-Test
+Contest: 20250205-AWT-Test
+Contest: 20250211-IwateWinter-Contest
+Contest: 20250212-AWT-Test
+Contest: 20250219-AWT
+Contest: 20250222-Hiroshima-WAS-Contest
+Contest: 20250226-AWT
+Contest: 20250303-JLRS-Hina-TEST
+Contest: 20250305-AWT-TEST
+Contest: 20250308-ALLJA0-80-TEST
+Contest: 20250312-AWT-TEST
+Contest: 20250315-Daitoshi-Contest
+Contest: 20250315-RUSSIAN-DX
+Contest: 20250319-AWT-TEST
+Contest: 20250320-TokaiQSO-Contest
+Contest: 20250327-AWT-TEST
+Contest: 20250402-AWT-TEST
+Contest: 20250405-Nagasaki-Contest
+Contest: 20250406-Wakayama-Contest
+Contest: 20250423-AWT-Test
+Contest: 20250601-SK-Contest
+Contest: 20250604-AWT-Test
+Contest: 20250607-Kanagawa-Contest-Stage1
+Contest: 20250607-Kanagawa-Contest-Stage2
+Contest: 20250618-AWT-Test
+Contest: 20250827-AWT-TEST
+Contest: 20250917-AWT-TEST
+Contest: 20250922-AI-TEST
+Contest: 20251001-AWT-Test
+Contest: 20251023-NTTTEST
+Contest: 20251025-AWT
+Contest: 20251026-TokyoCW
+Contest: 20251206-FCWA-CW
+Contest: 202560304-AWT
+Contest: 202560304-CWT
+Contest: 2026-ishikariGoshi-Contest
+Contest: 2026-Kushiro-Contest
+Contest: 2026-WW-WPX-CW
+Contest: 2026-Yamanashi-Contest
+Contest: 20260102-NYP
+Contest: 20260121-AWT
+Contest: 20260125-CQWorld-Wide160MeterDXContest
+Contest: 20260125-KNNY-QRV-Party
+Contest: 20260211-KantoUHF#43
+Contest: 20260301-Hiroshima-WAS
+Contest: 20260315-ALLJA4
+Contest: 20260324-CWT
+Contest: 20260325-AWT
+Contest: 20260408-CWT
+Contest: 20260422-CWT
+Contest: 20260429-KANHAM
+Contest: 20260504-Shizuoka-Contest
+Contest: 20260505-ALLMie-Contest
+Contest: 20260505-JAQRPSPRINT
+Contest: 20260509-ALLYamaguchi-Contest
+Contest: 20260513-AWT
+Contest: 20260521-AWT
+Contest: 20260527-AWT
+Contest: 20260603-AWT
+Contest: 20260617-AWT
+Contest: 20260621-AADX-CW
+Contest: 20260624-AWT
+Contest: 20260708-AWT
+Contest: 20260712-IARU
+Contest: 20260801-JARL-FieldDay
+Contest: 2027-JARL-ACAG
+Contest: A1CLUB_AWT
+Contest: ARRL-DX-CW
+Contest: AWT-20241225
+Contest: AWT-20250115
+Contest: AWT-20250813
+Contest: AWT-20250813r
+Conteqt.core.qobject.connect: QObject::disconnect: No such slot QComboBox::_q_returnPressed()
+st: CQWPXCW
+Contest: JARL-KANHAM_CONTEST-2025
+Contest: JARL_GUNMACONTEST
+Contest: JARL_KANHAM_CONTEST
+Contest: JIDX-CW-2025
+Contest: JIDX-CW-2025-Tohoku-Contest
+SELECT COUNT(*) as cnt FROM cqrlog_common.jarl_mult_master
+
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - WA7LNW
+RBNMonitor: Wrong source callsign - WA7LNW
+RBNMonitor: Wrong source callsign - DL1HWS
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+select count(*) from (select distinct adif from cqrlog_main where adif <> 0 and (adif not in (2,8,19,23,25,26,28,30,39,42,44,55,57,58,59,67,68,81,85,93,101,102,113,115,119,127,128,134,139,151,154,155,164,178,183,184,186,193,193,194,196,198,200,208,210,218,220,226,228,229,231,243,244,255,258,261,264,267,268,271,307,488,493))) as foo 
+
+select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and (dxcc_ref NOT LIKE '%*') AND ((qsl_r = 'Q') OR (lotw_qslr = 'L') OR (eqsl_qsl_rcvd='E'))) as foo
+
+LoadDBGridInForm: frmMain
+Loading:  Section: frmMain_dbgrdMain Ident: id_cqrlog_main Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsodate Width: 79 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: time_on Width: 64 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: time_off Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: callsign Width: 68 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: freq Width: 53 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: mode Width: 49 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rst_s Width: 44 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rst_r Width: 43 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: name Width: 49 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qth Width: 62 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_s Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_r Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsl_via Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: iota Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: pwr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: itu Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: waz Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: my_loc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: county Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: award Width: 53 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: remarks Width: 66 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: band Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: dxcc_ref Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qso_dxcc Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: profile Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: idcall Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: state Width: 47 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qslr Width: 39 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslsdate Width: 100 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslrdate Width: 99 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qsls Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: lotw_qslr Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: cont Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qsls_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: qslr_date Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr1 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr2 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr3 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr4 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: club_nr5 Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_sent Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qslsdate Width: 99 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_rcvd Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: eqsl_qslrdate Width: 98 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: country Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: rxfreq Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: satellite Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: prop_mode Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: srx Width: 34 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: stx Width: 34 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: srx_string Width: 76 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: stx_string Width: 76 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: contestname Width: 106 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: dok Width: 0 LocalOnly: FALSE
+Loading:  Section: frmMain_dbgrdMain Ident: operator Width: 0 LocalOnly: FALSE
+RBNMonitor: Wrong source callsign - N2YCH
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+select count(*) from (select distinct adif from cqrlog_main where adif <> 0 and (adif not in (2,8,19,23,25,26,28,30,39,42,44,55,57,58,59,67,68,81,85,93,101,102,113,115,119,127,128,134,139,151,154,155,164,178,183,184,186,193,193,194,196,198,200,208,210,218,220,226,228,229,231,243,244,255,258,261,264,267,268,271,307,488,493))) as foo 
+
+select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and (dxcc_ref NOT LIKE '%*') AND ((qsl_r = 'Q') OR (lotw_qslr = 'L') OR (eqsl_qsl_rcvd='E'))) as foo
+
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND:This plugin supports grabbing the mouse only for popup windows
+This plugin supports grabbing the mouse only for popup windows
+ 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - G4ZFE
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - DL8LAS
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - SP5GQ
+RBNMonitor: Wrong source callsign - DL1HWS
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+RBNMonitor: Wrong source callsign - DR4W
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Source callsign passed - JN1ILK
+RBNMonitor: LotW+eQSL - R0AKG - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'R0AKG') and (band = '20M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:R0AKG Band:20M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - M1GEO
+RBNMonitor: Wrong source callsign - EA5WU
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - EA1URA
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - F4GOU
+RBNMonitor: Wrong source callsign - EA2CW
+RBNMonitor: Wrong source callsign - IT9GSF
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+Msg from rig:GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_MODE:
+a[1]:MODE: CW
+a[2]:PASSBAND: 300
+a[3]:RPRT 0
+RBNMonitor: Wrong source callsign - RN4WA
+RBNMonitor: Wrong source callsign - RN4WA
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+RBNMonitor: Wrong source callsign - DE1LON
+Polling - allowcommand:1
+
+Poll Sending:+f +m
+Sent :6 TRUE
+Msg from rig:GET_FREQ:|FREQUENCY: 7003000|RPRT 0|GET_MODE:|MODE: CW|PASSBAND: 300|RPRT 0
+a[0]:GET_FREQ:
+a[1]:FREQUENCY: 7003000
+a[2]:RPRT 0
+a[3]:GET_MODE:
+a[4]:MODE: CW
+a[5]:PASSBAND: 300
+a[6]:RPRT 0
+Closing rigs... 
+Destroy rigctld
+1
+2
+3
+4
+5
+6
+Done!
+RBNMonitor: Wrong source callsign - OE6ADD
+RBNMonitor: Wrong source callsign - DL8LAS
+SaveForm: frmNewQSO
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsodate Width: 90 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: time_on Width: 63 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: time_off Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: callsign Width: 70 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: freq Width: 58 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: mode Width: 43 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: rst_s Width: 42 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: rst_r Width: 41 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: name Width: 49 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qth Width: 73 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_s Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_r Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsl_via Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: iota Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: pwr Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: itu Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: waz Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: loc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: my_loc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: county Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: award Width: 60 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: remarks Width: 181 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: band Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qso_dxcc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: profile Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: idcall Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: state Width: 45 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslsdate Width: 98 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslrdate Width: 92 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qslsdate Width: 117 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qsls Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: lotw_qslr Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: cont Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qsls_date Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qslr_date Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr1 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr2 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr3 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr4 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: club_nr5 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qsl_sent Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qsl_rcvd Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: eqsl_qslrdate Width: 97 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: rxfreq Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: satellite Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: prop_mode Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: srx Width: 60 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: stx Width: 60 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: srx_string Width: 74 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: stx_string Width: 74 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: contestname Width: 239 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: dok Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: operator Width: 0 LocalOnly: FALSE
+Saving:  Section: frmNewQSO_dbgrdQSOBefore Ident: qslr Width: 60 LocalOnly: FALSE
+SaveForm: frmMain
+Saving:  Section: frmMain_dbgrdMain Ident: id_cqrlog_main Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qsodate Width: 71 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: time_on Width: 60 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: time_off Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: callsign Width: 67 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: freq Width: 49 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: mode Width: 46 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: rst_s Width: 41 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: rst_r Width: 41 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: name Width: 46 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qth Width: 59 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qsl_s Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qsl_r Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qsl_via Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: iota Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: pwr Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: itu Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: waz Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: loc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: my_loc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: county Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: award Width: 49 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: remarks Width: 60 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: band Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: dxcc_ref Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qso_dxcc Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: profile Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: idcall Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: state Width: 42 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qslr Width: 36 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: lotw_qslsdate Width: 91 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: lotw_qslrdate Width: 90 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: lotw_qsls Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: lotw_qslr Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: cont Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qsls_date Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: qslr_date Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: club_nr1 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: club_nr2 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: club_nr3 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: club_nr4 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: club_nr5 Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_sent Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: eqsl_qslsdate Width: 89 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: eqsl_qsl_rcvd Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: eqsl_qslrdate Width: 88 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: country Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: rxfreq Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: satellite Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: prop_mode Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: srx Width: 31 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: stx Width: 31 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: srx_string Width: 69 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: stx_string Width: 69 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: contestname Width: 99 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: dok Width: 0 LocalOnly: FALSE
+Saving:  Section: frmMain_dbgrdMain Ident: operator Width: 0 LocalOnly: FALSE
+Writing section:frmMain Local only:FALSE
+Saving window size a position (frmMain) (height|width|top|left):357|909|643|17
+Closing QSO list window
+Writing section:frmRbnMonitor Local only:FALSE
+Saving window size a position (frmRbnMonitor) (height|width|top|left):973|616|0|1934
+Writing section:frmContest Local only:FALSE
+Saving window size a position (frmContest) (height|width|top|left):417|785|88|569
+Writing section:frmContest Local only:FALSE
+Saving window size a position (frmContest) (height|width|top|left):417|785|88|569
+NOT found - E20AX
+RBNMonitor: LotW+eQSL - DJ0MEB - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'DJ0MEB') and (band = '40M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:DJ0MEB Band:40M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+NOT found - P29AH/MM
+RBNMonitor: LotW+eQSL - OG50YL - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'OG50YL') and (band = '20M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:OG50YL Band:20M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+RBNMonitor: LotW+eQSL - DJ0MEB - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'DJ0MEB') and (band = '40M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:DJ0MEB Band:40M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+NOT found - G/AD4GN
+RBNMonitor: LotW+eQSL - F6FAI - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'F6FAI') and (band = '30M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:F6FAI Band:30M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+NOT found - R0/KE5JA
+RBNMonitor: LotW+eQSL - PY4ELJ - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'PY4ELJ') and (band = '40M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:PY4ELJ Band:40M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+RBNMonitor: LotW+eQSL - DJ0MEB - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'DJ0MEB') and (band = '40M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:DJ0MEB Band:40M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+RBNMonitor: LotW+eQSL - DJ0MEB - 
+select id_cqrlog_main from cqrlog_main where (callsign= 'DJ0MEB') and (band = '40M') and (mode = 'CW') and (str_to_date(concat(qsodate,' ',time_on), '%Y-%m-%d %H:%i')) > str_to_date('2026-08-05 10:54', '%Y-%m-%d %H:%i')
+
+SELECT * FROM view_cqrlog_main_by_qsodate WHERE `contestname` = "2027-JARL-ACAG"
+
+IsInLog from RBNmonitor call:DJ0MEB Band:40M mode:CW LDate:2026-08-05 Ltime:10:54 FALSE
+CW->CW
+Keying over HamLib closed
+Writing section:frmNewQSO Local only:FALSE
+Saving window size a position (frmNewQSO) (height|width|top|left):557|1000|34|7
+select count(*) from cqrlog001.cqrlog_config
+
+Saving ini file to database
+select count(*) from cqrlog001.cqrlog_config
+
+Saving ini file to database
+Closing DXCluster window
+Closing GrayLine window
+Closing TRXControl window
+Closing dDXCC
+Deleting config file: cqrlog.cfg
+Deleting config file: 1cqrlog.cfg
+Closing dData

@@ -1,0 +1,1089 @@
+unit fBandMap;
+
+{$mode objfpc}{$H+}
+
+interface
+
+uses
+  Classes, SysUtils, FileUtil, Forms, Controls, Graphics, Dialogs, ExtCtrls,
+  uColorMemo,lclproc, Math, lcltype, ComCtrls, ActnList, StdCtrls, Generics.Collections;
+
+type
+  TBandMapClick = procedure(Sender:TObject;Call: AnsiString; Mode : AnsiString; Freq : System.Currency) of object;
+
+type
+  TDateFilterType = (dftShowAll, dftShowLastHours, dftShowLastDateTime);
+
+const
+  MAX_ITEMS = 200;
+  // DELTA_FREQ = 0.3; //freq (kHz) tolerance between radio freq and freq in bandmap
+  DELTA_FREQ = 0.5; //freq (kHz) tolerance between radio freq and freq in bandmap
+  CURRENT_STATION_CHAR = '|'; //this character will be placed before the bandmap item when the radio freq is close enough
+  ITEM_SEP = '|'; //separator used with bandmap items stored in a file
+
+type
+  TBandMapItem =  record
+    Freq      : Double;
+    Call      : String[30];
+    Mode      : String[10];
+    Band      : String[10];
+    SplitInfo : String[20];
+    Lat       : Double;
+    Long      : Double;
+    Color     : LongInt;
+    BgColor   : LongInt;
+    TimeStamp : TDateTime;
+    Flag      : String[1];
+    TextValue : String[80];
+    FrmNewQSO : Boolean;
+    Position  : Word;
+    isLoTW    : Boolean;
+    isEQSL    : Boolean;
+    Source	  : String[3];
+  end;
+
+type
+  // 20260803-nakajimak: Call+Band+Modeをキーとした索引。ItemExistsのO(MAX_ITEMS)線形探索を
+  // 平均O(1)に高速化するためのハッシュキャッシュ(値は BandMapItems の配列スロット番号)
+  TBandMapIndexDict = specialize TDictionary<String, Integer>;
+
+  TBandMapThread = class(TThread)
+  private
+    DelArray : Array of TBandMapItem;
+    AddArray : Array of TBandMapItem;
+    NewAdded : Boolean;
+
+    FIndex        : TBandMapIndexDict; // Call+Band+Mode → 配列スロット の高速索引
+    FLastSyncFreq : Currency; // 20260803-nakajimak: 前回描画同期時のFCurrentFreq(不要な全件再描画を抑制するため)
+
+    procedure DeleteFromArray(index : Integer);
+
+    function ItemExists(const call, band, mode: String; const freq: Double) : Integer;
+    function FindFirstEmptyPos : Word;
+    function MakeIndexKey(const ACall, ABand, AMode: String) : String; inline;
+  protected
+    function  IncColor(AColor: TColor; AQuantity: Byte) : TColor;
+    procedure Execute; override;
+  public
+    constructor Create(CreateSuspended: Boolean);
+    destructor Destroy; override;
+    procedure ClearIndex; // acClearExecute等、外部から全消去された際に索引も同期して空にする
+end;
+
+type
+
+  { TfrmBandMap }
+
+  TfrmBandMap = class(TForm)
+    acBandMap: TActionList;
+    acFilter: TAction;
+    acFilterSettings: TAction;
+    acClear: TAction;
+    acFont: TAction;
+    acHelp: TAction;
+    acBand: TAction;
+    acMode: TAction;
+    btnEatFocus: TButton;
+    dlgFont: TFontDialog;
+    imglBandMap: TImageList;
+    Panel1: TPanel;
+    pnlBandMap: TPanel;
+    toolBandMap: TToolBar;
+    tbtnFilter: TToolButton;
+    tbtnTools: TToolButton;
+    tbBand: TToolButton;
+    ToolButton2: TToolButton;
+    tbtnFont: TToolButton;
+    ToolButton4: TToolButton;
+    tbtnClear: TToolButton;
+    tbMode: TToolButton;
+    ToolButton6: TToolButton;
+    tbtnHelp: TToolButton;
+    procedure acClearExecute(Sender: TObject);
+    procedure acFilterExecute(Sender: TObject);
+    procedure acFontExecute(Sender: TObject);
+    procedure acHelpExecute(Sender: TObject);
+    procedure acBandExecute(Sender: TObject);
+    procedure acModeExecute(Sender: TObject);
+    procedure FormActivate(Sender: TObject);
+    procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
+    procedure FormCreate(Sender: TObject);
+    procedure FormDeactivate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
+    procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure FormShow(Sender: TObject);
+  private
+    BandMap  : TColorMemo;
+    BandMapItemsCount : Word;
+    BandMapCrit : TRTLCriticalSection;
+    RunXplanetExport : Integer;
+    BmPause          :Boolean;
+
+    FFirstInterval  : Word;
+    FSecondInterval : Word;
+    FDeleteAfter    : Word;
+    FBandFilter     : String;
+    FModeFilter     : String;
+    FCurrentFreq    : Currency;
+    FCurrentMode    : String;
+    FCurrentBand    : String;
+    FBandMapClick   : TBandMapClick;
+    FOnlyCurrMode   : Boolean;
+    FOnlyCurrBand   : Boolean;
+    FxplanetFile    : String;
+    FxplanetExport  : Boolean;
+    FDateFilterType : TDateFilterType;
+    FLastHours      : Word;
+    FSinceDate      : String;
+    FSinceTime      : String;
+    FOnlyLoTW       : Boolean;
+    FOnlyEQSL       : Boolean;
+
+    procedure SortBandMapArray(l,r : Integer; Rev:boolean);
+    procedure BandMapDbClick(where:longint;mb:TmouseButton;ms:TShiftState);
+    procedure EmitBandMapClick(Sender:TObject; Call: AnsiString; Mode: AnsiString; Freq: System.Currency);
+    procedure ClearAll;
+    procedure xplanetExport;
+    procedure ReleasePaused;
+
+    function FormatItem(freq : Double; Call, SplitInfo : String; fromNewQSO : Boolean) : String;
+    function SetSizeLeft(const Value : String; Len : Integer) : String;
+    function GetIndexFromPosition(ItemPos : Word) : Integer;
+  public
+    BandMapItems  : Array [1..MAX_ITEMS] of TBandMapItem;
+    BandMapThread : TBandMapThread;
+
+    AddToBandMapArr      : Array of TBandMapItem;
+    DeleteFromBandMapArr : Array of TBandMapItem;
+
+    //after XX seconds items get older
+    //property FirstInterval  : Word write FFirstInterval;
+    //property SecondInterval : Word Write FSecondInterval;
+    //property DeleteAfter    : Word write FDeleteAfter;
+    property FirstInterval  : Word read FFirstInterval write FFirstInterval;
+    property SecondInterval : Word read FSecondInterval write FSecondInterval;
+    property DeleteAfter    : Word read FDeleteAfter write FDeleteAfter;
+    property BandFilter     : String write FBandFilter;
+    property ModeFilter     : String write FModeFilter;
+    property CurrentFreq    : Currency write FCurrentFreq;
+    property CurrentBand    : String write FCurrentBand;
+    property CurrentMode    : String write FCurrentMode;
+    property OnlyCurrMode   : Boolean write FOnlyCurrMode;
+    property OnlyCurrBand   : Boolean write FOnlyCurrBand;
+    property xplanetFile    : String write FxplanetFile;
+    property DoXplanetExport: Boolean write FxplanetExport;
+    property DateFilterType : TDateFilterType write FDateFilterType;
+    property LastHours      : Word write FLastHours;
+    property SinceDate      : String write FSinceDate;
+    property SinceTime      : String write FSinceTime;
+    property OnlyLoTW       : Boolean write FOnlyLoTW;
+    property OnlyEQSL       : Boolean write FOnlyEQSL;
+    property OnBandMapClick : TBandMapClick read FBandMapClick write FBandMapClick;
+                            //Freq in kHz
+    procedure AddToBandMap(Freq : Double; Call, Mode, Band, SplitInfo : String; Lat,Long : Double; ItemColor, BgColor : LongInt;
+                           fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
+    procedure DeleteFromBandMap(const call, mode, band : String);
+    procedure SyncBandMap;
+    procedure LoadFonts;
+    procedure LoadSettings;
+    procedure SaveBandMapItemsToFile(FileName : String);
+    procedure LoadBandMapItemsFromFile(FileName : String);
+  end; 
+
+var
+  frmBandMap: TfrmBandMap;
+
+function IsModeMatch(const ItemMode, CurrentMode: String): Boolean; inline;
+
+implementation
+{$R *.lfm}
+
+uses dUtils, uMyIni, dData, fNewQSO, fBandMapFilter;
+
+{ TfrmBandMap }
+
+function IsModeMatch(const ItemMode, CurrentMode: String): Boolean; inline;
+begin
+  case CurrentMode of
+    'LSB', 'USB': Result := (ItemMode = 'SSB');
+    'CW', 'CWR' : Result := (ItemMode = 'CW') or (ItemMode = 'CWR');
+    else          Result := (ItemMode = CurrentMode);
+  end;
+end;
+
+procedure TfrmBandMap.AddToBandMap(Freq : Double; Call, Mode, Band, SplitInfo : String; Lat,Long : Double; ItemColor, BgColor : LongInt;
+                                   fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
+var
+  i : Integer;
+begin
+
+  EnterCriticalSection(BandMapCrit);
+  try
+    i := Length(AddToBandMapArr);
+    SetLength(AddToBandMapArr,i+1);
+    AddToBandMapArr[i].frmNewQSO := fromNewQSO;
+    AddToBandMapArr[i].Freq      := Freq+Random(100)*0.000000001;
+    AddToBandMapArr[i].Call      := Call;
+    AddToBandMapArr[i].Mode      := Mode;
+    AddToBandMapArr[i].Band      := Band;
+    AddToBandMapArr[i].SplitInfo := SplitInfo;
+    AddToBandMapArr[i].Lat       := Lat;
+    AddToBandMapArr[i].Long      := Long;
+    AddToBandMapArr[i].Color     := ItemColor;
+    AddToBandMapArr[i].BgColor   := BgColor;
+    AddToBandMapArr[i].TimeStamp := now;
+    AddToBandMapArr[i].TextValue := FormatItem(Freq, Call, SplitInfo,fromNewQSO);
+    AddToBandMapArr[i].isLoTW    := isLoTW;
+    AddToBandMapArr[i].isEQSL    := isEQSL;
+    AddToBandMapArr[i].Source := Source; // ★代入を追加
+
+    if dmData.DebugLevel>=1 then
+      Writeln(DateTimeToStr(now), ' add to bandmap ', AddToBandMapArr[i].Call)
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end
+end;
+
+procedure TfrmBandMap.DeleteFromBandMap(const call, mode, band : String);
+var
+  i : integer;
+begin
+  EnterCriticalSection(BandMapCrit);
+  try
+    i := Length(DeleteFromBandMapArr);
+    SetLength(DeleteFromBandMapArr,i+1);
+    DeleteFromBandMapArr[i].Call := call;
+    DeleteFromBandMapArr[i].Band := band;
+    DeleteFromBandMapArr[i].Mode := mode
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end
+end;
+
+procedure TfrmBandMap.ClearAll;
+begin
+  BandMap.RemoveAllLines;
+end;
+
+function TfrmBandMap.FormatItem(freq : Double; Call, SplitInfo : String; fromNewQSO : Boolean) : String;
+begin
+  if fromNewQSO then call := '*'+call;
+  Result := SetSizeLeft(FloatToStrF(freq,ffFixed,8,2),cqrini.ReadInteger('BandMapFilter','FreqWidth',12))+
+            SetSizeLeft(call,cqrini.ReadInteger('BandMapFilter','CallWidth',12))+' '+
+            SplitInfo
+end;
+
+procedure TfrmBandMap.SyncBandMap;
+var
+  i: Integer;
+  s: String;
+  TimeStr: String;
+begin
+  if BmPause then exit; // Pause中は描画をスキップ
+
+  EnterCriticalSection(BandMapCrit);
+  try
+    BandMap.DisableAutoRepaint(True);
+    try
+      BandMap.RemoveAllLines;
+      
+      for i := 1 to MAX_ITEMS do
+      begin
+        if (BandMapItems[i].Freq = 0) then Continue;
+
+        // フィルタリング
+        if FOnlyCurrBand and (FCurrentBand <> '') and (BandMapItems[i].Band <> FCurrentBand) then Continue;
+        if FOnlyCurrMode and (FCurrentMode <> '') and (not IsModeMatch(BandMapItems[i].Mode, FCurrentMode)) then Continue;
+
+        // 表示文字列生成
+        if abs(FCurrentFreq - BandMapItems[i].Freq) <= DELTA_FREQ then
+          s := CURRENT_STATION_CHAR + BandMapItems[i].TextValue
+        else
+          s := ' ' + BandMapItems[i].TextValue;
+          
+        TimeStr := FormatDateTime('HH:NN', BandMapItems[i].TimeStamp);
+        s := s + '  [ ' + TimeStr + ' ' + BandMapItems[i].Source + ' ]';
+        
+        BandMap.AddLine(s, BandMapItems[i].Color, BandMapItems[i].BgColor, BandMapItems[i].Position);
+      end;
+      
+      // 定期エクスポート
+      if RunXplanetExport > 10 then 
+      begin
+        if FxplanetExport then xplanetExport;
+        RunXplanetExport := 0;
+      end;
+      inc(RunXplanetExport);
+      
+    finally
+      BandMap.DisableAutoRepaint(False);
+    end;
+  finally
+    LeaveCriticalSection(BandMapCrit);
+  end;
+end;
+
+procedure TfrmBandMap.EmitBandMapClick(Sender:TObject; Call: AnsiString; Mode: AnsiString; Freq: System.Currency);
+begin
+  if Assigned(FBandMapClick) then
+    FBandMapClick(Self, Call, Mode, Freq);
+end;
+
+procedure TfrmBandMap.BandMapDbClick(where:longint;mb:TmouseButton;ms:TShiftState);
+var
+  i : Integer=0;
+  SavedMethod : TMethod; // メソッドポインタ安全退避用の構造体を追加
+begin
+  if (where>=0) and (where <= MAX_ITEMS-1) then
+  begin
+    if dmData.DebugLevel>=1 then Writeln('Clicked to:',where);
+    i := GetIndexFromPosition(where);
+    if dmData.DebugLevel>=1 then Writeln('Array pos: ',i);
+    if i=0 then exit;
+    
+    // 【実行時エラー（ポインタ破損）の根本解決】
+    // 既に FormCreate 等で正常にアタッチされている正しいメソッドポインタ（Code, Dataのペア）をそのまま退避
+    SavedMethod := TMethod(BandMap.oncDblClick);
+    
+    // イベントを一時的にデタッチして多重イベントを遮断
+    BandMap.oncDblClick := nil;
+    // 描画のチャタリングを抑制
+    BandMap.DisableAutoRepaint(True);
+    try
+      EmitBandMapClick(Self,BandMapItems[i].Call,BandMapItems[i].Mode,BandMapItems[i].Freq);
+    finally
+      // 描画抑制を解除
+      BandMap.DisableAutoRepaint(False);
+      // 退避しておいた正常なメソッドポインタをそのままビットコピーで完全復元
+      TMethod(BandMap.oncDblClick) := SavedMethod;
+    end;
+  end;
+
+  if dmData.DebugLevel>=1 then
+  begin
+    for i:=1 to MAX_ITEMS do
+    begin
+      if BandMapItems[i].Freq<>0 then
+      begin
+        Writeln('BandMapItems[',i,'].Freq:',BandMapItems[i].Freq);
+        Writeln('BandMapItems[',i,'].Call:',BandMapItems[i].Call);
+        Writeln('BandMapItems[',i,'].Position:',BandMapItems[i].Position)
+      end
+    end
+  end;
+
+  // NewQSOのリストのタイトル行に不正な文字列が交じる現象を回避するためのリフレッシュ処理
+  if Assigned(frmNewQSO) and frmNewQSO.dbgrdQSOBefore.Visible then begin
+    frmNewQSO.acShowRecentQSOsExecute(nil); // 一旦リフレッシュ（非表示化）
+    frmNewQSO.acShowRecentQSOsExecute(nil); // 正規55カラムのみで安全に再描画
+  end;
+
+  ReleasePaused;
+end;
+
+procedure TfrmBandMap.SortBandMapArray(l,r : integer; Rev:boolean);
+var
+  i,j,h : Integer;
+  w     : TbandMapItem;
+  x     : Double;
+
+procedure SwapItems;
+  begin
+    BandMapItems[j] := BandMapItems[j-h];
+    j := j - h;
+  end;
+
+begin
+  h := l;
+  repeat
+   h := 3*h + 1
+  until h > r;
+  repeat
+   h := h div 3;
+   for i := h + 1 to r do
+      begin
+       x := BandMapItems[i].Freq;
+       w := BandMapItems[i];
+       j := i;
+       if not Rev then
+          while (j > h) AND (BandMapItems[j-h].Freq > x) do SwapItems
+        else
+          while (j > h) AND (BandMapItems[j-h].Freq < x) do SwapItems;
+       BandMapItems[j] := w;
+      end
+  until h = 1;
+end;
+
+function TfrmBandMap.GetIndexFromPosition(ItemPos : Word) : Integer;
+var
+  i : Integer;
+  k : Integer; // ループ用に安全な別変数を確保
+  s : String;
+  c : TColor;
+begin
+  Result := 0;
+  // ReadLineを実行。第4引数の i にはアイテムの位置情報等が返る（既存仕様を維持）
+  if BandMap.ReadLine(s, c, c, i, ItemPos) then
+  begin
+    s := copy(s, 2, Length(s) - 1);
+    if dmData.DebugLevel >= 1 then 
+      Writeln('GetIndexFromPosition, looking for:', s);
+    
+    // MAX_ITEMS（200）から逆順で走査
+    for k := MAX_ITEMS downto 1 do
+    begin
+      // 1. 周波数が有効（空データでない）
+      // 2. 画面から取得した文字列 s の先頭に TextValue が位置している（前方一致）
+      // 数値比較を先に行うことで、空データ時の Pos 関数の実行をスキップ（高速化）
+      if (BandMapItems[k].Freq <> 0) and (Pos(BandMapItems[k].TextValue, s) = 1) then
+      begin
+        Result := k;
+        Break; // 見つかった時点で即座にループを終了（最適化）
+      end;
+    end;
+  end;
+end;
+
+function TfrmBandMap.SetSizeLeft(const Value : String; Len : Integer) : String;
+var
+  L: Integer;
+begin
+  L := Length(Value);
+  if L >= Len then
+    Result := Value
+  else
+    Result := StringOfChar(' ', Len - L) + Value;
+end;
+
+procedure TfrmBandMap.FormCreate(Sender: TObject);
+var
+  i : Integer;
+begin
+  InitCriticalSection(BandMapCrit);
+  RunXplanetExport    := 1;
+  BandMap             := TColorMemo.Create(pnlBandMap);
+  BandMap.parent      := pnlBandMap;
+  BandMap.AutoScroll  := True;
+  BandMap.Align       := alClient;
+  BandMap.oncDblClick := @BandMapDbClick;
+  BandMap.setLanguage(1);
+  for i:=1 to MAX_ITEMS do
+      BandMapItems[i].Freq:=0;
+  BandMapItemsCount := 0;
+  Randomize;
+  ClearAll;
+  BandMapThread := TBandMapThread.Create(True);
+  // 20260803-nakajimak: FreeOnTerminate=Trueのままだと、FormCloseでWaitForしつつ
+  // 安全に解放することができない(自己解放とのレースになる)。スレッドの生成・停止・解放を
+  // FormShow/FormCloseで明示的に管理する方式に変更したため、ここでは付けない。
+  BandMapThread.Start
+end;
+
+procedure TfrmBandMap.FormDeactivate(Sender: TObject);
+begin
+  ReleasePaused;
+end;
+
+procedure TfrmBandMap.FormClose(Sender: TObject; var CloseAction: TCloseAction);
+begin
+  dmUtils.SaveWindowPos(Self);
+  if cqrini.ReadBool('BandMap', 'Save', False) then
+     frmBandMap.SaveBandMapItemsToFile(dmData.HomeDir+'bandmap.csv');
+  // 20260803-nakajimak: 以前はTerminateを呼ぶだけで停止を待たずにウィンドウが閉じて(隠れて)いた。
+  // このフォームはApplication.CreateFormで1度だけ生成されるシングルトンで、閉じても実際には
+  // 破棄されず隠れるだけ(Close→既定でcaHide)なので、バックグラウンドスレッドがまだ
+  // frmBandMapのフィールド(BandMapItems/BandMapCrit等)を参照している間にフォームが
+  // 破棄されるケースは通常ないが、念のためWaitForで完全停止を確認してから解放する。
+  // 再度Showされた際はFormShowで新しいスレッドを作り直す。
+  BandMapThread.Terminate;
+  BandMapThread.WaitFor;
+  FreeAndNil(BandMapThread);
+end;
+
+procedure TfrmBandMap.acFilterExecute(Sender: TObject);
+var
+  f : TfrmBandMapFilter;
+begin
+  f := TfrmBandMapFilter.Create(nil);
+  try
+    if f.ShowModal = mrOK then
+      LoadSettings
+  finally
+    FreeAndNil(f)
+  end ;
+  ReleasePaused;
+  end;
+
+procedure TfrmBandMap.acHelpExecute(Sender: TObject);
+begin
+   //point to special html reload file because '#bh19' cannot be passed as OpenInApp link parameter (why?)
+   //dmUtils.OpenInApp(dmData.HelpDir+'h21bh19.html') ;
+
+   //Later: Found out that it is xdg-open issue and depends how browser is registred. Some systems work some not.
+   //xdg-open may strip hashtag away then we need to use real bowser call, not xdg.open call
+   // /usr/bin/opera %s does work, xdg-open %s does not (even calls opera). So we should use preferences/program/browser
+   // to init Lazarus help viewer.
+   ShowHelp;
+   ReleasePaused;
+end;
+
+procedure TfrmBandMap.acBandExecute(Sender: TObject);
+begin
+   cqrini.WriteBool('BandMap', 'OnlyActiveBand', not(cqrini.ReadBool('BandMap', 'OnlyActiveBand', False)));
+   LoadSettings;
+   ReleasePaused;
+end;
+
+procedure TfrmBandMap.acModeExecute(Sender: TObject);
+begin
+   cqrini.WriteBool('BandMap', 'OnlyActiveMode', not(cqrini.ReadBool('BandMap', 'OnlyActiveMode', False)));
+   LoadSettings;
+   ReleasePaused;
+end;
+
+procedure TfrmBandMap.FormActivate(Sender: TObject);
+begin
+  BmPause:=true;
+  Self.Caption:='BM PAUSED!';
+end;
+
+procedure TfrmBandMap.ReleasePaused;
+Begin
+  BmPause:=false;
+  Self.Caption:= 'Band map';
+  frmNewQso.ReturnToNewQSO;
+end;
+procedure TfrmBandMap.acClearExecute(Sender: TObject);
+var
+   i: word;
+begin
+  ClearAll;
+  for i:=1 to MAX_ITEMS do
+   begin
+      EnterCriticalSection(BandMapCrit);
+    try
+      frmBandMap.BandMapItems[i].Freq := 0;
+      frmBandMap.BandMapItems[i].Call := '';
+      frmBandMap.BandMapItems[i].Mode := '';
+      frmBandMap.BandMapItems[i].Band := '';
+      frmBandMap.BandMapItems[i].Flag := ''
+    finally
+        BandMapItemsCount := 0;
+        LeaveCriticalSection(BandMapCrit)
+    end;
+   end;
+  // 20260803-nakajimak: BandMapItemsを直接全消去したため、ItemExists用の索引(FIndex)も同期して空にする
+  EnterCriticalSection(BandMapCrit);
+  try
+    BandMapThread.ClearIndex;
+  finally
+    LeaveCriticalSection(BandMapCrit);
+  end;
+  ReleasePaused;
+end;
+procedure TfrmBandMap.LoadFonts;
+var
+  f      : TFont;
+begin
+  dmUtils.LoadFontSettings(self);
+  f := TFont.Create;
+  try
+    f.Name := cqrini.ReadString('BandMap','BandFont','Monospace');
+    f.Size := cqrini.ReadInteger('BandMap','FontSize',8);
+    BandMap.SetFont(f)
+  finally
+    f.Free
+  end
+end;
+
+procedure TfrmBandMap.acFontExecute(Sender: TObject);
+var
+  f      : TFont;
+begin
+  dmUtils.LoadFontSettings(self);
+  f := TFont.Create;
+    f.Name := cqrini.ReadString('BandMap','BandFont','Monospace');
+    f.Size := cqrini.ReadInteger('BandMap','FontSize',8);
+  dlgFont.Font :=(f);
+  if dlgFont.Execute then
+  begin
+    cqrini.WriteString('BandMap','BandFont',dlgFont.Font.Name);
+    cqrini.WriteInteger('BandMap','FontSize',dlgFont.Font.Size);
+    LoadFonts;
+  end;
+  ReleasePaused;
+end;
+
+procedure TfrmBandMap.FormDestroy(Sender: TObject);
+begin
+  // 20260803-nakajimak: 通常はFormCloseで既に停止・解放済みだが、
+  // 正規のClose経路を通らずにアプリが終了した場合の安全網として、
+  // 万一スレッドが残っていればここで確実に停止・解放する。
+  if Assigned(BandMapThread) then
+  begin
+    BandMapThread.Terminate;
+    BandMapThread.WaitFor;
+    FreeAndNil(BandMapThread);
+  end;
+  DoneCriticalsection(BandMapCrit)
+end;
+
+procedure TfrmBandMap.FormKeyUp(Sender: TObject; var Key: Word;
+  Shift: TShiftState);
+begin
+  if (key= VK_ESCAPE) then
+  begin
+    frmNewQSO.ReturnToNewQSO;
+    key := 0
+  end
+end;
+
+
+procedure TfrmBandMap.FormShow(Sender: TObject);
+begin
+  dmUtils.LoadWindowPos(Self);
+  // 20260803-nakajimak: FormCloseでTerminate+解放したスレッドを、再表示時に作り直す。
+  // (このフォームはシングルトンで、閉じても破棄されず隠れるだけのため再作成が必要)
+  if not Assigned(BandMapThread) then
+  begin
+    BandMapThread := TBandMapThread.Create(True);
+    BandMapThread.Start;
+  end;
+  ReleasePaused;
+end;
+
+procedure TfrmBandMap.SaveBandMapItemsToFile(FileName : String);
+var
+  f : TextFile;
+  i : Integer;
+begin
+  AssignFile(f,FileName);
+  try
+    Rewrite(f);
+    for i:=1 to MAX_ITEMS do
+      Writeln(f,
+        BandMapItems[i].frmNewQSO,ITEM_SEP,
+        BandMapItems[i].Freq,ITEM_SEP,
+        BandMapItems[i].Call,ITEM_SEP,
+        BandMapItems[i].Mode,ITEM_SEP,
+        BandMapItems[i].Band,ITEM_SEP,
+        BandMapItems[i].SplitInfo,ITEM_SEP,
+        BandMapItems[i].Lat,ITEM_SEP,
+        BandMapItems[i].Long,ITEM_SEP,
+        BandMapItems[i].Color,ITEM_SEP,
+        BandMapItems[i].BgColor,ITEM_SEP,
+        BandMapItems[i].TimeStamp,ITEM_SEP,
+        BandMapItems[i].TextValue,ITEM_SEP,
+        BandMapItems[i].Position,ITEM_SEP,
+        BandMapItems[i].isLoTW,ITEM_SEP,
+        BandMapItems[i].isEQSL,ITEM_SEP
+      )
+  finally
+    CloseFile(f)
+  end
+end;
+
+procedure TfrmBandMap.LoadBandMapItemsFromFile(FileName : String);
+var
+  f : TextFile;
+  i : Integer=0;
+  a : TExplodeArray;
+  s : String;
+begin
+  if not FileExists(FileName) then exit;
+  BandMap.DisableAutoRepaint(True);
+  AssignFile(f,FileName);
+  EnterCriticalSection(BandMapCrit);
+  try
+    ClearAll;
+    Reset(f);
+    while not Eof(f) do
+    begin
+      ReadLn(f,s);
+      a := dmUtils.Explode(ITEM_SEP,s);
+      if Length(a)<12 then Continue; //probably corrupted line
+      if (i>MAX_ITEMS-1) then Continue;
+      SetLength(AddToBandMapArr,i+1);
+      AddToBandMapArr[i].frmNewQSO := StrToBool(a[0]);
+      AddToBandMapArr[i].Freq      := StrToFloat(a[1]);
+      AddToBandMapArr[i].Call      := a[2];
+      AddToBandMapArr[i].Mode      := a[3];
+      AddToBandMapArr[i].Band      := a[4];
+      AddToBandMapArr[i].SplitInfo := a[5];
+      AddToBandMapArr[i].Lat       := StrToFloat(a[6]);
+      AddToBandMapArr[i].Long      := StrToFloat(a[7]);
+      AddToBandMapArr[i].Color     := StrToInt(a[8]);
+      AddToBandMapArr[i].BgColor   := StrToInt(a[9]);
+      AddToBandMapArr[i].TimeStamp := StrToFloat(a[10]);
+      AddToBandMapArr[i].TextValue := a[11];
+      AddToBandMapArr[i].Position  := i;
+      if i<14 then
+      begin
+        AddToBandMapArr[i].isLoTW := False;
+        AddToBandMapArr[i].isEQSL := False
+      end
+      else begin
+        AddToBandMapArr[i].isLoTW := StrToBool(a[12]);
+        AddToBandMapArr[i].isEQSL := StrToBool(a[13])
+      end;
+      inc(i)
+    end
+  finally
+    CloseFile(f);
+    BandMap.DisableAutoRepaint(False);
+    LeaveCriticalSection(BandMapCrit)
+  end
+end;
+
+procedure TfrmBandMap.xplanetExport;
+var
+  i : Integer;
+  l : TStringList;
+  xColor : String;
+  UseDefaultColor : Boolean;
+  DefaultColor    : Integer;
+  MaxXplanetSpots : Integer;
+begin
+  UseDefaultColor := cqrini.ReadBool('xplanet','UseDefColor',True);
+  DefaultColor    := cqrini.ReadInteger('xplanet','color',clWhite);
+  MaxXplanetSpots := cqrini.ReadInteger('xplanet','LastSpots',20);
+
+  DeleteFile(FxplanetFile);
+
+  l := TStringList.Create;
+  dmUtils.XplanetShowOwn(l);
+
+  try
+    for i:=1 to MAX_ITEMS do
+    begin
+      if (BandMapItems[i].Freq = 0) or (MaxXplanetSpots=0) then
+                                                               Continue;
+      if (FOnlyCurrBand) and (FCurrentBand<>'') then
+      begin
+        if BandMapItems[i].Band<>FCurrentBand then
+                                                  Continue
+      end;
+      if (FOnlyCurrMode) and (FCurrentMode<>'') then
+      begin
+         case  FCurrentMode of
+           'LSB','USB' :  if BandMapItems[i].Mode<>'SSB' then
+                                                             Continue;
+           'CW','CWR'  :  if (BandMapItems[i].Mode<>'CW') and (BandMapItems[i].Mode<>'CWR') then
+                                                                                                Continue;
+         else
+             if BandMapItems[i].Mode<>FCurrentMode then
+                                                       Continue
+         end; // case の end
+      end; // 【修正】if文を閉じるための end を追加
+
+      if UseDefaultColor then
+        xColor := IntToHex(DefaultColor,8)
+      else
+        xColor := IntToHex(BandMapItems[i].Color,8);
+      xColor := '0x'+Copy(xColor,3,Length(xColor)-2);
+
+      l.Add(CurrToStr(BandMapItems[i].Lat)+' '+CurrToStr(BandMapItems[i].Long)+' "'+BandMapItems[i].Call+
+                      '" color='+xColor);
+      dec(MaxXplanetSpots)
+    end;
+    l.SaveToFile(FxplanetFile)
+  finally
+    FreeAndNil(l)
+  end
+end;
+
+procedure TfrmBandMap.LoadSettings;
+begin
+  frmBandMap.FirstInterval   := cqrini.ReadInteger('BandMap', 'FirstAging', 5)*60;
+  frmBandMap.SecondInterval  := cqrini.ReadInteger('BandMap', 'SecondAging', 8)*60;
+  frmBandMap.DeleteAfter     := cqrini.ReadInteger('BandMap', 'Disep', 12)*60;
+  frmBandMap.xplanetFile     := dmData.HomeDir+'xplanet/marker';
+  frmBandMap.OnlyCurrBand    := cqrini.ReadBool('BandMap', 'OnlyActiveBand', False);
+  frmBandMap.OnlyCurrMode    := cqrini.ReadBool('BandMap', 'OnlyActiveMode', False);
+  if  cqrini.ReadBool('BandMap', 'OnlyActiveBand', False) then
+        tbBand.ImageIndex:=5
+   else
+        tbBand.ImageIndex:=6;
+  if  cqrini.ReadBool('BandMap', 'OnlyActiveMode', False) then
+        tbMode.ImageIndex:=7
+   else
+       tbMode.ImageIndex:=8;
+
+  frmBandMap.DoXplanetExport := (cqrini.ReadInteger('xplanet','ShowFrom',0) = 1); //dxclust =0, wsjt=2
+
+  if cqrini.ReadBool('BandMapFilter','ShowAll',True) then
+    frmBandMap.DateFilterType := dftShowAll;
+  if cqrini.ReadBool('BandMapFilter','NoWkdHour',False) then
+    frmBandMap.DateFilterType := dftShowLastHours;
+  if cqrini.ReadBool('BandMapFilter','NoWkdDate',False) then
+    frmBandMap.DateFilterType := dftShowLastDateTime;
+
+  frmBandMap.LastHours := cqrini.ReadInteger('BandMapFilter','LastHours',48);
+  frmBandMap.SinceDate := cqrini.ReadString('BandMapFilter','LastDate','');
+  frmBandMap.SinceTime := cqrini.ReadString('BandMapFilter','LastTime','');
+
+  frmBandMap.OnlyLoTW := cqrini.ReadBool('BandMapFilter','OnlyLoTW',False);
+  frmBandMap.OnlyEQSL := cqrini.ReadBool('BandMapFilter','OnlyeQSL',False)
+end;
+
+function TBandMapThread.MakeIndexKey(const ACall, ABand, AMode: String) : String; inline;
+begin
+  // #1 は Call/Band/Mode に通常含まれない制御文字のため、結合時の曖昧さを避ける区切りに使用
+  Result := ACall + #1 + ABand + #1 + AMode;
+end;
+
+constructor TBandMapThread.Create(CreateSuspended: Boolean);
+begin
+  inherited Create(CreateSuspended);
+  FIndex := TBandMapIndexDict.Create;
+  FLastSyncFreq := -1; // ありえない値で初期化し、初回は周波数変化ありと判定させる
+end;
+
+destructor TBandMapThread.Destroy;
+begin
+  FIndex.Free;
+  inherited Destroy;
+end;
+
+procedure TBandMapThread.ClearIndex;
+begin
+  FIndex.Clear;
+end;
+
+function TBandMapThread.ItemExists(const call, band, mode: String; const freq: Double): Integer;
+var
+  i, cand: Integer;
+  key: String;
+begin
+  Result := 0;
+
+  // 20260803-nakajimak: 【高速パス】まずCall+Band+Modeキーでハッシュ索引を引く(平均O(1))。
+  // 索引が指すスロットが実際にcall/band/mode/freq(許容差内)すべて一致していれば、
+  // それが従来のO(MAX_ITEMS)線形探索と同じ結果になるため、そのまま採用して即return。
+  key := MakeIndexKey(call, band, mode);
+  if FIndex.TryGetValue(key, cand) then
+  begin
+    if (cand >= 1) and (cand <= MAX_ITEMS) and
+       (frmBandMap.BandMapItems[cand].call = call) and
+       (frmBandMap.BandMapItems[cand].band = band) and
+       (frmBandMap.BandMapItems[cand].mode = mode) and
+       (Abs(frmBandMap.BandMapItems[cand].Freq - freq) < DELTA_FREQ) then
+    begin
+      Result := cand;
+      Exit;
+    end;
+  end;
+
+  // 【フォールバック】索引未登録、または周波数が許容差を超えて不一致だった場合
+  // (同一Call/Band/Modeで周波数が大きく離れた複数エントリが共存するごく稀なケースを含む)は、
+  // 従来通りの全件線形探索で正確性を保証する。
+  for i := 1 to MAX_ITEMS do
+  begin
+    // コールサイン、バンド、モードが一致する場合
+    if (frmBandMap.BandMapItems[i].call = call) and 
+       (frmBandMap.BandMapItems[i].band = band) and 
+       (frmBandMap.BandMapItems[i].mode = mode) then
+    begin
+      // 【修正点】周波数差が DELTA_FREQ (0.3kHz) 以内であるか確認する
+      // この条件を満たせば「同一のスポット」としてインデックスを返す
+      if Abs(frmBandMap.BandMapItems[i].Freq - freq) < DELTA_FREQ then
+      begin
+        if dmData.DebugLevel >= 1 then
+        begin
+          Writeln('Ex:BandMapItems[', i, '].Freq:', frmBandMap.BandMapItems[i].Freq);
+          Writeln('Ex:BandMapItems[', i, '].Call:', frmBandMap.BandMapItems[i].Call);
+          Writeln('Ex:BandMapItems[', i, '].Position:', frmBandMap.BandMapItems[i].Position);
+        end;
+        Result := i;
+        Break;
+      end;
+    end;
+  end;
+end;
+
+procedure TBandMapThread.DeleteFromArray(index : Integer);
+var
+  oldKey : String;
+begin
+  // 20260803-nakajimak: フィールドを空にする前に索引からも取り除く(索引の値がこのindexの場合のみ)
+  oldKey := MakeIndexKey(frmBandMap.BandMapItems[index].Call, frmBandMap.BandMapItems[index].Band, frmBandMap.BandMapItems[index].Mode);
+  if FIndex.ContainsKey(oldKey) and (FIndex[oldKey] = index) then
+    FIndex.Remove(oldKey);
+
+  frmBandMap.BandMapItems[index].Freq := 0;
+  frmBandMap.BandMapItems[index].Call := '';
+  frmBandMap.BandMapItems[index].Mode := '';
+  frmBandMap.BandMapItems[index].Band := '';
+  frmBandMap.BandMapItems[index].Flag := ''
+end;
+
+function TBandMapThread.FindFirstEmptyPos : Word;
+var
+  i : Integer;
+begin
+  Result := 0;
+  for i:=MAX_ITEMS downto 1 do
+  begin
+    if frmBandMap.BandMapItems[i].Freq = 0 then
+    begin
+      Result := i;
+      Break
+    end
+  end
+end;
+
+procedure TBandMapThread.Execute;
+var
+  y, i, iter: Integer;
+  Changed: Boolean;
+  When: TDateTime;
+begin
+  iter := 1;
+  try
+    while not Terminated do
+    begin
+      Changed := False;
+      When := Now;
+
+      EnterCriticalSection(frmBandMap.BandMapCrit);
+      try
+        // --- 1+4統合: エージング削除 と 色/フラグ更新を1回のスキャンで実施 ---
+        // 20260803-nakajimak: 以前は同じ目的でMAX_ITEMS件の全件走査を2回(削除判定用/色更新用)
+        // 行っていたが、削除されたスロットは色更新の対象外(Freq=0でContinueされる)なので
+        // 安全に1回のループへ統合できる。1サイクルあたりの全件スキャン回数が2回→1回になる。
+        for y := 1 to MAX_ITEMS do
+        begin
+          if (frmBandMap.BandMapItems[y].Freq = 0) then Continue;
+
+          if (When > (frmBandMap.BandMapItems[y].TimeStamp + (frmBandMap.DeleteAfter / 86400))) then
+          begin
+            DeleteFromArray(y);
+            NewAdded := True;
+            Changed := True;
+            Continue; // 削除済みなので、この後の色/フラグ判定は不要
+          end;
+
+          if (When > (frmBandMap.BandMapItems[y].TimeStamp + (frmBandMap.SecondInterval / 86400))) and (frmBandMap.BandMapItems[y].Flag = 'S') then
+          begin
+            frmBandMap.BandMapItems[y].Color := IncColor(frmBandMap.BandMapItems[y].Color, 40);
+            frmBandMap.BandMapItems[y].Flag := 'X';
+            Changed := True;
+          end
+          else if (When > (frmBandMap.BandMapItems[y].TimeStamp + (frmBandMap.FirstInterval / 86400))) and (frmBandMap.BandMapItems[y].Flag = '') then
+          begin
+            frmBandMap.BandMapItems[y].Color := IncColor(frmBandMap.BandMapItems[y].Color, 60);
+            frmBandMap.BandMapItems[y].Flag := 'S';
+            Changed := True;
+          end;
+        end;
+
+        // --- 2. キュー処理：追加リクエスト ---
+        if Length(frmBandMap.AddToBandMapArr) > 0 then
+        begin
+          for i := 0 to High(frmBandMap.AddToBandMapArr) do
+          begin
+			y := ItemExists(frmBandMap.AddToBandMapArr[i].Call, 
+                            frmBandMap.AddToBandMapArr[i].Band, 
+                            frmBandMap.AddToBandMapArr[i].Mode,
+                            frmBandMap.AddToBandMapArr[i].Freq);
+            
+            if y > 0 then
+            begin
+              frmBandMap.BandMapItems[y] := frmBandMap.AddToBandMapArr[i];
+              frmBandMap.BandMapItems[y].Position := y;
+              frmBandMap.BandMapItems[y].TimeStamp := When;
+              // 20260803-nakajimak: 索引を最新スロットに同期(キー自体は変わらないためAddOrSetValueで上書き)
+              FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[y].Call, frmBandMap.BandMapItems[y].Band, frmBandMap.BandMapItems[y].Mode), y);
+            end
+            else
+            begin
+              y := FindFirstEmptyPos;
+              if y > 0 then
+              begin
+                frmBandMap.BandMapItems[y] := frmBandMap.AddToBandMapArr[i];
+                frmBandMap.BandMapItems[y].Position := y;
+                frmBandMap.BandMapItems[y].TimeStamp := When;
+                // 20260803-nakajimak: 新規スロットを索引に登録
+                FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[y].Call, frmBandMap.BandMapItems[y].Band, frmBandMap.BandMapItems[y].Mode), y);
+              end;
+            end;
+            // 【修正】既存の上書き、新規追加のどちらであっても、ループごとに必ずソート・描画フラグを立てる
+            NewAdded := True;
+          end;
+          SetLength(frmBandMap.AddToBandMapArr, 0);
+          Changed := True;
+        end;
+
+        // --- 3. キュー処理：削除リクエスト ---
+        if Length(frmBandMap.DeleteFromBandMapArr) > 0 then
+        begin
+          for i := 0 to High(frmBandMap.DeleteFromBandMapArr) do
+          begin
+			y := ItemExists(frmBandMap.DeleteFromBandMapArr[i].Call, 
+                            frmBandMap.DeleteFromBandMapArr[i].Band, 
+                            frmBandMap.DeleteFromBandMapArr[i].Mode,
+                            frmBandMap.DeleteFromBandMapArr[i].Freq);
+            if y > 0 then 
+            begin
+              DeleteFromArray(y);
+              NewAdded := True;
+              Changed := True;
+            end;
+          end;
+          SetLength(frmBandMap.DeleteFromBandMapArr, 0);
+        end;
+      finally
+        LeaveCriticalSection(frmBandMap.BandMapCrit);
+      end;
+
+      // --- 5. ソート処理 (データの並び替え) ---
+      if NewAdded then
+      begin
+        EnterCriticalSection(frmBandMap.BandMapCrit);
+        try
+          frmBandMap.SortBandMapArray(1, MAX_ITEMS, cqrini.ReadBool('BandMap', 'ReverseOrder', False));
+          NewAdded := False;
+          Changed := True;
+        finally
+          LeaveCriticalSection(frmBandMap.BandMapCrit);
+        end;
+      end;
+
+      // --- 6. 描画同期 (画面への反映) ---
+      // 20260803-nakajimak: 以前はChangedでなくても約2.5秒ごとに無条件でフル再描画していた
+      // (現在同調中の周波数マーカー"|"を反映させるため)。データもラジオ周波数も変化していなければ
+      // 表示結果は前回と完全に同一になるため、周波数が実際に動いた場合のみ同期するよう変更。
+      if Changed or (iter > 5) then
+      begin
+        if Changed or (frmBandMap.FCurrentFreq <> FLastSyncFreq) then
+        begin
+          Synchronize(@frmBandMap.SyncBandMap);
+          FLastSyncFreq := frmBandMap.FCurrentFreq;
+        end;
+        Changed := False;
+        iter := 1;
+      end;
+      
+      inc(iter);
+      Sleep(500);
+    end;
+  except
+    on E: Exception do
+      Writeln('Bandmap thread error: ', E.Message);
+  end;
+end;
+
+
+
+function TBandMapThread.IncColor(AColor: TColor; AQuantity: Byte) : TColor;
+var
+  R, G, B : Byte;
+begin
+  RedGreenBlue(ColorToRGB(AColor), R, G, B);
+  R := Max(0, Integer(R) + AQuantity);
+  G := Max(0, Integer(G) + AQuantity);
+  B := Max(0, Integer(B) + AQuantity);
+  Result := RGBToColor(R, G, B);
+end;
+
+end.

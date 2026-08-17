@@ -1,0 +1,419 @@
+lazbuild --ws=qt6 --pcp=/tmp/.lazarus src/cqrlog.lpi
+Hint: (lazbuild) Opt: "ws=qt6"
+SetPrimaryConfigPath NewValue="/tmp/.lazarus"
+Hint: (lazbuild) Primary config path: "/tmp/.lazarus"
+CopySecondaryConfigFile /etc/lazarus/environmentoptions.xml -> /tmp/.lazarus/environmentoptions.xml
+Hint: (lazarus) [RunTool] "/usr/bin/fpc" "-iWTOTP"
+Hint: (lazarus) [RunTool] "/usr/bin/fpc" "-va" "/tmp/.lazarus/compilertest.pas", WorkDir="/tmp/.lazarus/"
+Hint: [TPCTargetConfigCache.Update] has changed
+Hint: (lazarus) [RunTool] "/usr/bin/fpc" "-iWTOTP" "-Paarch64" "-Tlinux"
+Hint: (lazarus) [RunTool] "/usr/bin/fpc" "-va" "/tmp/.lazarus/compilertest.pas" "-Paarch64" "-Tlinux", WorkDir="/tmp/.lazarus/"
+Hint: [TPCTargetConfigCache.Update] has changed
+Hint: (lazarus) [TBuildManager.SetBuildTarget] Old=aarch64-linux--gtk3 New=aarch64-linux--qt6 Changed: OS/CPU=True LCL=True
+Hint: (lazarus) [TBuildManager.SetBuildTarget] Old=aarch64-linux--qt6 New=aarch64-linux--qt6 Changed: OS/CPU=True LCL=False
+Hint: (lazarus) Compiler params changed for FCL 1.0.1
+  Old="-MObjFPC -Scghi -O1 -g -gl -Fu. -FU../units/aarch64-linux -O3 -g- -Xs fcllaz.pas"
+  Now="-MObjFPC -Scghi -O1 -g -gl -Fu. -FU../units/aarch64-linux fcllaz.pas"
+  State file="/usr/local/share/lazarus/packager/units/aarch64-linux/fcl.compiled"
+Info: (lazarus) Execute Title="Compile package FCL 1.0.1"
+Info: (lazarus) Working Directory="/usr/local/share/lazarus/packager/registration/"
+Info: (lazarus) Executable="/usr/bin/fpc"
+Info: (lazarus) Param[0]="-MObjFPC"
+Info: (lazarus) Param[1]="-Scghi"
+Info: (lazarus) Param[2]="-O1"
+Info: (lazarus) Param[3]="-g"
+Info: (lazarus) Param[4]="-gl"
+Info: (lazarus) Param[5]="-l"
+Info: (lazarus) Param[6]="-vewnhibq"
+Info: (lazarus) Param[7]="-Fu/usr/local/share/lazarus/packager/registration/"
+Info: (lazarus) Param[8]="-FU/usr/local/share/lazarus/packager/units/aarch64-linux/"
+Info: (lazarus) Param[9]="fcllaz.pas"
+Info: (lazarus) Param[10]="-B"
+Hint: (11030) Start of reading config file /etc/fpc.cfg
+Hint: (11031) End of reading config file /etc/fpc.cfg
+Free Pascal Compiler version 3.2.3 [2024/08/13] for aarch64
+Copyright (c) 1993-2024 by Florian Klaempfl and others
+(1002) Target OS: Linux for AArch64
+(3104) Compiling fcllaz.pas
+(3104) Compiling lazaruspackageintf.pas
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<LazarusPackageIntf.ISetupDlgFrame>.Add(const Item:ISetupDlgFrame):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<LazarusPackageIntf.ISetupDlgFrame>.Get(Index:LongInt):ISetupDlgFrame;" marked as inline is not inlined
+(9009) Assembling lazaruspackageintf
+(9009) Assembling fcllaz
+(1008) 197 lines compiled, 0.2 sec
+(1022) 20 hint(s) issued
+(1023) 2 note(s) issued
+Info: (lazarus) Execute Title="Compile package LazUtils 1.0"
+Info: (lazarus) Working Directory="/usr/local/share/lazarus/components/lazutils/"
+Info: (lazarus) Executable="/usr/bin/fpc"
+Info: (lazarus) Param[0]="-MObjFPC"
+Info: (lazarus) Param[1]="-Scghi"
+Info: (lazarus) Param[2]="-O1"
+Info: (lazarus) Param[3]="-g"
+Info: (lazarus) Param[4]="-gl"
+Info: (lazarus) Param[5]="-l"
+Info: (lazarus) Param[6]="-vewnhibq"
+Info: (lazarus) Param[7]="-Fu/usr/local/share/lazarus/components/lazutils/"
+Info: (lazarus) Param[8]="-Fu/usr/local/share/lazarus/packager/units/aarch64-linux"
+Info: (lazarus) Param[9]="-FU/usr/local/share/lazarus/components/lazutils/lib/aarch64-linux/"
+Info: (lazarus) Param[10]="lazutils.pas"
+Info: (lazarus) Param[11]="-B"
+Hint: (11030) Start of reading config file /etc/fpc.cfg
+Hint: (11031) End of reading config file /etc/fpc.cfg
+Free Pascal Compiler version 3.2.3 [2024/08/13] for aarch64
+Copyright (c) 1993-2024 by Florian Klaempfl and others
+(1002) Target OS: Linux for AArch64
+(3104) Compiling lazutils.pas
+(3104) Compiling avglvltree.pas
+(3104) Compiling lazfileutils.pas
+(3104) Compiling lazutf8.pas
+(3104) Compiling fpcadds.pas
+(9009) Assembling fpcadds
+/usr/local/share/lazarus/components/lazutils/unixlazutf8.inc(5,13) Note: (6058) Call to subroutine "function SysToUTF8(const s:AnsiString):AnsiString;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazutf8.inc(10,13) Note: (6058) Call to subroutine "function UTF8ToSys(const s:AnsiString):AnsiString;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazutf8.inc(38,11) Note: (6058) Call to subroutine "function SysToUTF8(const s:AnsiString):AnsiString;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(684,11) Note: (6058) Call to subroutine "function UnicodeToUTF8Inline(CodePoint:LongWord;Buf:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(691,11) Note: (6058) Call to subroutine "function UnicodeToUTF8Inline(CodePoint:LongWord;Buf:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(703,10) Note: (6058) Call to subroutine "function UnicodeToUTF8Inline(CodePoint:LongWord;Buf:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(748,24) Hint: (5094) Function result variable of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(1045,24) Hint: (5094) Function result variable of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(1318,30) Hint: (5091) Local variable "SCodepoint" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(136,51) Hint: (5024) Parameter "ALanguage" not used
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(1350,29) Hint: (5091) Local variable "Capital" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(3307,24) Hint: (5094) Function result variable of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(3648,60) Note: (6058) Call to subroutine "function UTF8ToUTF16(const S:AnsiString):UnicodeString;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazutf8.pas(3648,44) Note: (6058) Call to subroutine "function UTF8ToUTF16(const S:AnsiString):UnicodeString;" marked as inline is not inlined
+(9009) Assembling lazutf8
+(3104) Compiling lazutilsstrconsts.pas
+(1010) Writing Resource String Table file: lazutilsstrconsts.rsj
+(9009) Assembling lazutilsstrconsts
+/usr/local/share/lazarus/components/lazutils/lazfileutils.inc(441,24) Warning: (5044) Symbol "faSysFile" is not portable
+/usr/local/share/lazarus/components/lazutils/lazfileutils.inc(443,23) Warning: (5044) Symbol "faHidden" is not portable
+/usr/local/share/lazarus/components/lazutils/lazfileutils.inc(444,25) Warning: (5043) Symbol "faVolumeId" is deprecated
+/usr/local/share/lazarus/components/lazutils/lazfileutils.inc(444,25) Warning: (5044) Symbol "faVolumeId" is not portable
+/usr/local/share/lazarus/components/lazutils/lazfileutils.inc(445,24) Warning: (5044) Symbol "faSymLink" is not portable
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(37,3) Note: (6058) Call to subroutine "procedure InvalidateFileStateCache(const Filename:AnsiString);" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(57,15) Warning: (5066) Symbol "Time" is deprecated: "use TimeStamp instead"
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(62,15) Warning: (5066) Symbol "Time" is deprecated: "use TimeStamp instead"
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(73,3) Note: (6058) Call to subroutine "procedure InvalidateFileStateCache(const Filename:AnsiString);" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(82,45) Hint: (5057) Local variable "st" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(193,5) Note: (6058) Call to subroutine "procedure InvalidateFileStateCache(const Filename:AnsiString);" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(200,5) Note: (6058) Call to subroutine "procedure InvalidateFileStateCache(const Filename:AnsiString);" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(271,39) Hint: (5057) Local variable "Info" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(354,32) Hint: (5057) Local variable "FileInfo" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(177,31) Hint: (5024) Parameter "Path" not used
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(178,38) Hint: (5024) Parameter "Path" not used
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(393,37) Hint: (5057) Local variable "info" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/unixlazfileutils.inc(421,38) Hint: (5057) Local variable "info" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(288,11) Note: (6058) Call to subroutine "function AnsiCompareText(const S1:AnsiString;const S2:AnsiString):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(661,7) Note: (6058) Call to subroutine "procedure InvalidateFileStateCache(const Filename:AnsiString);" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(722,25) Hint: (5091) Local variable "Buf" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazfileutils.pas(1180,27) Hint: (5091) Local variable "PathStr" of a managed type does not seem to be initialized
+(9009) Assembling lazfileutils
+(3104) Compiling lazdbglog.pas
+(9009) Assembling lazdbglog
+/usr/local/share/lazarus/components/lazutils/avglvltree.pas(822,11) Note: (6058) Call to subroutine "function TCustomStringMap.Contains(const s:AnsiString):Boolean;" marked as inline is not inlined
+(9009) Assembling avglvltree
+(3104) Compiling codepagesasian.pas
+(9009) Assembling codepagesasian
+(3104) Compiling codepagescommon.pas
+(9009) Assembling codepagescommon
+(3104) Compiling colortty.pas
+(3104) Compiling laztty.pas
+(9009) Assembling laztty
+(3104) Compiling lazlogger.pas
+(3104) Compiling lazloggerbase.pas
+(3104) Compiling lazclasses.pas
+(3104) Compiling lazmethodlist.pas
+(9009) Assembling lazmethodlist
+/usr/local/share/lazarus/components/lazutils/lazclasses.pas(322,5) Note: (6058) Call to subroutine "procedure ReadBarrier;" marked as inline is not inlined
+(9009) Assembling lazclasses
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(362,23) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(623,19) Hint: (5091) Local variable "s" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(510,24) Hint: (5094) Function result variable of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(135,36) Hint: (5024) Parameter "AIndex" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(139,41) Hint: (5024) Parameter "s" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(139,57) Hint: (5024) Parameter "AGroup" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(132,35) Hint: (5024) Parameter "LogEnabled" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(133,35) Hint: (5024) Parameter "LogEnabled" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(137,29) Hint: (5024) Parameter "s" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(137,45) Hint: (5024) Parameter "AGroup" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(138,30) Hint: (5024) Parameter "s" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(138,46) Hint: (5024) Parameter "AGroup" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(797,36) Warning: (4104) Implicit string type conversion from "AnsiString" to "WideString"
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(797,48) Warning: (4105) Implicit string type conversion with potential data loss from "WideString" to "AnsiString"
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(162,36) Hint: (5024) Parameter "AHandler" not used
+/usr/local/share/lazarus/components/lazutils/lazloggerbase.pas(163,39) Hint: (5024) Parameter "AHandler" not used
+(9009) Assembling lazloggerbase
+(3104) Compiling lazstringutils.pas
+(3104) Compiling laztracer.pas
+(3104) Compiling lazutilities.pas
+(9009) Assembling lazutilities
+(9009) Assembling laztracer
+/usr/local/share/lazarus/components/lazutils/lazstringutils.pas(389,22) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazstringutils.pas(1127,26) Hint: (5091) Local variable "Line" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/lazstringutils.pas(1167,28) Note: (6058) Call to subroutine "function AnsiCompareText(const S1:AnsiString;const S2:AnsiString):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazstringutils.pas(1386,8) Note: (6058) Call to subroutine "function CompareMem(P1:Pointer;P2:Pointer;Length:QWord):Boolean;" marked as inline is not inlined
+(9009) Assembling lazstringutils
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(11,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(18,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(25,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(32,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(42,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(49,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(56,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(63,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(73,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(80,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(87,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(94,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(101,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(112,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(119,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(126,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(133,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(140,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(151,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(158,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(165,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(172,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(179,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(190,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(197,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(204,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(211,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(222,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(229,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(236,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(243,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(250,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(261,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(268,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(275,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(282,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(289,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(300,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(362,23) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(623,19) Hint: (5091) Local variable "s" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(635,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(636,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(643,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/LazLoggerImpl.inc(644,3) Note: (6058) Call to subroutine "function GetDebugLogger:TLazLoggerFile;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazlogger.pas(217,55) Note: (6058) Call to subroutine "function GetExistingDebugLogger:TLazLogger;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lazlogger.pas(167,52) Hint: (5024) Parameter "AGroup" not used
+(9009) Assembling lazlogger
+/usr/local/share/lazarus/components/lazutils/colortty.pas(85,38) Warning: (6018) unreachable code
+/usr/local/share/lazarus/components/lazutils/colortty.pas(74,47) Hint: (5024) Parameter "Sender" not used
+/usr/local/share/lazarus/components/lazutils/colortty.pas(74,81) Hint: (5024) Parameter "LogIndent" not used
+/usr/local/share/lazarus/components/lazutils/colortty.pas(75,16) Hint: (5024) Parameter "Handled" not used
+(9009) Assembling colortty
+(3104) Compiling compwriterpas.pas
+(9009) Assembling compwriterpas
+(3104) Compiling dynamicarray.pas
+(9009) Assembling dynamicarray
+(3104) Compiling dynhasharray.pp
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(439,31) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(439,50) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(504,25) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(505,18) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(505,46) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(506,18) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/dynhasharray.pp(121,40) Hint: (5024) Parameter "Sender" not used
+(9009) Assembling dynhasharray
+(3104) Compiling dynqueue.pas
+/usr/local/share/lazarus/components/lazutils/dynqueue.pas(459,39) Hint: (4055) Conversion between ordinals and pointers is not portable
+(9009) Assembling dynqueue
+(3104) Compiling extendedstrings.pas
+/usr/local/share/lazarus/components/lazutils/extendedstrings.pas(47,33) Hint: (5024) Parameter "Index" not used
+/usr/local/share/lazarus/components/lazutils/extendedstrings.pas(47,45) Hint: (5024) Parameter "OldSize" not used
+(9009) Assembling extendedstrings
+(3104) Compiling filereferencelist.pas
+(3104) Compiling lazfilecache.pas
+(9009) Assembling lazfilecache
+(9009) Assembling filereferencelist
+(3104) Compiling fileutil.pas
+(3104) Compiling masks.pas
+/usr/local/share/lazarus/components/lazutils/masks.pas(238,33) Hint: (5024) Parameter "AChar" not used
+(9009) Assembling masks
+/usr/local/share/lazarus/components/lazutils/fileutil.inc(59,25) Hint: (5091) Local variable "File1" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/fileutil.inc(61,25) Hint: (5091) Local variable "File2" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/fileutil.inc(104,71) Warning: (5044) Symbol "faSymLink" is not portable
+/usr/local/share/lazarus/components/lazutils/fileutil.inc(120,64) Warning: (5044) Symbol "faSymLink" is not portable
+/usr/local/share/lazarus/components/lazutils/fileutil.inc(112,30) Note: (6058) Call to subroutine "function GetAllFilesMask:AnsiString;" marked as inline is not inlined
+(9009) Assembling fileutil
+(3104) Compiling graphmath.pp
+(3104) Compiling graphtype.pp
+/usr/local/share/lazarus/components/lazutils/graphtype.pp(1565,23) Hint: (5057) Local variable "R" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphtype.pp(1690,52) Hint: (4080) Converting the operands to "Int64" before doing the subtract could prevent overflow errors.
+(9009) Assembling graphtype
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(387,20) Note: (6058) Call to subroutine "function FloatPoint(AX:Double;AY:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(522,69) Hint: (5057) Local variable "B" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(576,16) Note: (6058) Call to subroutine "function FloatPoint(AX:Double;AY:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(577,16) Note: (6058) Call to subroutine "function FloatPoint(AX:Double;AY:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(578,16) Note: (6058) Call to subroutine "function FloatPoint(AX:Double;AY:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(579,16) Note: (6058) Call to subroutine "function FloatPoint(AX:Double;AY:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(636,41) Hint: (5057) Local variable "Right" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(636,30) Hint: (5057) Local variable "Left" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(703,67) Hint: (5057) Local variable "B" does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(718,52) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(718,38) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(718,24) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(718,38) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(992,24) Warning: (5093) function result variable of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1171,4) Hint: (3123) "open array" not yet supported inside inline procedure/function
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1171,4) Hint: (3124) Inlining disabled
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1439,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1439,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1439,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1439,15) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1439,15) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1444,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1444,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1444,15) Note: (6058) Call to subroutine "operator +(const Addend1:TFloatPoint;const Addend2:TFloatPoint):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1444,15) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/graphmath.pp(1444,15) Note: (6058) Call to subroutine "operator *(const Multiplicand:TFloatPoint;Multiplier:Double):<record type>;" marked as inline is not inlined
+(9009) Assembling graphmath
+(3104) Compiling html2textrender.pas
+(3104) Compiling lconvencoding.pas
+/usr/local/share/lazarus/components/lazutils/asiancodepagefunctions.inc(193,26) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/asiancodepagefunctions.inc(348,26) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(554,25) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(587,13) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(584,47) Note: (6058) Call to subroutine "function UnicodeToUTF8Inline(CodePoint:LongWord;Buf:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(623,13) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(620,47) Note: (6058) Call to subroutine "function UnicodeToUTF8Inline(CodePoint:LongWord;Buf:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(2770,13) Hint: (4055) Conversion between ordinals and pointers is not portable
+/usr/local/share/lazarus/components/lazutils/lconvencoding.pas(2807,13) Hint: (4055) Conversion between ordinals and pointers is not portable
+(9009) Assembling lconvencoding
+/usr/local/share/lazarus/components/lazutils/html2textrender.pas(120,19) Hint: (5091) Local variable "s" of a managed type does not seem to be initialized
+(9009) Assembling html2textrender
+(3104) Compiling integerlist.pas
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<System.Byte>.Add(const Item:Byte):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<System.Byte>.Get(Index:LongInt):Byte;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<System.Word>.Add(const Item:Word):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<System.Word>.Get(Index:LongInt):Word;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<System.LongWord>.Add(const Item:LongWord):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<System.LongWord>.Get(Index:LongInt):DWord;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<System.LongInt>.Add(const Item:LongInt):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<System.LongInt>.Get(Index:LongInt):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(930,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(945,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1005,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1010,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(963,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(968,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(950,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(955,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3123) "inherited" not yet supported inside inline procedure/function
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(997,1) Hint: (3124) Inlining disabled
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,7) Note: (6058) Call to subroutine "function TFPGList<System.Int64>.Add(const Item:Int64):LongInt;" marked as inline is not inlined
+/usr/lib/fpc/3.2.3/units/aarch64-linux/rtl/fgl.ppu:fgl.pp(1023,20) Note: (6058) Call to subroutine "function TFPGList<System.Int64>.Get(Index:LongInt):Int64;" marked as inline is not inlined
+(9009) Assembling integerlist
+(3104) Compiling laz2_dom.pas
+(3104) Compiling laz2_xmlutils.pas
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(552,24) Hint: (5091) Local variable "NewS" of a managed type does not seem to be initialized
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(607,15) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(559,13) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(501,21) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(504,23) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(508,39) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(509,39) Note: (6058) Call to subroutine "function UTF8CodepointSize(p:PChar):LongInt;" marked as inline is not inlined
+/usr/local/share/lazarus/components/lazutils/laz2_xmlutils.pas(666,40) Note: (6058) Call to subroutine "function CompareMem(P1:Pointer;P2:Pointer;Leng
