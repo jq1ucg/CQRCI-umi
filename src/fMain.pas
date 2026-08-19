@@ -394,7 +394,6 @@ type
     procedure dbgrdMainDrawColumnCell(Sender : TObject; const Rect : TRect;
       DataCol : Integer; Column : TColumn; State : TGridDrawState);
     procedure dbgrdMainEnter(Sender: TObject);
-    procedure dbgrdMainExit(Sender: TObject);
     procedure dbgrdMainKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormClose(Sender: TObject; var CloseAction: TCloseAction);
     procedure FormCloseQuery(Sender: TObject; var CanClose: boolean);
@@ -1961,14 +1960,6 @@ procedure TfrmMain.dbgrdMainEnter(Sender: TObject);
 begin
   CheckAttachment
 end;
-
-procedure TfrmMain.dbgrdMainExit(Sender: TObject);
-//saving at OnColumnMoved procedure  saves column order (before move) so saving right order must be done here.
-begin
-  dmUtils.SaveDBGridInForm(frmMain)
-end;
-
-
 
 procedure TfrmMain.dbgrdMainKeyUp(Sender: TObject; var Key: Word;
   Shift: TShiftState);
