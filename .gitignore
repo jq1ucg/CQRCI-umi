@@ -10,6 +10,7 @@ src/*.rsh
 src/*.rst
 src/*.a
 src/*.compiled
+src/link*.res
 src/cqrlog
 src/backup/
 src/lnet/lib/*.o
