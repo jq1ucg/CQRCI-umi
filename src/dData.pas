@@ -302,7 +302,7 @@ type
 
     procedure SaveQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                       rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
-                      loc, my_loc,county,award,remarks : String; adif : Integer;
+                      loc, my_loc,county,award,pota,remarks : String; adif : Integer;
                       idcall,state,dok,cont : String; qso_dxcc : Boolean; profile : Integer;
                       nclub1,nclub2,nclub3,nclub4,nclub5, PropMode, Satellite : String;
                       RxFreq : Currency;srx : String;stx : String;srx_string : String;stx_string : String;
@@ -310,7 +310,7 @@ type
 
     procedure EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                       rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
-                      loc, my_loc,county,award,remarks : String; adif : Word; idcall,state,dok,cont : String;
+                      loc, my_loc,county,award,pota,remarks : String; adif : Word; idcall,state,dok,cont : String;
                       qso_dxcc : Boolean; profile : Integer; PropMode, Satellite : String;
                       RxFreq : Currency; idx : LongInt;srx : String;stx : String;srx_string : String;stx_string : String;
                       contestname : String; Op : String);
