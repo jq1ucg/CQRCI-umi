@@ -65,6 +65,7 @@ type
     edtIOTA: TEdit;
     edtRemarks: TEdit;
     edtDiplom: TEdit;
+    edtPota: TEdit;
     edtMyLoc: TEdit;
     edtWAZ: TEdit;
     edtQSLVia: TEdit;
@@ -81,6 +82,7 @@ type
     gbSatName: TGroupBox;
     gbRemarks: TGroupBox;
     gbAward: TGroupBox;
+    gbPota: TGroupBox;
     gbMyLoc: TGroupBox;
     gbZones: TGroupBox;
     gbCounty: TGroupBox;
@@ -136,6 +138,8 @@ type
     rbExactlyQth: TRadioButton;
     rbExactlyIOTA: TRadioButton;
     rbExactlyDiplom: TRadioButton;
+    rbExactlyPota: TRadioButton;
+    rbIncludePota: TRadioButton;
     rbIncludeCall: TRadioButton;
     rbExactlyCall: TRadioButton;
     rbIncludeCounty: TRadioButton;
@@ -306,6 +310,13 @@ begin
                                       tmp := tmp + ' (award = ' + QuotedStr(edtDiplom.Text)+') AND'
                                      else
                                       tmp := tmp + ' (award LIKE ''%' + edtDiplom.Text + '%'') AND';
+                                  end;
+  if (edtPota.Text <> '') then
+                                  begin
+                                    if rbExactlyPota.Checked then
+                                      tmp := tmp + ' (pota = ' + QuotedStr(edtPota.Text)+') AND'
+                                     else
+                                      tmp := tmp + ' (pota LIKE ''%' + edtPota.Text + '%'') AND';
                                   end;
   if (edtMyLoc.Text <> '') then
                                   begin
@@ -729,6 +740,7 @@ begin
       edtIOTA.Text             := '';
       edtRemarks.Text          := '';
       edtDiplom.Text           := '';
+      edtPota.Text             := '';
       edtMyLoc.Text            := '';
       edtWAZ.Text              := '';
       edtITU.Text              := '';
@@ -816,6 +828,8 @@ begin
       filini.WriteString('award','award',edtDiplom.Text);
       filini.WriteString('darc_dok','darc_dok',edtDarcDok.Text);
       filini.Writebool('award','exactly',rbExactlyDiplom.Checked);
+      filini.WriteString('pota','pota',edtPota.Text);
+      filini.Writebool('pota','exactly',rbExactlyPota.Checked);
       filini.WriteString('myloc','myloc',edtMyLoc.Text);
       filini.WriteBool('myloc','exactly',rbExactlyMyLoc.Checked);
       filini.WriteString('waz','waz',edtWAZ.Text);
@@ -877,6 +891,8 @@ var
       rbIncludeRem.Checked    := not filini.ReadBool('remarks','exactly',True);
       edtDiplom.Text          := filini.ReadString('award','award','');
       rbIncludeDiplom.Checked := not filini.Readbool('award','exactly',True);
+      edtPota.Text            := filini.ReadString('pota','pota','');
+      rbIncludePota.Checked   := not filini.Readbool('pota','exactly',False);
       edtDarcDok.Text         := filini.ReadString('darc_dok','darc_dok','');
       rbExactlyDarcDok.Checked:= not filini.Readbool('darc_dok','exactly',True);
       edtMyLoc.Text           := filini.ReadString('myloc','myloc','');

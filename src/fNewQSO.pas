@@ -135,6 +135,7 @@ type
     edtITU: TEdit;
     edtMyRST: TEdit;
     edtName: TEdit;
+    edtPota: TEdit;
     edtPWR: TEdit;
     edtQSL_VIA: TEdit;
     edtQTH: TEdit;
@@ -157,6 +158,7 @@ type
     lblCallbookInformation: TLabel;
     lblCommentToCallsign: TLabel;
     lblCommentToQSO: TLabel;
+    lblPota: TLabel;
     lblCont: TLabel;
     lblContCaption: TLabel;
     lblContestExchangeMessageReceived: TLabel;
@@ -3362,6 +3364,7 @@ begin
                    myloc,
                    edtCounty.Text,
                    edtAward.Text,
+                   edtPota.Text,
                    edtRemQSO.Text,
                    adif,
                    idcall,
@@ -3452,6 +3455,7 @@ begin
                    myloc,
                    edtCounty.Text,
                    edtAward.Text,
+                   edtPota.Text,
                    edtRemQSO.Text,
                    adif,
                    idcall,
@@ -7123,6 +7127,7 @@ begin
     ChangeDXCC        := dmData.qQSOBefore.FieldByName('qso_dxcc').AsInteger > 0;
     idcall            := dmData.qQSOBefore.FieldByName('idcall').AsString;
     edtAward.Text     := Trim(dmData.qQSOBefore.FieldByName('award').AsString);
+    edtPota.Text      := Trim(dmData.qQSOBefore.FieldByName('pota').AsString);
     edtState.Text     := Trim(dmData.qQSOBefore.FieldByName('state').AsString);
     edtDOK.Text       := Trim(dmData.qQSOBefore.FieldByName('dok').AsString);
     lotw_qslr         := dmData.qQSOBefore.FieldByName('lotw_qslr').AsString;
@@ -7179,6 +7184,7 @@ begin
     ChangeDXCC        := dmData.qCQRLOG.FieldByName('qso_dxcc').AsInteger > 0;
     idcall            := dmData.qCQRLOG.FieldByName('idcall').AsString;
     edtAward.Text     := dmData.qCQRLOG.FieldByName('award').AsString;
+    edtPota.Text      := dmData.qCQRLOG.FieldByName('pota').AsString;
     edtState.Text     := dmData.qCQRLOG.FieldByName('state').AsString;
     edtDOK.Text       := dmData.qCQRLOG.FieldByName('dok').AsString;
     lotw_qslr         := dmData.qCQRLOG.FieldByName('lotw_qslr').AsString;

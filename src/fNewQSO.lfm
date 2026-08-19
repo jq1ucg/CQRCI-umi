@@ -16217,6 +16217,39 @@ object frmNewQSO: TfrmNewQSO
         OnChange = cbOfflineChange
       end
     end
+    object lblPota: TLabel
+      AnchorSideLeft.Control = pnlOffline
+      AnchorSideTop.Control = pnlOffline
+      AnchorSideTop.Side = asrBottom
+      Left = 13
+      Height = 17
+      Top = 368
+      Width = 33
+      BorderSpacing.Top = 1
+      Caption = 'POTA'
+      FocusControl = edtPota
+      ParentFont = False
+    end
+    object edtPota: TEdit
+      AnchorSideLeft.Control = lblPota
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = pnlOffline
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = edtMyRST
+      AnchorSideRight.Side = asrBottom
+      Left = 51
+      Height = 23
+      Top = 367
+      Width = 487
+      Anchors = [akTop, akLeft, akRight]
+      BorderSpacing.Left = 5
+      BorderSpacing.Top = 1
+      Hint = 'POTA reference(s) of contacted station, comma separated, e.g. K-1234'
+      MaxLength = 100
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 90
+    end
     object lblDateformat: TLabel
       AnchorSideLeft.Control = edtDate
       AnchorSideLeft.Side = asrCenter

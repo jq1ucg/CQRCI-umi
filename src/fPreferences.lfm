@@ -16623,9 +16623,21 @@ object frmPreferences: TfrmPreferences
         Caption = 'Award'
         TabOrder = 16
       end
-      object chkCounty: TCheckBox
+      object chkPota: TCheckBox
         AnchorSideLeft.Control = chkQSL_VIA
         AnchorSideTop.Control = chkAward
+        AnchorSideTop.Side = asrBottom
+        Left = 163
+        Height = 23
+        Top = 214
+        Width = 67
+        BorderSpacing.Top = 3
+        Caption = 'POTA'
+        TabOrder = 90
+      end
+      object chkCounty: TCheckBox
+        AnchorSideLeft.Control = chkQSL_VIA
+        AnchorSideTop.Control = chkPota
         AnchorSideTop.Side = asrBottom
         Left = 163
         Height = 23

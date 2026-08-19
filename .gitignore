@@ -1,0 +1,35 @@
+# Build artifacts (see Makefile's "clean" target)
+src/*.o
+src/*.ppu
+src/*.bak
+src/*.or
+src/*.lrs
+src/*.ps
+src/*.lrt
+src/*.rsh
+src/*.rst
+src/*.a
+src/*.compiled
+src/cqrlog
+src/backup/
+src/lnet/lib/*.o
+src/lnet/lib/*.ppu
+src/lnet/lib/*.bak
+src/mysql/*.o
+src/mysql/*.ppu
+src/synapse/*.o
+src/synapse/*.ppu
+src/synapse/*.a
+src/richmemo/*.o
+src/richmemo/*.ppu
+src/richmemo/gtk2/*.o
+src/richmemo/gtk2/*.ppu
+src/ipc/*.o
+src/ipc/*.ppu
+tools/cqrlog.1.gz
+tools/adif_hash_generator
+tools/adif_hash_generator.lpi
+tools/adif_hash_generator.lps
+
+# Local tooling
+.claude/

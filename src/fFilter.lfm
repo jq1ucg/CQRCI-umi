@@ -15884,6 +15884,57 @@ object frmFilter: TfrmFilter
       TabOrder = 2
     end
   end
+  object gbPota: TGroupBox
+    AnchorSideLeft.Control = gbAward
+    AnchorSideLeft.Side = asrBottom
+    AnchorSideTop.Control = gbAward
+    Left = 172
+    Height = 128
+    Top = 376
+    Width = 154
+    BorderSpacing.Left = 6
+    Caption = ' POTA '
+    ClientHeight = 110
+    ClientWidth = 152
+    TabOrder = 90
+    object rbExactlyPota: TRadioButton
+      AnchorSideLeft.Control = edtPota
+      AnchorSideTop.Control = edtPota
+      AnchorSideTop.Side = asrBottom
+      Left = 6
+      Height = 23
+      Top = 41
+      Width = 74
+      BorderSpacing.Top = 1
+      Caption = 'Exactly'
+      TabOrder = 0
+    end
+    object rbIncludePota: TRadioButton
+      AnchorSideLeft.Control = rbExactlyPota
+      AnchorSideTop.Control = rbExactlyPota
+      AnchorSideTop.Side = asrBottom
+      Left = 6
+      Height = 23
+      Top = 64
+      Width = 73
+      Caption = 'Include'
+      Checked = True
+      TabOrder = 1
+      TabStop = True
+    end
+    object edtPota: TEdit
+      AnchorSideLeft.Control = gbPota
+      AnchorSideTop.Control = gbPota
+      Left = 6
+      Height = 34
+      Top = 6
+      Width = 142
+      BorderSpacing.Left = 6
+      BorderSpacing.Top = 6
+      Hint = 'POTA reference, e.g. K-1234'
+      TabOrder = 2
+    end
+  end
   object gbMyLoc: TGroupBox
     AnchorSideLeft.Control = gbLoc
     AnchorSideLeft.Side = asrBottom
@@ -16013,7 +16064,7 @@ object frmFilter: TfrmFilter
     TabOrder = 16
   end
   object gbCounty: TGroupBox
-    AnchorSideLeft.Control = gbAward
+    AnchorSideLeft.Control = gbPota
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = gbAward
     Left = 172
