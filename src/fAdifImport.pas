@@ -80,6 +80,7 @@ type TnewQSOEntry=record   //represents a new qso entry in the log
       CQZ:string[l_CQZ];
       STATE:string[l_STATE];
       AWARD:string[l_AWARD];
+      POTA_REF:string[l_POTA_REF];
       POWER:String[l_POWER];
       PROP_MODE : String[l_PROP_MODE];
       SAT_NAME : String[l_SAT_NAME];
@@ -348,6 +349,7 @@ function TfrmAdifImport.fillTypeVariableWithTagData(h:longint;var data:string;va
     h_CQZ                           :d.CQZ:=TrimDataLen(adifTag,data,l_CQZ);
     h_STATE                         :d.STATE:=UTF8UpperCase(TrimDataLen(adifTag,data,l_STATE));
     h_AWARD                         :d.AWARD:=TrimDataLen(adifTag,data,l_AWARD);
+    h_POTA_REF                      :d.POTA_REF:=UTF8UpperCase(TrimDataLen(adifTag,data,l_POTA_REF));
     h_PROP_MODE                     :d.PROP_MODE:=TrimDataLen(adifTag,data,l_PROP_MODE);
     h_SAT_NAME                      :d.SAT_NAME:=TrimDataLen(adifTag,data,l_SAT_NAME);
     h_FREQ_RX                       :d.FREQ_RX:=TrimDataLen(adifTag,data,l_FREQ_RX);
@@ -623,13 +625,13 @@ begin
                    'remarks,county,adif,idcall,award,band,state,cont,profile,lotw_qslsdate,lotw_qsls,'+
                    'lotw_qslrdate,lotw_qslr,qsls_date,qslr_date,eqsl_qslsdate,eqsl_qsl_sent,'+
                    'eqsl_qslrdate,eqsl_qsl_rcvd, prop_mode, satellite, rxfreq, stx, srx, stx_string,'+
-                   'srx_string, contestname, dok, operator) values('+
+                   'srx_string, contestname, dok, operator, pota) values('+
                    ':qsodate,:time_on,:time_off,:callsign,:freq,:mode,:rst_s,:rst_r,:name,:qth,'+
                    ':qsl_s,:qsl_r,:qsl_via,:iota,:pwr,:itu,:waz,:loc,:my_loc,:remarks,:county,:adif,'+
                    ':idcall,:award,:band,:state,:cont,:profile,:lotw_qslsdate,:lotw_qsls,:lotw_qslrdate,'+
                    ':lotw_qslr,:qsls_date,:qslr_date,:eqsl_qslsdate,:eqsl_qsl_sent,:eqsl_qslrdate,'+
                    ':eqsl_qsl_rcvd, :prop_mode, :satellite, :rxfreq, :stx, :srx, :stx_string, :srx_string,'+
-                   ':contestname,:dok,:operator)';
+                   ':contestname,:dok,:operator,:pota)';
     if LocalDbg then Writeln(Q1.SQL.Text);
     Q1.Prepare;
     Q1.Params[0].AsString   := d.QSO_DATE;
@@ -758,6 +760,7 @@ begin
       Q1.Params[47].AsString := d.OP
     else
       Q1.Params[47].Clear;
+    Q1.Params[48].AsString := d.POTA_REF;
 
     if LocalDbg then Writeln(Q1.SQL.Text);
     Q1.ExecSQL;

@@ -24,7 +24,7 @@ uses
 
 const
   cDB_LIMIT = 500;
-  cDB_MAIN_VER = 21;
+  cDB_MAIN_VER = 22;
   cDB_COMN_VER = 8;
   cDB_PING_INT = 300;  //ping interval for database connection in seconds
                        //program crashed after long time of inactivity
@@ -203,6 +203,8 @@ type
     procedure KillMySQL(const OnStart : Boolean = True);
     procedure UpgradeMainDatabase(old_version : Integer);
     procedure UpgradeCommonDatabase(old_version : Integer);
+    function  ExtractPotaFromAward(const AwardText : String) : String;
+    procedure MigrateAwardToPota;
     procedure PrepareMysqlConfigFile;
     procedure DeleteOldConfigFiles;
     procedure GetCurrentFreqFromMem(var freq : Double; var mode : String; var bandwidth : Integer; var info : String);
@@ -1420,7 +1422,7 @@ end;
 
 procedure TdmData.SaveQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                  rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
-                 loc, my_loc,county,award,remarks : String; adif : Integer;
+                 loc, my_loc,county,award,pota,remarks : String; adif : Integer;
                  idcall,state,dok,cont : String; qso_dxcc : Boolean; profile : Integer;
                  nclub1,nclub2,nclub3,nclub4,nclub5, PropMode, Satellite : String;
                  RxFreq : Currency;srx : String;stx : String;srx_string : String;stx_string : String;
@@ -1453,7 +1455,7 @@ begin
   qsodate := (FormatDateTime('YYYY-MM-DD',date));
   Q.SQL.Text :=  'insert into cqrlog_main (qsodate,time_on,time_off,callsign,freq,mode,'+
                  'rst_s,rst_r,name,qth,qsl_s,qsl_r,qsl_via,iota,pwr,itu,waz,loc,my_loc,'+
-                 'county,award,remarks,adif,idcall,state,qso_dxcc,band,profile,cont,club_nr1,'+
+                 'county,award,pota,remarks,adif,idcall,state,qso_dxcc,band,profile,cont,club_nr1,'+
                  'club_nr2,club_nr3,club_nr4,club_nr5, prop_mode, satellite, rxfreq, srx, stx,'+
                  'srx_string, stx_string, contestname, dok, operator) values('+QuotedStr(qsodate) +
                  ','+QuotedStr(time_on)+','+QuotedStr(time_off)+
@@ -1466,7 +1468,7 @@ begin
                  ','+sITU+','+sWAZ+
                     //here we make final check that for now on locator writing format is by std in database
                  ','+QuotedStr(dmUtils.StdFormatLocator(loc))+','+QuotedStr(dmUtils.StdFormatLocator(my_loc))+
-                 ','+QuotedStr(trim(county))+',' + QuotedStr(trim(award)) + ','+QuotedStr(trim(remarks))+
+                 ','+QuotedStr(trim(county))+',' + QuotedStr(trim(award)) + ',' + QuotedStr(trim(pota)) + ','+QuotedStr(trim(remarks))+
                  ','+IntToStr(adif)+','+ QuotedStr(idcall) + ','+ QuotedStr(state) +','+IntToStr(changed)+
                  ','+QuotedStr(band)+','+ IntToStr(profile) +','+QuotedStr(cont)+
                  ','+QuotedStr(nclub1)+','+QuotedStr(nclub2)+','+QuotedStr(nclub3)+
@@ -1485,7 +1487,7 @@ end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                  rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
-                 loc, my_loc,county,award,remarks : String; adif : Word; idcall,state,dok,cont : String;
+                 loc, my_loc,county,award,pota,remarks : String; adif : Word; idcall,state,dok,cont : String;
                  qso_dxcc : Boolean; profile : Integer; PropMode, Satellite : String;
                  RxFreq : Currency; idx : LongInt;srx : String;stx : String;srx_string : String;stx_string : String;
                  contestname : String; Op : String);
@@ -1557,7 +1559,7 @@ begin
            ', my_loc = ' + QuotedStr(my_loc) + ', county = ' + QuotedStr(county) +
            ', remarks = ' + QuotedStr(Trim(remarks)) + ', adif = ' + IntToStr(adif) +
            ', qso_dxcc = '+ IntToStr(changed) + ', name = ' +QuotedStr(Trim(stn_name)) +
-           ', qth = ' + QuotedStr(Trim(qth)) + ', award = ' + QuotedStr(award) +', band = ' + QuotedStr(band) +
+           ', qth = ' + QuotedStr(Trim(qth)) + ', award = ' + QuotedStr(award) + ', pota = ' + QuotedStr(Trim(pota)) +', band = ' + QuotedStr(band) +
            ', profile = ' + IntToStr(profile) + ', idcall = ' + QuotedStr(idcall) + ', state=' + QuotedStr(state) +
            ', cont = ' + QuotedStr(cont)+ ', prop_mode = ' + QuotedStr(PropMode) + ', satellite = ' + QuotedStr(Satellite)+
            ', rxfreq = ' + rx_freq + ', stx = ' + QuotedStr(stx)+ ', stx_string = ' + QuotedStr(stx_string) + ', srx = ' + QuotedStr(srx)+
@@ -2922,6 +2924,99 @@ begin
   end
 end;
 
+function TdmData.ExtractPotaFromAward(const AwardText : String) : String;
+// Picks out POTA-style references (e.g. K-1234, VE-5082@CA-AB) out of free text
+// that used to be typed into the 'award' field. SOTA-style references (they always
+// contain a '/', e.g. JA/YN-001) are deliberately skipped, so award text that mixes
+// both POTA and SOTA references only yields the POTA ones.
+var
+  i        : Integer;
+  tok      : String;
+  tokens   : TStringList;
+  found    : TStringList;
+  potaRegex: TRegExpr;
+  s        : String;
+begin
+  Result := '';
+  if Trim(AwardText) = '' then exit;
+
+  tokens    := TStringList.Create;
+  found     := TStringList.Create;
+  potaRegex := TRegExpr.Create('^[A-Z0-9]{1,4}-[0-9]{3,5}(@[A-Z0-9]{2,4}-[A-Z0-9]{2,4})?$');
+  try
+    s := StringReplace(AwardText, ',', ' ', [rfReplaceAll]);
+    s := StringReplace(s, ';', ' ', [rfReplaceAll]);
+    ExtractStrings([' '], [], PChar(s), tokens);
+    for i := 0 to tokens.Count-1 do
+    begin
+      tok := UpperCase(Trim(tokens[i]));
+      if tok = '' then continue;
+      if Pos('/', tok) > 0 then continue; //SOTA style ref, not POTA
+      potaRegex.InputString := tok;
+      if potaRegex.Exec then
+        if found.IndexOf(tok) < 0 then
+          found.Add(tok);
+    end;
+    for i := 0 to found.Count-1 do
+    begin
+      if Result <> '' then Result := Result + ',';
+      Result := Result + found[i]
+    end
+  finally
+    tokens.Free;
+    found.Free;
+    potaRegex.Free
+  end
+end;
+
+procedure TdmData.MigrateAwardToPota;
+// One-time data migration (DB version 22): copy POTA-looking references that were
+// previously typed into 'award' over to the new dedicated 'pota' column. 'award' is
+// left untouched, this only fills 'pota' where it is still empty.
+// Rows are buffered into memory first and the SELECT transaction fully closed before
+// any UPDATE runs, so only one query/transaction (Q1/trQ1) is ever active at a time.
+var
+  ids     : TStringList;
+  potas   : TStringList;
+  potaVal : String;
+  i       : Integer;
+begin
+  ids   := TStringList.Create;
+  potas := TStringList.Create;
+  try
+    if trQ1.Active then trQ1.Rollback;
+    Q1.Close;
+    Q1.SQL.Text := 'select id_cqrlog_main, award from cqrlog_main where award <> '''' and (pota is null or pota = '''')';
+    trQ1.StartTransaction;
+    Q1.Open;
+    while not Q1.EOF do
+    begin
+      potaVal := ExtractPotaFromAward(Q1.FieldByName('award').AsString);
+      if potaVal <> '' then
+      begin
+        ids.Add(Q1.FieldByName('id_cqrlog_main').AsString);
+        potas.Add(potaVal)
+      end;
+      Q1.Next
+    end;
+    Q1.Close;
+    trQ1.Commit;
+
+    for i := 0 to ids.Count-1 do
+    begin
+      trQ1.StartTransaction;
+      Q1.SQL.Text := 'update cqrlog_main set pota = '+QuotedStr(potas[i])+
+                      ' where id_cqrlog_main = '+ids[i];
+      if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
+      Q1.ExecSQL;
+      trQ1.Commit
+    end
+  finally
+    ids.Free;
+    potas.Free
+  end
+end;
+
 procedure TdmData.UpgradeMainDatabase(old_version : Integer);
 var
   err : Boolean = False;
@@ -3426,6 +3521,16 @@ begin
         if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
         Q1.ExecSQL;
         trQ1.Commit
+      end;
+
+      if old_version < 22 then    //dedicated POTA reference column, ADIF POTA_REF (award field was used for this before)
+      begin
+        trQ1.StartTransaction;
+        Q1.SQL.Text := 'alter table cqrlog_main add column if not exists pota varchar(100) default ''''';
+        if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
+        Q1.ExecSQL;
+        trQ1.Commit;
+        MigrateAwardToPota
       end;
 
       if TableExists('view_cqrlog_main_by_callsign') then

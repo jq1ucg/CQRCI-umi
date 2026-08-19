@@ -385,6 +385,7 @@ type
     chkPower: TCheckBox;
     chkCounty: TCheckBox;
     chkAward: TCheckBox;
+    chkPota: TCheckBox;
     chkIOTA: TCheckBox;
     chkMyLoc: TCheckBox;
     chkLoc: TCheckBox;
@@ -1367,6 +1368,7 @@ begin
   cqrini.WriteBool('Columns', 'Profile', chkProfile.Checked);
   cqrini.WriteBool('Columns', 'IOTA', chkIOTA.Checked);
   cqrini.WriteBool('Columns', 'Award', chkAward.Checked);
+  cqrini.WriteBool('Columns', 'Pota', chkPota.Checked);
   cqrini.WriteBool('Columns', 'Power', chkPower.Checked);
   cqrini.WriteBool('Columns', 'DXCC', chkDXCC.Checked);
   cqrini.WriteBool('Columns', 'Remarks', chkRemarks.Checked);
@@ -3391,6 +3393,7 @@ begin
   chkProfile.Checked := cqrini.ReadBool('Columns', 'Profile', False);
   chkIOTA.Checked := cqrini.ReadBool('Columns', 'IOTA', False);
   chkAward.Checked := cqrini.ReadBool('Columns', 'Award', False);
+  chkPota.Checked  := cqrini.ReadBool('Columns', 'Pota', False);
   chkCounty.Checked := cqrini.ReadBool('Columns', 'County', False);
   chkPower.Checked := cqrini.ReadBool('Columns', 'Power', False);
   chkDXCC.Checked := cqrini.ReadBool('Columns', 'DXCC', False);
