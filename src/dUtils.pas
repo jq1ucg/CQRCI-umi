@@ -606,7 +606,7 @@ var
   Section, Ident: string;
   i: integer;
   l: TStringList;
-  y: integer;
+  y, z: integer;
   D: TDataSource;
 begin
   if LocalDbg then
@@ -622,6 +622,7 @@ begin
         l.Clear;
         cqrini.ReadSection(Section, l, cqrini.LocalOnly('ColumnSize'));
         l.Text := Trim(l.Text);
+        l.CaseSensitive := False;
         if l.Text = '' then
           exit;
         D := Grid.DataSource;
@@ -643,7 +644,27 @@ begin
             Grid.Columns[y].Width := cqrini.ReadInteger(section, Ident, 100, cqrini.LocalOnly('ColumnSize'));
             if LocalDbg then
              Writeln('Loading:  Section: ',Section,' Ident: ',Ident,' Width: ',Grid.Columns[y].Width,' LocalOnly: ',cqrini.LocalOnly('ColumnSize'))
-          end
+          end;
+
+          // A dataset field that is not in the previously saved column layout
+          // (e.g. a column added by a later CQRCI version, such as 'pota') would
+          // otherwise never get a grid column at all and stay permanently
+          // invisible, no matter what Preferences/Visible columns says. Add any
+          // such missing fields too, defaulting to a plain 100px width like a
+          // brand new user would get.
+          if (D <> nil) and (D.DataSet <> nil) and D.DataSet.Active then
+            for z := 0 to D.DataSet.FieldCount - 1 do
+            begin
+              Ident := D.DataSet.Fields[z].FieldName;
+              if l.IndexOf(Ident) < 0 then
+              begin
+                Grid.Columns.Add;
+                TColumn(Grid.Columns[Grid.Columns.Count-1]).FieldName := Ident;
+                Grid.Columns[Grid.Columns.Count-1].Width := cqrini.ReadInteger(section, Ident, 100, cqrini.LocalOnly('ColumnSize'));
+                if LocalDbg then
+                 Writeln('Loading (new field not in saved layout):  Section: ',Section,' Ident: ',Ident)
+              end
+            end
         finally
           Grid.DataSource := D;
           Grid.EndUpdate()
