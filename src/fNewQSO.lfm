@@ -16235,12 +16235,12 @@ object frmNewQSO: TfrmNewQSO
       AnchorSideLeft.Side = asrBottom
       AnchorSideTop.Control = pnlOffline
       AnchorSideTop.Side = asrBottom
-      AnchorSideRight.Control = edtMyRST
+      AnchorSideRight.Control = pnlOffline
       AnchorSideRight.Side = asrBottom
       Left = 51
       Height = 23
       Top = 367
-      Width = 487
+      Width = 184
       Anchors = [akTop, akLeft, akRight]
       BorderSpacing.Left = 5
       BorderSpacing.Top = 1
