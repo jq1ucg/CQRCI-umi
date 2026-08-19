@@ -1,13 +1,17 @@
 # CQRCI Development / Verification Environment
 
-Reproducible setup for building and smoke-testing CQRCI (both GTK2 and QT6
+Reproducible setup for building and smoke-testing CQRCI (GTK2 and QT6
 widgetsets) and for validating database migration SQL, on a fresh Ubuntu
 24.04 (Noble) host. Every step below was actually run and verified working
 in a real session on 2026-08-19.
 
 Run everything as root (or prefix with `sudo`).
 
-## 1. GTK2 build (baseline)
+**QT6 is the required target for routine verification/builds going forward
+— skip §1 (GTK2) unless a change specifically needs GTK2-only validation.**
+Jump straight to §2.
+
+## 1. GTK2 build (optional — not needed for routine verification)
 
 ### 1.1 Install the FPC/Lazarus toolchain
 
@@ -54,7 +58,7 @@ issued`. The very first line of output —
 resource-lookup message from lazbuild's resource compiler, not a build
 failure; ignore it as long as the exit code is 0 and the binary exists.
 
-## 2. QT6 build
+## 2. QT6 build (required target — do this one)
 
 Ubuntu 24.04's own repos only ship `lcl-qt5` — there is no `lcl-qt6` /
 `libqt6pas` package. The Lazarus **source** for the qt6 LCL interface is
