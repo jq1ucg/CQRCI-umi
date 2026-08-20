@@ -1493,65 +1493,82 @@ end;
 
 procedure TTelThread.Execute;
 var
-  dx      : String;
-  sColor  : TColor;
-  Country : String;
+  dx         : String;
+  sColor     : TColor;
+  Country    : String;
+  LocalSpots : TStringList;
+  LocalChats : TStringList;
+  i          : Integer;
 begin
-  while true do
-  begin
-    while Spots.Count > 0 do
+  LocalSpots := TStringList.Create;
+  LocalChats := TStringList.Create;
+  try
+    while true do
     begin
+      // grab whatever piled up since the last pass in one shot (instead of
+      // repeatedly Delete(0)-ing off the shared list, which is O(n) per item),
+      // then release the lock before doing the (possibly slow) processing below
       if dmData.DebugLevel>=2 then Writeln('TelThread.Execute - enter critical section ');
       EnterCriticalsection(frmDXCluster.csTelnet);
       try
-        dx := dmUtils.MyTrim(spots.Strings[0]);
-        spots.Delete(0)
+        LocalSpots.Assign(Spots);
+        Spots.Clear //hunting a Spot flow stop with long connect times
       finally
         LeaveCriticalsection(frmDXCluster.csTelnet);
         if dmData.DebugLevel>=2 then Writeln('TelThread.Execute - leave critical section ');
       end;
-      if dmData.DebugLevel >= 1 then Writeln('SpSpot: ',dx);
-      if frmDXCluster.ShowSpot(dx,sColor, Country) then
-      begin
-        if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
-          ThSpot := dx + ' ' + Country
-        else
-          ThSpot := dx;
-        ThColor   := sColor;
-        ThInfo    := '';
-        if dmData.DebugLevel>=1 then
-        begin
-          WriteLn('ThSpot: ',ThSpot);
-          //Writeln('ThColor: ',ThColor)
-        end;
-        if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - before Synchronize(@frmDXCluster.SynTelnet)');
-        Synchronize(@frmDXCluster.SynTelnet);
-        if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - after Synchronize(@frmDXCluster.SynTelnet)')
-      end
-    end;
-     //here sSports should be clean but for sure...
-      Spots.Clear; //hunting a Spot flow stop with long connect times
 
-    while Chats.Count > 0 do
-    begin
+      for i:=0 to LocalSpots.Count-1 do
+      begin
+        dx := dmUtils.MyTrim(LocalSpots[i]);
+        if dmData.DebugLevel >= 1 then Writeln('SpSpot: ',dx);
+        if frmDXCluster.ShowSpot(dx,sColor, Country) then
+        begin
+          if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
+            ThSpot := dx + ' ' + Country
+          else
+            ThSpot := dx;
+          ThColor   := sColor;
+          ThInfo    := '';
+          if dmData.DebugLevel>=1 then
+          begin
+            WriteLn('ThSpot: ',ThSpot);
+            //Writeln('ThColor: ',ThColor)
+          end;
+          if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - before Synchronize(@frmDXCluster.SynTelnet)');
+          Synchronize(@frmDXCluster.SynTelnet);
+          if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - after Synchronize(@frmDXCluster.SynTelnet)')
+        end
+      end;
+      LocalSpots.Clear;
+
       if dmData.DebugLevel>=2 then Writeln('TelThread.Execute - enter critical section Chat ');
       EnterCriticalsection(frmDXCluster.csTelnet);
       try
-        ThChat := Trim(Chats.Strings[0]);
-        Chats.Delete(0)
+        LocalChats.Assign(Chats);
+        Chats.Clear
       finally
         LeaveCriticalsection(frmDXCluster.csTelnet);
         if dmData.DebugLevel>=2 then Writeln('TelThread.Execute - leave critical section Chat ');
       end;
-      if dmData.DebugLevel >= 2 then Writeln('Chat: ',ThChat);
-      if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - before Synchronize(@frmDXCluster.SynChat)');
-      Synchronize(@frmDXCluster.SynChat);
-      if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - after Synchronize(@frmDXCluster.SynChat)')
-    end;
 
-    repeat
-     sleep(500)
-    until  not frmDXCluster.LockScroll;
+      for i:=0 to LocalChats.Count-1 do
+      begin
+        ThChat := Trim(LocalChats[i]);
+        if dmData.DebugLevel >= 2 then Writeln('Chat: ',ThChat);
+        if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - before Synchronize(@frmDXCluster.SynChat)');
+        Synchronize(@frmDXCluster.SynChat);
+        if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - after Synchronize(@frmDXCluster.SynChat)')
+      end;
+      LocalChats.Clear;
+
+      repeat
+       sleep(500)
+      until  not frmDXCluster.LockScroll;
+    end
+  finally
+    LocalSpots.Free;
+    LocalChats.Free
   end
 end;
 

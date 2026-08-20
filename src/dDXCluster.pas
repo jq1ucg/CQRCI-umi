@@ -19,7 +19,7 @@ uses
   Classes, SysUtils, LResources, Forms, Controls, Dialogs, Graphics,
   inifiles, sqldb,
 // mysql51conn, mysql55conn, mysql56conn,
-  db, process,
+  db, process, Generics.Collections,
 //  mysql56dyn, mysql57dyn, mysql57conn, mysql80dyn, mysql80conn,
  strutils;
 
@@ -39,6 +39,29 @@ type
     waz     : String[20];
     deleted : Word
   end;
+
+type
+  // in-memory cache of cqrlog_common.bands, loaded once instead of querying it
+  // twice per every single spot (see LoadBandsArray/BandModFromFreq/DXCCInfo)
+  TBandRec = record
+    band            : String;
+    b_begin, b_end  : Currency;
+    f_cw, f_rtty,
+    f_ssb           : Currency; // legacy single-point boundaries (columns cw/rtty/ssb)
+    b_cw,   e_cw    : Currency;
+    b_data, e_data  : Currency;
+    b_ssb,  e_ssb   : Currency;
+    b_am,   e_am    : Currency;
+    b_fm,   e_fm    : Currency;
+  end;
+
+type
+  // cached result of DXCCInfo, keyed by adif|band|mode|lotw-flag
+  TDXCCInfoCacheEntry = record
+    Res : String;
+    Idx : Integer;
+  end;
+  TDXCCInfoDict = specialize TDictionary<String,TDXCCInfoCacheEntry>;
 
 const
    NotExactly = 0; 
@@ -70,6 +93,10 @@ type
     ExceptionArray : Array of String;
     csDX           : TRTLCriticalSection;
 
+    BandsArray     : Array of TBandRec; // in-memory cache of cqrlog_common.bands
+    BandsLoaded    : Boolean;
+    DXCCInfoCache  : TDXCCInfoDict;
+
     function  IsException(call : String) : Boolean;
     function  CoVyhodnocovat(znacka : String; datum : TDateTime; var UzNasel : Boolean;var ADIF : Integer) : String;
     function  NaselCountry(znacka : String; datum : TDateTime; var ADIF : Integer;presne : Integer = NotExactly) : Boolean; overload;
@@ -78,6 +105,8 @@ type
     function  Explode(const cSeparator, vString: String): TExplodeArray;
     function  DateToDDXCCDate(date : TDateTime) : String;
     function  MyTryStrToInt(s : String; var i : Integer) : Boolean;
+    procedure LoadBandsArray;
+    function  BandIndexForFreqValue(freqVal : Currency) : Integer;
 
     //procedure VyhodnotZnacku(znacka : String; datum : TDateTime; var pfx, country, cont, ITU, WAZ, posun, lat, long : String);
   public
@@ -102,6 +131,9 @@ type
     procedure LoadExceptionArray;
     procedure RunCallAlertCmd(call,band,mode,freq,freeText : String);
     procedure GetSplitSpot(Spot:String;var call,freq,info:String);
+    // Must be called whenever a QSO gets saved/edited in the log (dData.pas), since the
+    // cached DXCCInfo results (new-country/new-band/new-mode/confirmed) can then be stale.
+    procedure ClearDXCCInfoCache;
 
 
   end;
@@ -196,12 +228,74 @@ begin
   end
 end;
 
+procedure TdmDXCluster.LoadBandsArray;
+var
+  i : Integer;
+begin
+  EnterCriticalsection(csDX);
+  try
+    if trBands.Active then
+      trBands.Rollback;
+    qBands.Close;
+    qBands.SQL.Text := 'SELECT * FROM cqrlog_common.bands ORDER BY b_begin';
+    try
+      trBands.StartTransaction;
+      qBands.Open;
+      SetLength(BandsArray,qBands.RecordCount);
+      i := 0;
+      qBands.First;
+      while not qBands.Eof do
+      begin
+        BandsArray[i].band    := qBands.FieldByName('band').AsString;
+        BandsArray[i].b_begin := qBands.FieldByName('b_begin').AsCurrency;
+        BandsArray[i].b_end   := qBands.FieldByName('b_end').AsCurrency;
+        BandsArray[i].f_cw    := qBands.FieldByName('cw').AsCurrency;
+        BandsArray[i].f_rtty  := qBands.FieldByName('rtty').AsCurrency;
+        BandsArray[i].f_ssb   := qBands.FieldByName('ssb').AsCurrency;
+        BandsArray[i].b_cw    := qBands.FieldByName('b_cw').AsCurrency;
+        BandsArray[i].e_cw    := qBands.FieldByName('e_cw').AsCurrency;
+        BandsArray[i].b_data  := qBands.FieldByName('b_data').AsCurrency;
+        BandsArray[i].e_data  := qBands.FieldByName('e_data').AsCurrency;
+        BandsArray[i].b_ssb   := qBands.FieldByName('b_ssb').AsCurrency;
+        BandsArray[i].e_ssb   := qBands.FieldByName('e_ssb').AsCurrency;
+        BandsArray[i].b_am    := qBands.FieldByName('b_am').AsCurrency;
+        BandsArray[i].e_am    := qBands.FieldByName('e_am').AsCurrency;
+        BandsArray[i].b_fm    := qBands.FieldByName('b_fm').AsCurrency;
+        BandsArray[i].e_fm    := qBands.FieldByName('e_fm').AsCurrency;
+        Inc(i);
+        qBands.Next
+      end;
+    finally
+      qBands.Close;
+      trBands.Rollback
+    end;
+    BandsLoaded := True
+  finally
+    LeaveCriticalsection(csDX)
+  end
+end;
+
+function TdmDXCluster.BandIndexForFreqValue(freqVal : Currency) : Integer;
+var
+  i : Integer;
+begin
+  Result := -1;
+  for i:=0 to Length(BandsArray)-1 do
+  begin
+    if (freqVal >= BandsArray[i].b_begin) and (freqVal <= BandsArray[i].b_end) then
+    begin
+      Result := i;
+      break
+    end
+  end
+end;
+
 function TdmDXCluster.BandModFromFreq(freq : String;var mode,band : String) : Boolean;
 //this could be converted to use dmUtils(band vs freq array) with small modification to array, OH1KH
 var
   tmp : Extended;
-  cw, ssb : Extended;
   n   :String;
+  idx : Integer;
 
   function IsIt(fr:extended;st,en:currency):boolean;
   Begin
@@ -220,76 +314,67 @@ begin
     tmp := tmp/1000;
     freq := FloatToStr(tmp);
 
-    qBands.Close;
-    qBands.SQL.Text := 'SELECT * FROM cqrlog_common.bands where (b_begin <='+freq+' AND b_end >='+
-                        freq+') ORDER BY b_begin';
-    if trBands.Active then
-      trBands.RollBack;
-    trBands.StartTransaction;
-    qBands.Open;
-    if qBands.RecordCount = 0 then
+    if not BandsLoaded then
+      LoadBandsArray;
+
+    idx := BandIndexForFreqValue(tmp);
+    if idx = -1 then
         exit;
-    band := qBands.Fields[1].AsString;
+    band := BandsArray[idx].band;
 
-     qBands.Close;
-     qBands.SQL.Text := 'SELECT * FROM cqrlog_common.bands WHERE band = ' + QuotedStr(band);
-     if trBands.Active then
-       trBands.Rollback;
-     trBands.StartTransaction;
-       qBands.Open;
-       tmp := StrToFloat(freq);
-       if qBands.RecordCount > 0 then
-       Begin
-       Result:=true;
-       if cqrini.ReadBool('Bands', 'UseNewModeFreq',false) then
-         begin  //if segments are overlapping priority is for DATA,AM and FM as they probably are narrow segments inside CW or SSB
-          if IsIt(tmp,qBands.FieldByName('B_ssb').AsCurrency,qBands.FieldByName('E_ssb').AsCurrency) then mode := 'SSB';
-          if IsIt(tmp,qBands.FieldByName('B_cw').AsCurrency,qBands.FieldByName('E_cw').AsCurrency) then mode := 'CW';
-          if IsIt(tmp,qBands.FieldByName('B_am').AsCurrency,qBands.FieldByName('E_am').AsCurrency) then mode := 'AM';
-          if IsIt(tmp,qBands.FieldByName('B_fm').AsCurrency,qBands.FieldByName('E_fm').AsCurrency) then mode := 'FM';
-          if IsIt(tmp,qBands.FieldByName('B_data').AsCurrency,qBands.FieldByName('E_data').AsCurrency) then mode := 'RTTY'; //means DATA
-          //First checked is SSB. Then CW is checked and can override SSB segment.
-          //Modes AM,FM,DATA (in that order) can override CW or SSB segments.
-          //You can define whole band divided for CW and SSB. Over them you can define small segments of AM,FM,or DATA and they can
-          //roll over CW and SSB segments. FM can roll over AM and DATA can roll over FM (or AM) if overlapping.
-          //See: Help/Quick start/Bands
-         end
+    tmp := StrToFloat(freq);
+    Result:=true;
+    if cqrini.ReadBool('Bands', 'UseNewModeFreq',false) then
+      begin  //if segments are overlapping priority is for DATA,AM and FM as they probably are narrow segments inside CW or SSB
+       if IsIt(tmp,BandsArray[idx].b_ssb,BandsArray[idx].e_ssb) then mode := 'SSB';
+       if IsIt(tmp,BandsArray[idx].b_cw,BandsArray[idx].e_cw) then mode := 'CW';
+       if IsIt(tmp,BandsArray[idx].b_am,BandsArray[idx].e_am) then mode := 'AM';
+       if IsIt(tmp,BandsArray[idx].b_fm,BandsArray[idx].e_fm) then mode := 'FM';
+       if IsIt(tmp,BandsArray[idx].b_data,BandsArray[idx].e_data) then mode := 'RTTY'; //means DATA
+       //First checked is SSB. Then CW is checked and can override SSB segment.
+       //Modes AM,FM,DATA (in that order) can override CW or SSB segments.
+       //You can define whole band divided for CW and SSB. Over them you can define small segments of AM,FM,or DATA and they can
+       //roll over CW and SSB segments. FM can roll over AM and DATA can roll over FM (or AM) if overlapping.
+       //See: Help/Quick start/Bands
+      end
+     else
+      begin
+        if IsIt(tmp,BandsArray[idx].b_begin,BandsArray[idx].f_cw) then mode := 'CW'
         else
-         begin
-           if IsIt(tmp,qBands.FieldByName('B_BEGIN').AsCurrency,qBands.FieldByName('CW').AsCurrency) then mode := 'CW'
-           else
-           begin
-             if ((tmp > qBands.FieldByName('RTTY').AsCurrency) and  //RTTY here in database (remainder from past) is actually called DATA when used
-               (tmp <= qBands.FieldByName('SSB').AsCurrency)) then
-               mode := 'RTTY';
+        begin
+          if ((tmp > BandsArray[idx].f_rtty) and  //RTTY here in database (remainder from past) is actually called DATA when used
+            (tmp <= BandsArray[idx].f_ssb)) then
+            mode := 'RTTY';
 
-             if ((tmp > qBands.FieldByName('SSB').AsCurrency) and
-               (tmp <= qBands.FieldByName('B_END').AsCurrency)) then
-               mode:='SSB';
-           end;
+          if ((tmp > BandsArray[idx].f_ssb) and
+            (tmp <= BandsArray[idx].b_end)) then
+            mode:='SSB';
+        end;
+      end;
+
+
+     if mode='RTTY' then //RTTY is corrected here
+        Begin
+           n:=IntToStr(frmTRXControl.cmbRig.ItemIndex);
+           mode :=  cqrini.ReadString('Band'+n, 'Datamode', 'RTTY')
          end;
-
-
-        if mode='RTTY' then //RTTY is corrected here
-           Begin
-              n:=IntToStr(frmTRXControl.cmbRig.ItemIndex);
-              mode :=  cqrini.ReadString('Band'+n, 'Datamode', 'RTTY')
-            end;
-       end;
-
-    finally
-        qBands.Close;
-        trBands.Rollback;
-        LeaveCriticalsection(csDX)
-    end;
+  finally
+      LeaveCriticalsection(csDX)
+  end;
 end;
 
 function TdmDXCluster.DXCCInfo(adif : Word;freq,mode : String; var index : integer) : String;
 var
-  band : String;
-  lotw   : Boolean = False;
-  sAdif : String = '';
-  Smode : String;
+  band       : String;
+  lotw       : Boolean = False;
+  sAdif      : String = '';
+  Smode      : String;
+  tmp        : Extended;
+  idx        : Integer;
+  cacheKey   : String;
+  cacheEntry : TDXCCInfoCacheEntry;
+  resStr     : String;
+  resIndex   : Integer;
 begin
   EnterCriticalsection(csDX);
   try
@@ -308,22 +393,25 @@ begin
     index := 1;
     sAdif := IntToStr(adif);
 
-    qBands.Close;
-    qBands.SQL.Text := 'SELECT * FROM cqrlog_common.bands where (b_begin <='+freq+' AND b_end >='+
-                        freq+') ORDER BY b_begin';
+    if not BandsLoaded then
+      LoadBandsArray;
 
-    if trBands.Active then
-      trBands.RollBack;
-    trBands.StartTransaction;
-    qBands.Open;
-    if qBands.RecordCount = 0 then
-     begin
-        LeaveCriticalsection(csDX);
-        exit;
-      end;
-    band := qBands.Fields[1].AsString;
-    qBands.Close;
-    trBands.RollBack;
+    if not TryStrToFloat(freq,tmp) then
+      exit;
+    idx := BandIndexForFreqValue(tmp);
+    if idx = -1 then
+      exit;
+    band := BandsArray[idx].band;
+
+    // cache lookup - the underlying result can only change once QSOs are (re)logged,
+    // so ClearDXCCInfoCache must be called by the caller whenever a QSO is saved/edited.
+    cacheKey := sAdif+'|'+band+'|'+mode+'|'+BoolToStr(lotw,'1','0');
+    if DXCCInfoCache.TryGetValue(cacheKey,cacheEntry) then
+    begin
+      Result := cacheEntry.Res;
+      index  := cacheEntry.Idx;
+      exit
+    end;
 
     //preferences/modes/data/log mode cases (take account most common cases)
     Smode := ' AND mode='+QuotedStr(mode);
@@ -339,6 +427,9 @@ begin
 
     if trQ.Active then
       trQ.Rollback;
+
+    resStr   := '';
+    resIndex := index;
 
     try try
       if lotw then
@@ -361,8 +452,8 @@ begin
       Q.Open;
       if Q.Fields[0].AsInteger > 0 then
       begin
-        Result := 'Confirmed country!!';
-        index  := 0
+        resStr   := 'Confirmed country!!';
+        resIndex := 0
       end
       else begin
         Q.Close;
@@ -373,8 +464,8 @@ begin
         Q.Open;
         if Q.Fields[0].AsInteger > 0 then
         begin
-          Result := 'QSL needed !!';
-          index := 4
+          resStr   := 'QSL needed !!';
+          resIndex := 4
         end
         else begin
           Q.Close;
@@ -384,8 +475,8 @@ begin
           Q.Open;
           if Q.Fields[0].AsInteger > 0 then
           begin
-            Result := 'New mode country!!';
-            index  := 3
+            resStr   := 'New mode country!!';
+            resIndex := 3
           end
           else begin
             Q.Close;
@@ -394,12 +485,12 @@ begin
             Q.Open;
             if Q.Fields[0].AsInteger>0 then
             begin
-              Result := 'New band country!!';
-              index  := 2
+              resStr   := 'New band country!!';
+              resIndex := 2
             end
             else begin
-              Result := 'New country!!';
-              index  := 1
+              resStr   := 'New country!!';
+              resIndex := 1
             end
           end
         end
@@ -411,7 +502,26 @@ begin
     finally
       Q.Close;
       trQ.Rollback
+    end;
+
+    Result := resStr;
+    index  := resIndex;
+    if resStr <> '' then // don't cache a result coming from the except branch above
+    begin
+      cacheEntry.Res := resStr;
+      cacheEntry.Idx := resIndex;
+      DXCCInfoCache.AddOrSetValue(cacheKey,cacheEntry)
     end
+  finally
+    LeaveCriticalsection(csDX)
+  end
+end;
+
+procedure TdmDXCluster.ClearDXCCInfoCache;
+begin
+  EnterCriticalsection(csDX);
+  try
+    DXCCInfoCache.Clear
   finally
     LeaveCriticalsection(csDX)
   end
@@ -933,6 +1043,8 @@ var
   i : Integer;
 begin
   InitCriticalSection(csDX);
+  BandsLoaded   := False;
+  DXCCInfoCache := TDXCCInfoDict.Create;
 
   dmData.dbDXC.KeepConnection := True;    //OH1KH 2025-01 that is set at connection creation already -> TdmData.getNewMySQLConnectionObject!!
   for i:=0 to ComponentCount-1 do
@@ -957,6 +1069,7 @@ begin
   dispose(sez1,done);
   dispose(sez2,done);
   dmData.dbDXC.Connected := False;
+  DXCCInfoCache.Free;
   DoneCriticalsection(csDX)
 end;
 
