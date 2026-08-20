@@ -3659,7 +3659,16 @@ begin
                else
                 Begin
                   nick := GetTagValue(m.Text, '<nickname>');
-                  if nick ='' then  nick := GetTagValue(m.Text, '<fname>');
+                  if nick ='' then                              // no nickname then first name
+                        Begin
+                          nick := GetTagValue(m.Text, '<fname>');
+                          if LocalDbg then writeln('Nick(fname): ',UTF8Length(nick),' :',nick);
+                        end;
+                 if nick ='' then                                   // no first name then family name
+                        Begin
+                          nick := GetTagValue(m.Text, '<name>');
+                          if LocalDbg then writeln('Nick(name): ',UTF8Length(nick),' :',nick);
+                        end;
                 end;
 
         if Utf8Length(nick) > 40 then
@@ -4336,11 +4345,11 @@ var
   p: word;
 begin
   Result := '';
-  EndTag := '</' + copy(tg, 2, Length(tg) - 1);
-  p := Pos(tg, Data);
+  EndTag := '</' + UTF8copy(tg, 2, UTF8Length(tg) - 1);
+  p := UTF8Pos(tg, Data);
   if p > 0 then
   begin
-    Result := copy(Data, p + Length(tg), Pos(EndTag, Data) - p - Length(tg));
+    Result := UTF8copy(Data, p + UTF8Length(tg), UTF8Pos(EndTag, Data) - p - UTF8Length(tg));
     Result := Trim(Result);
     if LocalDbg then
     begin

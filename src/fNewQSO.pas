@@ -6304,7 +6304,7 @@ begin
         key := 0;
         Exit;
       end;
-                            //from NewQso-menu-shortcut keys (NewQso.lfm):
+                            //from NewQso-menu-shortcut keys (fNewQso.lfm):
                                                                     //VK_J
                                                                     //VK_K
                                                                     //VK_M
@@ -6332,7 +6332,7 @@ begin
         key := 0;
         Exit;
       end;
-                            //from NewQso-menu-shortcut keys (NewQso.lfm):
+                            //from NewQso-menu-shortcut keys (fNewQso.lfm):
                                                                     //VK_T
 
       if (key = VK_U) then                                          //VK_U

@@ -12,7 +12,11 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)f</li><ul>
+    <li>(143)g</li><ul>
+    <li>QRZ callbook:Fix: name lookup now falls back nickname -&gt; first name -&gt; full name, and is UTF8-safe for multi-byte names (Tnx: OH1KH)</li>
+    <li>eQSL download:Add: unmatched SWL (listener) records are now written to their own SWL_eQSL.adi file instead of being mixed into errors_eQSL.adi (Tnx: OH1KH)</li>
+    <li>Shortcut keys:Fix: some QsoList/NewQSO shortcuts (Callbook search, Help index, About, Add to band map) now use native menu shortcuts instead of manual key handling; Callbook search moved from F6 to F5. Note: F5/F10/Ctrl+A are known to not respond under the QT6 widgetset (libqt6pas limitation) - use the corresponding menu item or right-click instead (Tnx: OH1KH)</li>
+    </ul><li>(143)f</li><ul>
     <li>NewQSO:Add: dedicated POTA reference field for the contacted station (previously typed into Award). Exports/imports via ADIF POTA_REF tag. Existing POTA references in Award are auto-migrated to the new field</li>
     <li>QSOlist:Add: optional POTA column (Preferences/Columns)</li>
     <li>Filter:Add: filter by POTA reference</li>

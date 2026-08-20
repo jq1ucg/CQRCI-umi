@@ -17878,12 +17878,16 @@ object frmNewQSO: TfrmNewQSO
       end
       object MenuItem32: TMenuItem
         Action = acSendSpot
+        Caption = 'Send spot (CTRL+W)'
       end
       object MenuItem33: TMenuItem
         Caption = '-'
       end
       object MenuItem77: TMenuItem
         Action = acAddToBandMap
+        Caption = 'Add to band map'
+        ShortCut = 16449
+        ShortCutKey2 = 107
       end
       object MenuItem40: TMenuItem
         Caption = '-'
