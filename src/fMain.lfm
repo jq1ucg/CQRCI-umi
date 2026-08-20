@@ -16460,7 +16460,9 @@ object frmMain: TfrmMain
           EA00D8923900D892390000000000000000004F4F4F0095959500939393004A4A
           4A00000000000000000000000000000000000000000000000000
         }
+        Hint = 'Callbook search'
         ImageIndex = 12
+        ShortCut = 116
         OnClick = acCallBookExecute
       end
       object MenuItem40: TMenuItem
@@ -16595,6 +16597,7 @@ object frmMain: TfrmMain
       object mnuHelpIndex: TMenuItem
         Caption = 'Help index Alt+H'
         ImageIndex = 14
+        ShortCut = 16456
         OnClick = mnuHelpIndexClick
       end
       object MenuItem37: TMenuItem
@@ -16602,6 +16605,7 @@ object frmMain: TfrmMain
       end
       object mnuAbout: TMenuItem
         Action = acAbout
+        ShortCut = 16449
         OnClick = acAboutExecute
       end
     end
@@ -16703,7 +16707,6 @@ object frmMain: TfrmMain
     object acCallBook: TAction
       Caption = 'Callbook'
       Hint = 'QRZ.com callbook search'
-      ShortCut = 117
       OnExecute = acCallBookExecute
     end
     object acTRXControl: TAction
@@ -17318,6 +17321,7 @@ object frmMain: TfrmMain
     object mnuIK3AQR: TMenuItem
       Caption = 'Search on IK3QAR qsl manager page'
       ImageIndex = 22
+      ShortCut = 8313
       OnClick = mnuIK3AQRClick
     end
     object mnueQSLView: TMenuItem
