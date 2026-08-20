@@ -42,8 +42,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 45
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM2: TLabel
     Left = 10
@@ -63,8 +61,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 73
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM3: TLabel
     Left = 10
@@ -84,8 +80,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 101
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM4: TLabel
     Left = 10
@@ -105,8 +99,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 129
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM5: TLabel
     Left = 10
@@ -126,8 +118,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 157
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM6: TLabel
     Left = 10
@@ -147,8 +137,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 185
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM7: TLabel
     Left = 10
@@ -168,8 +156,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 213
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object lblM8: TLabel
     Left = 10
@@ -189,8 +175,6 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 241
     Width = 16
     Height = 17
-    Checked = True
-    State = cbChecked
   end
   object btnWrite: TButton
     Left = 10
@@ -229,6 +213,7 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 365
     Width = 400
     Height = 65
+    Anchors = [akLeft, akTop, akRight, akBottom]
     ReadOnly = True
     ScrollBars = ssVertical
   end
@@ -237,6 +222,7 @@ object frmRTTYKeys: TfrmRTTYKeys
     Top = 438
     Width = 70
     Height = 25
+    Anchors = [akRight, akBottom]
     Caption = 'Close'
     OnClick = btnCloseClick
   end
