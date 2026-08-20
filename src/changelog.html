@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)j</li><ul>
+    <li>(143)k</li><ul>
+    <li>eQSL download:Fix: error dialog text and file-opening now correctly reflect whether SWL records were found; opens both SWL_eQSL.adi and errors_eQSL.adi when applicable instead of only the error file (Tnx: OH1KH)</li>
+    </ul><li>(143)j</li><ul>
     <li>DXCluster:Fix: crash (heap/stack corruption, SIGABRT/SIGSEGV) in LoadBandsArray - array size was set from TSQLQuery.RecordCount before the dataset was fully fetched, which can undercount, causing the fill loop to write past the end of the array and corrupt the heap. Root cause of the crash previously attributed only to the telnet thread race (confirmed by gdb backtrace: crash inside fpc_ansistr_decr_ref, called from LoadBandsArray writing to BandsArray[10] on an under-sized array)</li>
     </ul><li>(143)i</li><ul>
     <li>DXCluster:Fix: crash ("corrupted size vs. prev_size", SIGABRT) caused by the telnet spot-processing thread running DB/logging work concurrently with the main thread; spot handling is now fully synchronized onto the main thread. Also fixed 3 call sites still using an older, unguarded band/mode lookup instead of the shared cached one</li>
