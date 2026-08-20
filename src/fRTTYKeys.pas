@@ -207,25 +207,30 @@ begin
   memStatus.Lines.Add('M'+IntToStr(Channel)+': read OK')
 end;
 
-// The periodic +f/+m radio-status polling in frmNewQSO/frmTRXControl shares
-// the same rigctld TCP connection/physical CI-V bus as our raw "w x..."
-// send_cmd exchanges. If a poll fires while we're waiting for a reply to a
-// memory read/write frame, the two requests collide on the bus and our
-// SendRawCIV call times out. Suspend both polling timers for the duration
-// of the operation and restore whatever state they were actually in
-// beforehand (they may already be off if the user isn't polling).
+// frmNewQSO.tmrRadio/frmTRXControl.tmrRadio only refresh the UI from
+// TRigControl's already-cached state - they are NOT what puts "+f +m" on
+// the wire. The actual poll scheduler is TRigControl (frmTRXControl.radio,
+// see uRigControl.pas), which runs its own rigctld TCP connection onto the
+// same physical CI-V bus our raw "w x..." send_cmd exchanges use.
+// debug_rtty2.log showed a poll landing immediately after our SendRawCIV
+// send even with the UI timers disabled - TRigControl.SuspendPolling
+// actually halts its poll scheduler (a plain tmrRigPoll.Enabled:=False is
+// not enough, since a reply to an already in-flight poll silently
+// re-arms it - see the fPollSuspended guard in uRigControl.pas).
 procedure TfrmRTTYKeys.PausePolling(out WasNewQSO, WasTRXControl : Boolean);
 begin
   WasNewQSO      := frmNewQSO.tmrRadio.Enabled;
-  WasTRXControl  := frmTRXControl.tmrRadio.Enabled;
-  frmNewQSO.tmrRadio.Enabled     := False;
-  frmTRXControl.tmrRadio.Enabled := False
+  WasTRXControl  := (frmTRXControl.radio <> nil) and frmTRXControl.radio.PollActive;
+  frmNewQSO.tmrRadio.Enabled := False;
+  if frmTRXControl.radio <> nil then
+    frmTRXControl.radio.SuspendPolling
 end;
 
 procedure TfrmRTTYKeys.ResumePolling(WasNewQSO, WasTRXControl : Boolean);
 begin
-  frmNewQSO.tmrRadio.Enabled     := WasNewQSO;
-  frmTRXControl.tmrRadio.Enabled := WasTRXControl
+  frmNewQSO.tmrRadio.Enabled := WasNewQSO;
+  if frmTRXControl.radio <> nil then
+    frmTRXControl.radio.ResumePolling(WasTRXControl)
 end;
 
 procedure TfrmRTTYKeys.btnWriteClick(Sender: TObject);

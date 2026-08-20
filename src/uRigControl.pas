@@ -64,6 +64,9 @@ type TRigControl = class
     fNeedsPollAdvance : Boolean;  //【高速化】このラウンドの応答が全部揃った直後、次のタイマTickを待たず即座に次のコマンドを送るためのフラグ
     fPollMinAdvanceMs : Integer;  //【全体最適化①】即時進行(fNeedsPollAdvance)時でも、最低これだけの間隔は空けてから次のコマンドを送る(輻輳回避)
     fUsingMinAdvanceInterval : Boolean;  //【全体最適化①】tmrRigPoll.Intervalを一時的にfPollMinAdvanceMsへ変更中かどうか。次回OnRigPollTimer冒頭でfRigPollへ復帰させる目印
+    fPollSuspended    : Boolean;  //polling paused by an external raw CI-V exchange (e.g. RTTY memory keys);
+                                   //OnReceivedRigctldConnect must not silently re-arm tmrRigPoll while this is set,
+                                   //since a reply to an already in-flight poll can still arrive after we disable the timer
     fPwrPcnt        : String;   //not actually %, but value 0.0 .. 1.0
     fPwrmW          : String;
     fRfPwrMtrWtts   : String;
@@ -106,6 +109,7 @@ type TRigControl = class
     DumpCapsPending   : boolean; //because it seems that +\dump_caps response may spilt to parts
 
     function  RigConnected   : Boolean;
+    function  GetPollActive  : Boolean;
     function  StartRigctld   : Boolean;
     function  Explode(const cSeparator, vString: String): TExplodeArray;
     function  SendPoll(msg:string):boolean;
@@ -188,6 +192,10 @@ public
                                                                              //Default is space, can be also LineEnding that breaks compound
     property PollTimeout : integer read fPollTimeout write fPolltimeout;     //Poll timeout in poll rounds (PollTimeout X RigPoll = timeout in milliseconds)
     property PollCount   : integer read fPollCount;                         //Remaining poll rounds before ResponseTimeout. = PollTimeout when healthy, decreasing while retrying.
+    property PollActive  : Boolean read GetPollActive;                      //true if the poll timer is currently scheduling rounds (for save/restore around SuspendPolling)
+
+    procedure SuspendPolling;                //stop scheduling further poll rounds; safe to call repeatedly
+    procedure ResumePolling(WasActive : Boolean); //undo SuspendPolling; only re-arms the timer if WasActive
 
     function  GetCurrVFO  : TVFO;
     function  GetModePass : TRigMode;
@@ -284,10 +292,42 @@ begin
   fMemRfPwrMtrWtts     := '0';
   fPtt                 := '';
   fPttTail             := 0;
+  fPollSuspended       := false;
   tmrRigPoll.OnTimer       := @OnRigPollTimer;
   RigctldConnect.OnReceive := @OnReceivedRigctldConnect;
   RigctldConnect.OnConnect := @OnConnectRigctldConnect;
   RigctldConnect.OnError   := @OnErrorRigctldConnect;
+end;
+
+function TRigControl.GetPollActive : Boolean;
+begin
+  Result := tmrRigPoll.Enabled or fNeedsPollAdvance
+end;
+
+// Stops the poll timer from scheduling further rounds AND stops
+// OnReceivedRigctldConnect from silently re-arming it when a reply to an
+// already in-flight poll arrives (see the fPollSuspended guard there).
+// Use around a raw CI-V exchange that must not race with the +f/+m
+// status poll on the same rigctld daemon/physical CI-V bus.
+procedure TRigControl.SuspendPolling;
+begin
+  fPollSuspended     := True;
+  tmrRigPoll.Enabled := False
+end;
+
+procedure TRigControl.ResumePolling(WasActive : Boolean);
+begin
+  fPollSuspended := False;
+  if not WasActive then exit;
+  if fNeedsPollAdvance then
+  begin
+    fNeedsPollAdvance        := False;
+    fUsingMinAdvanceInterval := True;
+    tmrRigPoll.Interval      := fPollMinAdvanceMs;
+    tmrRigPoll.Enabled       := True
+  end
+  else
+    tmrRigPoll.Enabled := True
 end;
 
 function TRigControl.StartRigctld : Boolean;
@@ -913,7 +953,7 @@ begin
   //完全な即時送信は連続送信によるリモート回線の輻輳(TRX-NG再発の疑い)を招く恐れがあるため、
   //最低fPollMinAdvanceMs(既定80ms)だけ間隔を空けてから次のコマンドを送る。
   //ResponseTimeout確定時やソケット未接続時は何もしない(OnRigPollTimer側の既存ガードに任せる)。
-  if fNeedsPollAdvance and (not fResponseTimeout) then
+  if fNeedsPollAdvance and (not fResponseTimeout) and (not fPollSuspended) then
     Begin
       fNeedsPollAdvance := false;
       fUsingMinAdvanceInterval := true;
@@ -933,6 +973,7 @@ var
 
 begin
  tmrRigPoll.Enabled:=false;
+ if fPollSuspended then exit; //defensive: SuspendPolling should already prevent this timer from firing
 
  //【全体最適化①】直前にfPollMinAdvanceMs(短い一時Interval)で起動された場合は、
  //ここで通常のfRigPoll間隔に復帰させる。この復帰を怠ると、以後のポーリング全体が
