@@ -138,6 +138,7 @@ type
       fSpeed  : Word;
       tcp     : TLTCPComponent;
       Rmsg    : String;
+      fSendingRawCIV : Boolean;
       procedure OnReceived(aSocket: TLSocket);
       procedure OnHamLibConnect(aSocket: TLSocket);
       procedure OnHamLibError(const msg: AnsiString; aSocket: TLSocket);
@@ -151,6 +152,16 @@ type
       procedure Open; override;
       procedure Close; override;
       procedure WaitMorse;
+      function  IsActive : Boolean;
+      // sends a raw command to rigctld's "w" (send_cmd) verb: HexFrame is the
+      // complete CI-V frame (FE FE ... FD) as a contiguous hex string, no
+      // spaces/prefix - rigctld writes it to the rig unmodified for ICOM
+      // backends (verified against Hamlib's rigctl_parse.c decode_binary_command).
+      // Returns True if any reply was received from the rig within the timeout;
+      // the exact ACK/NAK byte format of the reply was not confirmed from the
+      // Hamlib source, so this is a best-effort "the rig responded" indicator,
+      // not a guaranteed OK/NG parse.
+      function  SendRawCIV(const HexFrame : String; out Reply : String) : Boolean;
       procedure SetSpeed(speed : Word); override;
       procedure SendText(text : String); override;
       procedure SendHex(text:String);  override;
@@ -965,6 +976,63 @@ begin
   tcp.SendMessage('\wait_morse'+LineEnding);
   if DebugMode then
          Writeln('CW: \wait_morse');
+end;
+
+function TCWHamLib.IsActive : Boolean;
+begin
+  Result := fActive
+end;
+
+function TCWHamLib.SendRawCIV(const HexFrame : String; out Reply : String) : Boolean;
+const
+  _TIMEOUT  = 100; //x10-milliseconds (~1 sec) per attempt
+  _RETRIES  = 3;   //mirrors SendText/SendToHamlib's retry-on-busy (RPRT -9) behaviour
+var
+  tout, rpt : integer;
+begin
+  Result := False;
+  Reply  := '';
+  if not fActive then exit;
+  if fSendingRawCIV then exit; // one raw CI-V exchange at a time - guards against
+                                // re-entrant calls (e.g. button mashing) corrupting Rmsg
+  fSendingRawCIV := True;
+  try
+    rpt := _RETRIES;
+    while rpt > 0 do
+    begin
+      tout := _TIMEOUT;
+      Rmsg := '';
+      tcp.SendMessage('w x'+HexFrame+LineEnding);
+      if DebugMode then
+         Writeln('RTTYmem send: w x',HexFrame);
+      repeat
+        sleep(10);
+        Application.ProcessMessages;
+        dec(tout);
+        // rigctld may deliver unrelated async traffic (chk_vfo, KEYSPD ack, ...)
+        // while we wait; only accept a reply that echoes our CI-V preamble (rigctld
+        // hex-escapes binary send_cmd replies as consecutive "\0xNN" tokens) or an
+        // RPRT status line, otherwise keep waiting for the real one until timeout
+        if (Rmsg <> '') and (Pos('\0XFE\0XFE',UpperCase(Rmsg)) = 0)
+           and (Pos('RPRT',UpperCase(Rmsg)) = 0) then
+          Rmsg := ''
+      until ((Rmsg <> '') or (tout < 1));
+
+      if (Rmsg <> '') and (Pos('RPRT -9',UpperCase(Rmsg)) > 0) then
+      begin
+        dec(rpt);
+        sleep(50);
+        Continue
+      end;
+      break
+    end;
+    Reply  := Rmsg;
+    Result := (Rmsg <> '');
+    if DebugMode then
+       Writeln('RTTYmem reply: ',Rmsg,' got_reply=',Result)
+  finally
+    fSendingRawCIV := False
+  end
 end;
 
 procedure TCWHamLib.SetSpeed(speed : Word);
