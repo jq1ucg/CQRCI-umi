@@ -362,7 +362,7 @@ implementation
   {$R *.lfm}
 
 { TdmUtils }
-uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest;
+uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster;
 
 procedure TdmUtils.FillNewBandModeLimits;  //write band's mode base values to new mode frequency table using old values
   var f:integer;
@@ -518,24 +518,10 @@ begin
 end;
 
 function TdmUtils.GetBandFromFreq(MHz: string): string;
-var
-  x: integer;
-  tmp: currency;
-  Dec: currency;
-  band: string;
 begin
-  Result := '';
-  band := '';
-  if Pos('.', MHz) > 0 then
-    MHz[Pos('.', MHz)] := FormatSettings.DecimalSeparator;
-
-  if pos(',', MHz) > 0 then
-    MHz[pos(',', MHz)] := FormatSettings.DecimalSeparator;
-
-  if not TryStrToCurr(MHz, tmp) then
-    exit
-   else
-    Result := BandFromArray(tmp);
+  // delegates to dmDXCluster's implementation (locale-aware parsing + kHz
+  // support, protected by csDX) to avoid two divergent freq->band parsers
+  Result := dmDXCluster.GetBandFromFreq(MHz, False);
 end;
 
 function TdmUtils.GetAdifBandFromFreq(MHz: string): string;

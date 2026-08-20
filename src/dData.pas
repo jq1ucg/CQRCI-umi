@@ -1497,6 +1497,7 @@ begin
   Q.ExecSQL;
   trQ.Commit;
   ClearRbnMonCache; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  dmDXCluster.ClearDXCCInfoCache;
 end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
@@ -1590,6 +1591,7 @@ begin
   trQ.Commit;
   Q.Close;
   ClearRbnMonCache; // 20260820: edited QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  dmDXCluster.ClearDXCCInfoCache;
 end;
 
 procedure TdmData.SaveComment(call,text : String);
