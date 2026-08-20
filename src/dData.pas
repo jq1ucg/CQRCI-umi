@@ -20,7 +20,8 @@ uses
   memds, mysql51conn, sqldb, inifiles, stdctrls, RegExpr,
   dynlibs, lcltype, ExtCtrls, sqlscript, process, mysql51dyn, ssl_openssl_lib,
   mysql55dyn, mysql55conn, CustApp, mysql56dyn, mysql56conn, grids, LazFileUtils,
-  mysql57dyn, mysql57conn, mysql80dyn, mysql80conn, uMyFindFile, Graphics, LazUTF8, LCLVersion;
+  mysql57dyn, mysql57conn, mysql80dyn, mysql80conn, uMyFindFile, Graphics, LazUTF8, LCLVersion,
+  Generics.Collections;
 
 const
   cDB_LIMIT = 500;
@@ -51,6 +52,9 @@ type
   end;
 
 type
+  // 20260820: caches for RBN monitor spot checks (avoid a DB round-trip per spot)
+  TIsCallInLogRCache = specialize TDictionary<String,Boolean>;
+  TRbnMonDXCCInfoCache = specialize TDictionary<String,String>; // value packs Result+'|'+index
 
   { TdmData }
 
@@ -183,6 +187,10 @@ type
     DebugThis     : boolean;
 	FIsDBVersionChecked : Boolean; // 20260504nakajimak
 
+    FIsCallInLogRCache : TIsCallInLogRCache;
+    FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
+
+    procedure ClearRbnMonCache;
     function  FindLib(const Path,LibName : String) : String;
     function  GetMysqldPath : String;
     function  TableExists(TableName : String) : Boolean;
@@ -1201,6 +1209,9 @@ begin
   fDLLUtilName := '';
   MySqlLocalRunning :=false;
 
+  FIsCallInLogRCache   := TIsCallInLogRCache.Create;
+  FRbnMonDXCCInfoCache := TRbnMonDXCCInfoCache.Create;
+
   fDebugLevel := GetDebugLevel;
 
   Writeln('**** DEBUG LEVEL ',fDebugLevel,' ****');
@@ -1325,6 +1336,8 @@ end;
 
 procedure TdmData.DataModuleDestroy(Sender: TObject);
 begin
+  FreeAndNil(FIsCallInLogRCache);
+  FreeAndNil(FRbnMonDXCCInfoCache);
   DeleteOldConfigFiles;
   if dmData.DebugLevel>=1 then Writeln('Closing dData');
   qCQRLOG.Close;
@@ -1482,7 +1495,9 @@ begin
   if fDebugLevel >=1 then
     Writeln(Q.SQL.Text);
   Q.ExecSQL;
-  trQ.Commit
+  trQ.Commit;
+  ClearRbnMonCache; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  dmDXCluster.ClearDXCCInfoCache;
 end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
@@ -1575,6 +1590,8 @@ begin
   Q.ExecSQL;
   trQ.Commit;
   Q.Close;
+  ClearRbnMonCache; // 20260820: edited QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  dmDXCluster.ClearDXCCInfoCache;
 end;
 
 procedure TdmData.SaveComment(call,text : String);
@@ -4184,9 +4201,22 @@ begin
   end
 end;
 
+procedure TdmData.ClearRbnMonCache;
+begin
+  // 20260820: called whenever a QSO is added/edited so the RBN monitor's
+  // "already in log / DXCC status" caches don't return stale results.
+  if Assigned(FIsCallInLogRCache) then
+    FIsCallInLogRCache.Clear;
+  if Assigned(FRbnMonDXCCInfoCache) then
+    FRbnMonDXCCInfoCache.Clear;
+end;
+
 function TdmData.RbnMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean; var index : integer) : String;
 var
-  sAdif  : String = '';
+  sAdif    : String = '';
+  cacheKey : String;
+  cached   : String;
+  sepPos   : Integer;
 begin
 
   // index : 0 - unknown country, no qsl needed
@@ -4200,6 +4230,16 @@ begin
     index  := 0;
     exit
   end;
+
+  cacheKey := IntToStr(adif)+'|'+band+'|'+mode+'|'+BoolToStr(DxccWithLoTW);
+  if Assigned(FRbnMonDXCCInfoCache) and FRbnMonDXCCInfoCache.TryGetValue(cacheKey, cached) then
+  begin
+    sepPos := Pos('|', cached);
+    Result := Copy(cached, 1, sepPos-1);
+    index  := StrToIntDef(Copy(cached, sepPos+1, Length(cached)), 1);
+    exit
+  end;
+
   index := 1;
   sAdif := IntToStr(adif);
 
@@ -4264,6 +4304,9 @@ begin
     qRbnMon.Close;
     trRbnMon.Rollback
   end;
+
+  if Assigned(FRbnMonDXCCInfoCache) then
+    FRbnMonDXCCInfoCache.AddOrSetValue(cacheKey, Result+'|'+IntToStr(index));
 end;
 function TdmData.WsjtMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean; var index : integer) : String;
 var
@@ -4373,15 +4416,24 @@ end;
 function TdmData.IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;    //IsCallInLog RBNmonitor
 var
   sql : String;
+  cacheKey : String;
+  cached   : Boolean;
 begin
     Result := False;
-    
+
+    cacheKey := UpperCase(callsign)+'|'+band+'|'+mode+'|'+LastDate+'|'+LastTime;
+    if Assigned(FIsCallInLogRCache) and FIsCallInLogRCache.TryGetValue(cacheKey, cached) then
+    begin
+      Result := cached;
+      exit
+    end;
+
  //   if not FIsDBVersionChecked then // フラグチェックを追加
  //   begin
  //     GetDBVersion;
  //     FIsDBVersionChecked := True;
  //   end;
-    
+
     if trQCallInLogR.Active then trQCallInLogR.Rollback;
     QCallInLogR.Close;
 
@@ -4399,6 +4451,9 @@ begin
                       writeln ('IsInLog from RBNmonitor call:',callsign,' Band:',band, ' mode:',mode,' LDate:',Lastdate,' Ltime:',LastTime,' ',Result);
     QCallInLogR.Close;
     trQCallInLogR.RollBack;
+
+    if Assigned(FIsCallInLogRCache) then
+      FIsCallInLogRCache.AddOrSetValue(cacheKey, Result);
 end;
 procedure TdmData.StoreFreqMemories(grid : TStringGrid);
 const

@@ -12,6 +12,11 @@ uses
 const
   C_MAX_ROWS = 1250;     //max lines in the list of RBN spots (800 rows + 200 rows overhead for pausing)
   C_MAX_DUPE_LIST = 300; //max spots for dupe check. Should be enough to filter same spot from different spotters
+  C_TRIM_BATCH = 100;    // 20260820-nakajimak: once the grid crosses the trim threshold, remove
+                         // this many extra rows in one go instead of trimming a single row every
+                         // spot; the grid then grows again for ~C_TRIM_BATCH spots before the next
+                         // batch trim, turning an O(rows) DeleteRow shift on every spot into an
+                         // amortized/intermittent cost.
 
 type
     TCounter = record
@@ -144,6 +149,19 @@ type
     fil_AllowModes            : String;
     fil_AllowCnty             : String;
     fil_NotCnty               : String;
+
+    // 20260820-nakajimak: AllowedSpotは毎スポット呼ばれるので、','+文字列+'の
+    // 結合をLoadConfig時に一度だけ済ませてキャッシュしておく(RIGキーワードを
+    // 含むAllowBands/AllowModesのみ、置換後の値が動的に変わるためスポット毎に組み立てる)
+    fil_AllowBandsHasRig      : Boolean;
+    fil_AllowModesHasRig      : Boolean;
+    fil_AllowBandsCSV         : String; // ','+fil_AllowBands+','
+    fil_AllowModesCSV         : String; // ','+fil_AllowModes+','
+    fil_AllowOnlyCallValueCSV : String; // fil_AllowOnlyCallValue+','
+    fil_AllowContCSV          : String; // fil_AllowCont+','
+    fil_NotCntyCSV            : String; // fil_NotCnty+','
+    fil_AllowCntyCSV          : String; // fil_AllowCnty+','
+
     fil_LoTWOnly              : Boolean;
     fil_eQSLOnly              : Boolean;
     fil_NewDXCOnly            : Boolean;
@@ -452,12 +470,20 @@ begin
   if FQueueBusy then Exit;
   FQueueBusy := True;
   try
-    for i := 0 to FSpotQueue.Count - 1 do
-    begin
-      qSpot := FSpotQueue[i];
-      SpotChecksAndShow(qSpot.RawText, qSpot.Spot);
+    // 20260820-nakajimak: バッチ内の全スポットをグリッド更新1回分にまとめる。
+    // TCustomGrid.BeginUpdate/EndUpdateは更新カウンタ方式でネスト対応済みなので、
+    // SpotChecksAndShow内側のBeginUpdate/EndUpdateはそのままで安全に外側から囲める。
+    sgRbn.BeginUpdate;
+    try
+      for i := 0 to FSpotQueue.Count - 1 do
+      begin
+        qSpot := FSpotQueue[i];
+        SpotChecksAndShow(qSpot.RawText, qSpot.Spot);
+      end;
+      FSpotQueue.Clear;
+    finally
+      sgRbn.EndUpdate;
     end;
-    FSpotQueue.Clear;
   finally
     FQueueBusy := False;
   end;
@@ -856,6 +882,16 @@ begin
     fil_AllowCnty  := cqrini.ReadString('RBNFilter','AllowCnty','');
     fil_NotCnty    := cqrini.ReadString('RBNFilter','NotCnty','');
 
+    // 20260820-nakajimak: 毎スポット行われていたフィルタ文字列の結合をここで一度だけ実行しキャッシュする
+    fil_AllowBandsHasRig      := Pos('RIG',UpperCase(fil_AllowBands))>0;
+    fil_AllowModesHasRig      := Pos('RIG',UpperCase(fil_AllowModes))>0;
+    fil_AllowBandsCSV         := ','+fil_AllowBands+',';
+    fil_AllowModesCSV         := ','+fil_AllowModes+',';
+    fil_AllowOnlyCallValueCSV := fil_AllowOnlyCallValue+',';
+    fil_AllowContCSV          := fil_AllowCont+',';
+    fil_NotCntyCSV            := fil_NotCnty+',';
+    fil_AllowCntyCSV          := fil_AllowCnty+',';
+
     fil_LoTWOnly := cqrini.ReadBool('RBNFilter','LoTWOnly',False);
     fil_eQSLOnly := cqrini.ReadBool('RBNFilter','eQSLOnly',False);
 
@@ -1031,7 +1067,7 @@ begin
   end;
   if fil_AllowOnlyCall then
   begin
-    if Pos(dxstn+',',fil_AllowOnlyCallValue+',') = 0 then
+    if Pos(dxstn+',',fil_AllowOnlyCallValueCSV) = 0 then
     begin
       if DebugThis then Writeln('RBNMonitor: ','Station is not between allowed callsigns - ',dxstn);
       exit
@@ -1067,37 +1103,45 @@ begin
       exit
     end
   end;
-  tmp:=fil_AllowBands;
-  If (pos('RIG',UpperCase(tmp))>0) then
-           tmp:=StringReplace(tmp,'RIG', dmDXCluster.GetBandFromFreq(FloatToStr(frmTRXControl.GetFreqkHz),True),[rfReplaceAll,rfIgnoreCase]);
-  if (Pos(','+band+',',','+tmp+',')=0) and (tmp<>'') then
+  if fil_AllowBandsHasRig then
+  begin
+    tmp := StringReplace(fil_AllowBands,'RIG', dmDXCluster.GetBandFromFreq(FloatToStr(frmTRXControl.GetFreqkHz),True),[rfReplaceAll,rfIgnoreCase]);
+    tmp := ','+tmp+',';
+  end
+  else
+    tmp := fil_AllowBandsCSV;
+  if (Pos(','+band+',',tmp)=0) and (fil_AllowBands<>'') then
   begin
     if DebugThis then Writeln('RBNMonitor: ','This band is NOT allowed - ',band);
     exit
   end;
-  tmp:= fil_AllowModes;
-  If (pos('RIG',UpperCase(tmp))>0) then
-           tmp:=StringReplace(tmp,'RIG',frmTRXControl.GetActualMode,[rfReplaceAll,rfIgnoreCase]);
+  if fil_AllowModesHasRig then
+  begin
+    tmp := StringReplace(fil_AllowModes,'RIG',frmTRXControl.GetActualMode,[rfReplaceAll,rfIgnoreCase]);
+    tmp := ','+tmp+',';
+  end
+  else
+    tmp := fil_AllowModesCSV;
   if DebugThis then Writeln(mode,'->',tmp);
-  if (Pos(','+mode+',',','+tmp+',')=0) and (tmp<>'') then
+  if (Pos(','+mode+',',tmp)=0) and (fil_AllowModes<>'') then
   begin
     if DebugThis then Writeln('RBNMonitor: ','This mode is NOT allowed - ',mode);
     exit
   end;
   adif := dmDXCluster.id_country(dxstn,now,Pfx,Country,waz,itu,DestCont);
 
-  if (Pos(DestCont+',',fil_AllowCont+',') = 0) and (fil_AllowCont<>'') then
+  if (Pos(DestCont+',',fil_AllowContCSV) = 0) and (fil_AllowCont<>'') then
   begin
     if DebugThis then Writeln('RBNMonitor: ','Wrong continent - ',DestCont);
     exit
   end;
-  if ((fil_NotCnty<>'') and (Pos(pfx+',',fil_NotCnty+',')>0)) then
+  if ((fil_NotCnty<>'') and (Pos(pfx+',',fil_NotCntyCSV)>0)) then
   begin
     if DebugThis then Writeln('RBNMonitor: ','This country is not allowed - ',pfx);
     exit
   end;
 
-  if ((fil_AllowCnty<>'') and (Pos(pfx+',',fil_AllowCnty+',')=0)) then
+  if ((fil_AllowCnty<>'') and (Pos(pfx+',',fil_AllowCntyCSV)=0)) then
   begin
     if DebugThis then Writeln('RBNMonitor: ','This country is not allowed - ',pfx);
     exit
@@ -1246,10 +1290,14 @@ begin
           sgRbn.Cells[7,i] := dxinfo;
           inc(FSpotCount.spot);
 
+          // 20260820-nakajimak: バッチトリム化。閾値到達の都度1行だけ削除するのではなく、
+          // 一度に(C_TRIM_BATCH分の余白を残して)まとめて削除し、以後は再び閾値へ
+          // 到達するまで(≒C_TRIM_BATCH件のスポットぶん)トリムを行わない。
+          // 表示順(古い行が先頭から消える)はDeleteRow(1)の繰り返しのままなので維持される。
           if (i>=C_MAX_ROWS-200) and (not NoScroll) then
             repeat
               sgRbn.DeleteRow(1);
-            until (sgRbn.RowCount< C_MAX_ROWS-200);
+            until (sgRbn.RowCount< C_MAX_ROWS-200-C_TRIM_BATCH);
 
           if frmGrayline.acLinkToRbnMonitor.Checked and frmGrayline.Showing then
             Begin
