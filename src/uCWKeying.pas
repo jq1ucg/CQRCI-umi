@@ -153,10 +153,18 @@ type
       procedure Close; override;
       procedure WaitMorse;
       function  IsActive : Boolean;
-      // sends a raw command to rigctld's "w" (send_cmd) verb: HexFrame is the
-      // complete CI-V frame (FE FE ... FD) as a contiguous hex string, no
-      // spaces/prefix - rigctld writes it to the rig unmodified for ICOM
-      // backends (verified against Hamlib's rigctl_parse.c decode_binary_command).
+      // sends a raw command to rigctld's "w" (send_cmd) verb: HexFrame must be
+      // the complete CI-V frame (FE FE ... FD) formatted as one space-separated
+      // lowercase "x"+hex token per byte, e.g. "xfe xfe x98 xe0 x1a x02 x01 xfd"
+      // (see BytesToCIVCmd in uRTTYMemory.pas). This exact per-byte-token form
+      // is required, not just decode_binary_command()-compatible hex: rigctld
+      // only switches to FD-terminated reads for ICOM backends when the literal
+      // substring "xfd" appears in the raw command text it was given (checked
+      // case-sensitively, before decoding) - a single concatenated hex blob like
+      // "xFEFE...FD" decodes to the same bytes but never matches that substring,
+      // so rigctld falls back to an un-terminated buffered read that never
+      // returns within any reasonable client timeout (confirmed against Hamlib's
+      // rigctl_parse.c: decode_binary_command vs. the send_cmd "xfd" check).
       // Returns True if any reply was received from the rig within the timeout;
       // the exact ACK/NAK byte format of the reply was not confirmed from the
       // Hamlib source, so this is a best-effort "the rig responded" indicator,
@@ -1002,9 +1010,9 @@ begin
     begin
       tout := _TIMEOUT;
       Rmsg := '';
-      tcp.SendMessage('w x'+HexFrame+LineEnding);
+      tcp.SendMessage('w '+HexFrame+LineEnding);
       if DebugMode then
-         Writeln('RTTYmem send: w x',HexFrame);
+         Writeln('RTTYmem send: w ',HexFrame);
       repeat
         sleep(10);
         Application.ProcessMessages;

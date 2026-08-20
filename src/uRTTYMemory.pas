@@ -77,21 +77,52 @@ begin
   Result := True
 end;
 
+// rigctld's "w"/send_cmd (tests/rigctl_parse.c) only recognizes a command as
+// an Icom CI-V frame - and therefore reads the reply up to the terminating
+// FD byte - if the literal substring "xfd" (lowercase) appears in the raw
+// text sent as arg1 (see the `strstr(arg1, "xfd")` check, done BEFORE any
+// case-folding). A single concatenated hex blob like "xFEFE...FD" never
+// contains that substring (one leading 'x', uppercase hex, no 'x' directly
+// before the trailing FD), so rigctld falls back to a plain buffered read
+// with no byte terminator and the "w" call times out completely - even
+// though decode_binary_command() itself is lenient enough to accept and
+// correctly decode that blob. Sending one lowercase "x"+hex token per byte,
+// space separated, keeps decode_binary_command happy AND makes the trailing
+// "xfd" token match literally so rigctld terminates the read on the CI-V FD
+// byte as intended.
+function BytesToCIVCmd(const Bytes : array of Byte) : String;
+var
+  i : Integer;
+begin
+  Result := '';
+  for i := 0 to High(Bytes) do
+    Result := Result + 'x' + LowerCase(IntToHex(Bytes[i],2)) + ' ';
+  Result := TrimRight(Result)
+end;
+
 function BuildRTTYMemoryFrame(CIVAddr : String; Channel : Integer; Text : String;
                                out ErrMsg : String) : String;
 var
   i        : Integer;
   c        : Char;
   code     : Byte;
-  dataHex  : String;
+  bytes    : array of Byte;
   addrHex  : String;
+  n        : Integer;
 begin
   Result := '';
   if not ValidateAddrChannel(CIVAddr, Channel, addrHex, ErrMsg) then
     exit;
 
   Text := UpperCase(Text);
-  dataHex := '';
+  // FE FE <rig addr> <controller addr E0> 1A 02 <channel 01-08> <text bytes> FD
+  SetLength(bytes, 8+Length(Text));
+  bytes[0] := $FE; bytes[1] := $FE;
+  bytes[2] := StrToInt('$'+addrHex);
+  bytes[3] := $E0;
+  bytes[4] := $1A; bytes[5] := $02;
+  bytes[6] := Byte(Channel);
+  n := 7;
   for i := 1 to Length(Text) do
   begin
     c := Text[i];
@@ -100,11 +131,11 @@ begin
       ErrMsg := 'Unsupported character "'+c+'" - allowed: 0-9 A-Z space / ? , . @ ^ *';
       exit
     end;
-    dataHex := dataHex + IntToHex(code,2)
+    bytes[n] := code; inc(n)
   end;
+  bytes[n] := $FD;
 
-  // FE FE <rig addr> <controller addr E0> 1A 02 <channel 01-08> <text bytes> FD
-  Result := 'FEFE'+addrHex+'E0'+'1A02'+IntToHex(Channel,2)+dataHex+'FD'
+  Result := BytesToCIVCmd(bytes)
 end;
 
 function BuildRTTYMemoryReadFrame(CIVAddr : String; Channel : Integer;
@@ -116,7 +147,7 @@ begin
   if not ValidateAddrChannel(CIVAddr, Channel, addrHex, ErrMsg) then
     exit;
   // same command, no data area = read request
-  Result := 'FEFE'+addrHex+'E0'+'1A02'+IntToHex(Channel,2)+'FD'
+  Result := BytesToCIVCmd([$FE, $FE, Byte(StrToInt('$'+addrHex)), $E0, $1A, $02, Byte(Channel), $FD])
 end;
 
 function ExtractCIVBytes(const Raw : String) : TBytes;
