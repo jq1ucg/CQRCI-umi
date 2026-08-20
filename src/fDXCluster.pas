@@ -220,6 +220,13 @@ type
     TTelThread = class(TThread)
     protected
       procedure Execute; override;
+      // runs the whole ShowSpot()+SynTelnet handling for CurSpot on the main
+      // thread via Synchronize; ShowSpot touches dData/dDXCluster state and
+      // stdout debug logging that are not safe to run concurrently with the
+      // main thread, so it must not be called directly from Execute
+      procedure ProcessSpot;
+    private
+      CurSpot : String;
   end;
 
 var
@@ -651,7 +658,7 @@ Begin
 
   if NOT TryStrToFloat(freq,etmp) then
     exit;
-  if (not dmData.BandModFromFreq(freq,mode,stmp)) or (mode='') then
+  if (not dmDXCluster.BandModFromFreq(freq,mode,stmp)) or (mode='') then
     exit;
   frmNewQSO.NewQSOFromSpot(call,freq,mode)
 end;
@@ -944,7 +951,7 @@ begin
           SkimFreq := copy(Skimline,Pos('at ',Skimline) + 3,Length(Skimline)-Pos('at ',Skimline));
           if NOT TryStrToFloat(SkimFreq,etmp) then
              exit;
-          if (not dmData.BandModFromFreq(SkimFreq,SkimMode,stmp)) or (SkimMode='') then
+          if (not dmDXCluster.BandModFromFreq(SkimFreq,SkimMode,stmp)) or (SkimMode='') then
              exit;
           if dmData.DebugLevel>=1 then WriteLn('Call: ' + SkimCall + ', Freq: ' + SkimFreq + ', Mode: ' + SkimMode);
           frmNewQSO.NewQSOFromSpot(SkimCall,SkimFreq,SkimMode);
@@ -989,7 +996,7 @@ begin
           SkimFreq := copy(Skimline,SkimParserAnchor + 6, 7);
           if NOT TryStrToFloat(SkimFreq,etmp) then
              exit;
-          if (not dmData.BandModFromFreq(SkimFreq,SkimMode,stmp)) or (SkimMode='') then
+          if (not dmDXCluster.BandModFromFreq(SkimFreq,SkimMode,stmp)) or (SkimMode='') then
              exit;
           if dmData.DebugLevel>=1 then Writeln('CAll: ' + SkimCall + ' Freq: ' + SkimFreq);
           SkimCTYid := dmDXCluster.id_country(SkimCall,now,stmp,stmp,stmp,stmp,stmp,stmp,stmp);
@@ -1491,11 +1498,30 @@ begin
   end
 end;
 
+procedure TTelThread.ProcessSpot;
+var
+  dx      : String;
+  sColor  : TColor;
+  Country : String;
+begin
+  dx := CurSpot;
+  if dmData.DebugLevel >= 1 then Writeln('SpSpot: ',dx);
+  if frmDXCluster.ShowSpot(dx,sColor, Country) then
+  begin
+    if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
+      ThSpot := dx + ' ' + Country
+    else
+      ThSpot := dx;
+    ThColor   := sColor;
+    ThInfo    := '';
+    if dmData.DebugLevel>=1 then
+      WriteLn('ThSpot: ',ThSpot);
+    frmDXCluster.SynTelnet
+  end
+end;
+
 procedure TTelThread.Execute;
 var
-  dx         : String;
-  sColor     : TColor;
-  Country    : String;
   LocalSpots : TStringList;
   LocalChats : TStringList;
   i          : Integer;
@@ -1520,25 +1546,11 @@ begin
 
       for i:=0 to LocalSpots.Count-1 do
       begin
-        dx := dmUtils.MyTrim(LocalSpots[i]);
-        if dmData.DebugLevel >= 1 then Writeln('SpSpot: ',dx);
-        if frmDXCluster.ShowSpot(dx,sColor, Country) then
-        begin
-          if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
-            ThSpot := dx + ' ' + Country
-          else
-            ThSpot := dx;
-          ThColor   := sColor;
-          ThInfo    := '';
-          if dmData.DebugLevel>=1 then
-          begin
-            WriteLn('ThSpot: ',ThSpot);
-            //Writeln('ThColor: ',ThColor)
-          end;
-          if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - before Synchronize(@frmDXCluster.SynTelnet)');
-          Synchronize(@frmDXCluster.SynTelnet);
-          if dmData.DebugLevel>=1 then Writeln('TelThread.Execute - after Synchronize(@frmDXCluster.SynTelnet)')
-        end
+        // ShowSpot (DXCC/log lookups, debug logging) must run on the main
+        // thread - it is not safe to call directly from this thread, so the
+        // whole per-spot handling goes through Synchronize via ProcessSpot
+        CurSpot := dmUtils.MyTrim(LocalSpots[i]);
+        Synchronize(@ProcessSpot)
       end;
       LocalSpots.Clear;
 

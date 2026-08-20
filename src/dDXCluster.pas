@@ -241,6 +241,7 @@ begin
     try
       trBands.StartTransaction;
       qBands.Open;
+      qBands.Last;  //RecordCount is unreliable until the dataset is fully fetched
       SetLength(BandsArray,qBands.RecordCount);
       i := 0;
       qBands.First;
