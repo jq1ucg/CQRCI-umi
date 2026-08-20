@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)k</li><ul>
+    <li>(143)l</li><ul>
+    <li>NewQSO:Add: RTTY Memory Keys window (Window menu) - writes/reads text into an Icom IC-7610's RTTY memory keyer channels M1-M8 via raw CI-V passthrough over rigctld (command 1A 02). The radio does its own RTTY encode/decode; this only programs the memory content - press the radio's M1-M8 button to transmit. Requires Hamlib/rigctld rig control to be active</li>
+    </ul><li>(143)k</li><ul>
     <li>eQSL download:Fix: error dialog text and file-opening now correctly reflect whether SWL records were found; opens both SWL_eQSL.adi and errors_eQSL.adi when applicable instead of only the error file (Tnx: OH1KH)</li>
     </ul><li>(143)j</li><ul>
     <li>DXCluster:Fix: crash (heap/stack corruption, SIGABRT/SIGSEGV) in LoadBandsArray - array size was set from TSQLQuery.RecordCount before the dataset was fully fetched, which can undercount, causing the fill loop to write past the end of the array and corrupt the heap. Root cause of the crash previously attributed only to the telnet thread race (confirmed by gdb backtrace: crash inside fpc_ansistr_decr_ref, called from LoadBandsArray writing to BandsArray[10] on an under-sized array)</li>

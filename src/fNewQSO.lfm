@@ -17987,6 +17987,9 @@ object frmNewQSO: TfrmNewQSO
       object MenuItem91: TMenuItem
         Action = acRBNMonitor
       end
+      object mnuRTTYKeys: TMenuItem
+        Action = acRTTYKeys
+      end
       object mnuReminder: TMenuItem
         Action = acReminder
       end
@@ -18616,6 +18619,11 @@ object frmNewQSO: TfrmNewQSO
       Category = 'Window'
       Caption = 'RBN monitor'
       OnExecute = acRBNMonitorExecute
+    end
+    object acRTTYKeys: TAction
+      Category = 'Window'
+      Caption = 'RTTY Memory Keys'
+      OnExecute = acRTTYKeysExecute
     end
     object acRemoteWsjt: TAction
       Category = 'File'
