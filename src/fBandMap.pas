@@ -20,6 +20,10 @@ const
   DELTA_FREQ = 0.5; //freq (kHz) tolerance between radio freq and freq in bandmap
   CURRENT_STATION_CHAR = '|'; //this character will be placed before the bandmap item when the radio freq is close enough
   ITEM_SEP = '|'; //separator used with bandmap items stored in a file
+  // 20260820-nakajimak: AddToBandMapArr/DeleteFromBandMapArrの容量成長単位。
+  // 1件ごとのSetLength(Arr,Length(Arr)+1)によるバースト着信時のO(n^2)的な再アロケーションを避けるため、
+  // このチャンク単位で先読み確保する(実件数は別途 *ArrCount で管理)。
+  ARR_GROW_CHUNK = 32;
 
 type
   TBandMapItem =  record
@@ -139,6 +143,14 @@ type
     FOnlyLoTW       : Boolean;
     FOnlyEQSL       : Boolean;
 
+    // 20260820-nakajimak: SyncBandMapColors(色/エージングのみの部分更新)を安全に使うための、
+    // 直近のフル同期(SyncBandMap)時点でのフィルタ条件のスナップショット。
+    // 現在のフィルタ条件と一致しない場合は表示行との対応が保証できないため、フル再構築にフォールバックする。
+    FLastSyncBandFilterOn  : Boolean;
+    FLastSyncBandFilterVal : String;
+    FLastSyncModeFilterOn  : Boolean;
+    FLastSyncModeFilterVal : String;
+
     procedure SortBandMapArray(l,r : Integer; Rev:boolean);
     procedure BandMapDbClick(where:longint;mb:TmouseButton;ms:TShiftState);
     procedure EmitBandMapClick(Sender:TObject; Call: AnsiString; Mode: AnsiString; Freq: System.Currency);
@@ -154,7 +166,9 @@ type
     BandMapThread : TBandMapThread;
 
     AddToBandMapArr      : Array of TBandMapItem;
+    AddToBandMapArrCount : Integer; // 20260820-nakajimak: AddToBandMapArrの実件数。配列長(Length)は容量として別管理し、1件ずつのSetLengthを避ける
     DeleteFromBandMapArr : Array of TBandMapItem;
+    DeleteFromBandMapArrCount : Integer; // 同上。DeleteFromBandMapArr版
 
     //after XX seconds items get older
     //property FirstInterval  : Word write FFirstInterval;
@@ -184,6 +198,7 @@ type
                            fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
     procedure DeleteFromBandMap(const call, mode, band : String);
     procedure SyncBandMap;
+    procedure SyncBandMapColors;
     procedure LoadFonts;
     procedure LoadSettings;
     procedure SaveBandMapItemsToFile(FileName : String);
@@ -219,8 +234,10 @@ begin
 
   EnterCriticalSection(BandMapCrit);
   try
-    i := Length(AddToBandMapArr);
-    SetLength(AddToBandMapArr,i+1);
+    i := AddToBandMapArrCount;
+    // 20260820-nakajimak: 容量が足りない時だけチャンク単位で拡張する成長戦略に変更(旧: 1件ごとにSetLength)
+    if i >= Length(AddToBandMapArr) then
+      SetLength(AddToBandMapArr, Length(AddToBandMapArr) + ARR_GROW_CHUNK);
     AddToBandMapArr[i].frmNewQSO := fromNewQSO;
     AddToBandMapArr[i].Freq      := Freq+Random(100)*0.000000001;
     AddToBandMapArr[i].Call      := Call;
@@ -236,6 +253,7 @@ begin
     AddToBandMapArr[i].isLoTW    := isLoTW;
     AddToBandMapArr[i].isEQSL    := isEQSL;
     AddToBandMapArr[i].Source := Source; // ★代入を追加
+    Inc(AddToBandMapArrCount);
 
     if dmData.DebugLevel>=1 then
       Writeln(DateTimeToStr(now), ' add to bandmap ', AddToBandMapArr[i].Call)
@@ -250,11 +268,14 @@ var
 begin
   EnterCriticalSection(BandMapCrit);
   try
-    i := Length(DeleteFromBandMapArr);
-    SetLength(DeleteFromBandMapArr,i+1);
+    i := DeleteFromBandMapArrCount;
+    // 20260820-nakajimak: 容量が足りない時だけチャンク単位で拡張する成長戦略に変更(旧: 1件ごとにSetLength)
+    if i >= Length(DeleteFromBandMapArr) then
+      SetLength(DeleteFromBandMapArr, Length(DeleteFromBandMapArr) + ARR_GROW_CHUNK);
     DeleteFromBandMapArr[i].Call := call;
     DeleteFromBandMapArr[i].Band := band;
-    DeleteFromBandMapArr[i].Mode := mode
+    DeleteFromBandMapArr[i].Mode := mode;
+    Inc(DeleteFromBandMapArrCount);
   finally
     LeaveCriticalSection(BandMapCrit)
   end
@@ -286,7 +307,14 @@ begin
     BandMap.DisableAutoRepaint(True);
     try
       BandMap.RemoveAllLines;
-      
+
+      // 20260820-nakajimak: SyncBandMapColors(部分更新)がこの表示内容と対応関係を検証できるように、
+      // このフル再構築時点のフィルタ条件をスナップショットしておく
+      FLastSyncBandFilterOn  := FOnlyCurrBand;
+      FLastSyncBandFilterVal := FCurrentBand;
+      FLastSyncModeFilterOn  := FOnlyCurrMode;
+      FLastSyncModeFilterVal := FCurrentMode;
+
       for i := 1 to MAX_ITEMS do
       begin
         if (BandMapItems[i].Freq = 0) then Continue;
@@ -300,27 +328,97 @@ begin
           s := CURRENT_STATION_CHAR + BandMapItems[i].TextValue
         else
           s := ' ' + BandMapItems[i].TextValue;
-          
+
         TimeStr := FormatDateTime('HH:NN', BandMapItems[i].TimeStamp);
         s := s + '  [ ' + TimeStr + ' ' + BandMapItems[i].Source + ' ]';
-        
+
         BandMap.AddLine(s, BandMapItems[i].Color, BandMapItems[i].BgColor, BandMapItems[i].Position);
       end;
-      
+
       // 定期エクスポート
-      if RunXplanetExport > 10 then 
+      if RunXplanetExport > 10 then
       begin
         if FxplanetExport then xplanetExport;
         RunXplanetExport := 0;
       end;
       inc(RunXplanetExport);
-      
+
     finally
       BandMap.DisableAutoRepaint(False);
     end;
   finally
     LeaveCriticalSection(BandMapCrit);
   end;
+end;
+
+// 20260820-nakajimak: 追加/削除/並び替えを伴わない「色・エージングのみの変化」用の軽量同期経路。
+// SyncBandMapのRemoveAllLines(全破棄)+AddLine(全再生成、1件ごとにdispose/new+aktualizujpoziciが走る)の
+// 代わりに、既存のBandMap行をReplaceLine(dispose/new・再配置計算なし)でテキスト/文字色だけその場更新する。
+// 直近のフル同期(SyncBandMap)からフィルタ条件が変わっていない場合に限り安全に使えるため、
+// 一致しない場合や表示行数が想定と食い違う場合はSyncBandMap(フル再構築)にフォールバックする。
+procedure TfrmBandMap.SyncBandMapColors;
+var
+  i, pos: Integer;
+  s, TimeStr: String;
+  NeedFullSync: Boolean;
+begin
+  if BmPause then exit; // Pause中は描画をスキップ
+
+  NeedFullSync := False;
+
+  EnterCriticalSection(BandMapCrit);
+  try
+    if (FOnlyCurrBand <> FLastSyncBandFilterOn) or (FCurrentBand <> FLastSyncBandFilterVal) or
+       (FOnlyCurrMode <> FLastSyncModeFilterOn) or (FCurrentMode <> FLastSyncModeFilterVal) then
+    begin
+      // フィルタ条件が直近のフル同期時と異なる場合、表示行との対応が保証できないためフル再構築へ
+      NeedFullSync := True;
+    end
+    else
+    begin
+      BandMap.DisableAutoRepaint(True);
+      try
+        pos := 0;
+        for i := 1 to MAX_ITEMS do
+        begin
+          if (BandMapItems[i].Freq = 0) then Continue;
+
+          if FOnlyCurrBand and (FCurrentBand <> '') and (BandMapItems[i].Band <> FCurrentBand) then Continue;
+          if FOnlyCurrMode and (FCurrentMode <> '') and (not IsModeMatch(BandMapItems[i].Mode, FCurrentMode)) then Continue;
+
+          if pos > BandMap.LastLineNumber then
+          begin
+            // 想定より表示対象件数が多い(何らかの理由で行数不一致) => 安全のためフル再構築へ
+            NeedFullSync := True;
+            Break;
+          end;
+
+          if abs(FCurrentFreq - BandMapItems[i].Freq) <= DELTA_FREQ then
+            s := CURRENT_STATION_CHAR + BandMapItems[i].TextValue
+          else
+            s := ' ' + BandMapItems[i].TextValue;
+
+          TimeStr := FormatDateTime('HH:NN', BandMapItems[i].TimeStamp);
+          s := s + '  [ ' + TimeStr + ' ' + BandMapItems[i].Source + ' ]';
+
+          // BgColorは追加/読込時以降に変化しないため、テキスト(msk=0)と文字色(msk=1)だけ更新すれば十分
+          BandMap.ReplaceLine(s, BandMapItems[i].Color, 0, BandMapItems[i].Position, pos, 0);
+          BandMap.ReplaceLine('', BandMapItems[i].Color, 0, 0, pos, 1);
+          Inc(pos);
+        end;
+
+        if (not NeedFullSync) and (pos <> (BandMap.LastLineNumber + 1)) then
+          NeedFullSync := True; // 表示行数が想定と食い違う => 安全のためフル再構築へ
+      finally
+        BandMap.DisableAutoRepaint(False);
+      end;
+    end;
+  finally
+    LeaveCriticalSection(BandMapCrit);
+  end;
+
+  if NeedFullSync then
+    SyncBandMap;
 end;
 
 procedure TfrmBandMap.EmitBandMapClick(Sender:TObject; Call: AnsiString; Mode: AnsiString; Freq: System.Currency);
@@ -470,6 +568,8 @@ begin
   for i:=1 to MAX_ITEMS do
       BandMapItems[i].Freq:=0;
   BandMapItemsCount := 0;
+  AddToBandMapArrCount := 0;
+  DeleteFromBandMapArrCount := 0;
   Randomize;
   ClearAll;
   BandMapThread := TBandMapThread.Create(True);
@@ -696,6 +796,7 @@ begin
   EnterCriticalSection(BandMapCrit);
   try
     ClearAll;
+    AddToBandMapArrCount := 0; // 20260820-nakajimak: 容量/実件数を分離した成長戦略に合わせ、追加前に件数をリセット
     Reset(f);
     while not Eof(f) do
     begin
@@ -703,7 +804,8 @@ begin
       a := dmUtils.Explode(ITEM_SEP,s);
       if Length(a)<12 then Continue; //probably corrupted line
       if (i>MAX_ITEMS-1) then Continue;
-      SetLength(AddToBandMapArr,i+1);
+      if i >= Length(AddToBandMapArr) then
+        SetLength(AddToBandMapArr, Length(AddToBandMapArr) + ARR_GROW_CHUNK);
       AddToBandMapArr[i].frmNewQSO := StrToBool(a[0]);
       AddToBandMapArr[i].Freq      := StrToFloat(a[1]);
       AddToBandMapArr[i].Call      := a[2];
@@ -727,7 +829,8 @@ begin
         AddToBandMapArr[i].isEQSL := StrToBool(a[13])
       end;
       inc(i)
-    end
+    end;
+    AddToBandMapArrCount := i; // 20260820-nakajimak: 読み込んだ実件数をArrCountに反映(スレッド側はこの件数のみを処理する)
   finally
     CloseFile(f);
     BandMap.DisableAutoRepaint(False);
@@ -936,6 +1039,7 @@ procedure TBandMapThread.Execute;
 var
   y, i, iter: Integer;
   Changed: Boolean;
+  StructuralChanged: Boolean; // 20260820-nakajimak: 追加/削除/並び替えが発生した場合のみtrue。falseならSyncBandMapColorsで十分
   When: TDateTime;
 begin
   iter := 1;
@@ -943,6 +1047,7 @@ begin
     while not Terminated do
     begin
       Changed := False;
+      StructuralChanged := False;
       When := Now;
 
       EnterCriticalSection(frmBandMap.BandMapCrit);
@@ -960,6 +1065,7 @@ begin
             DeleteFromArray(y);
             NewAdded := True;
             Changed := True;
+            StructuralChanged := True;
             Continue; // 削除済みなので、この後の色/フラグ判定は不要
           end;
 
@@ -978,9 +1084,9 @@ begin
         end;
 
         // --- 2. キュー処理：追加リクエスト ---
-        if Length(frmBandMap.AddToBandMapArr) > 0 then
+        if frmBandMap.AddToBandMapArrCount > 0 then
         begin
-          for i := 0 to High(frmBandMap.AddToBandMapArr) do
+          for i := 0 to frmBandMap.AddToBandMapArrCount - 1 do
           begin
 			y := ItemExists(frmBandMap.AddToBandMapArr[i].Call, 
                             frmBandMap.AddToBandMapArr[i].Band, 
@@ -1010,14 +1116,15 @@ begin
             // 【修正】既存の上書き、新規追加のどちらであっても、ループごとに必ずソート・描画フラグを立てる
             NewAdded := True;
           end;
-          SetLength(frmBandMap.AddToBandMapArr, 0);
+          frmBandMap.AddToBandMapArrCount := 0; // 20260820-nakajimak: 容量(Length)は保持したまま件数のみリセットし、次回以降の再アロケーションを抑制
           Changed := True;
+          StructuralChanged := True;
         end;
 
         // --- 3. キュー処理：削除リクエスト ---
-        if Length(frmBandMap.DeleteFromBandMapArr) > 0 then
+        if frmBandMap.DeleteFromBandMapArrCount > 0 then
         begin
-          for i := 0 to High(frmBandMap.DeleteFromBandMapArr) do
+          for i := 0 to frmBandMap.DeleteFromBandMapArrCount - 1 do
           begin
 			y := ItemExists(frmBandMap.DeleteFromBandMapArr[i].Call, 
                             frmBandMap.DeleteFromBandMapArr[i].Band, 
@@ -1028,9 +1135,10 @@ begin
               DeleteFromArray(y);
               NewAdded := True;
               Changed := True;
+              StructuralChanged := True;
             end;
           end;
-          SetLength(frmBandMap.DeleteFromBandMapArr, 0);
+          frmBandMap.DeleteFromBandMapArrCount := 0; // 20260820-nakajimak: 容量(Length)は保持したまま件数のみリセット
         end;
       finally
         LeaveCriticalSection(frmBandMap.BandMapCrit);
@@ -1044,6 +1152,7 @@ begin
           frmBandMap.SortBandMapArray(1, MAX_ITEMS, cqrini.ReadBool('BandMap', 'ReverseOrder', False));
           NewAdded := False;
           Changed := True;
+          StructuralChanged := True; // 並び替えで表示順序が変わるため構造変化扱い
         finally
           LeaveCriticalSection(frmBandMap.BandMapCrit);
         end;
@@ -1053,12 +1162,19 @@ begin
       // 20260803-nakajimak: 以前はChangedでなくても約2.5秒ごとに無条件でフル再描画していた
       // (現在同調中の周波数マーカー"|"を反映させるため)。データもラジオ周波数も変化していなければ
       // 表示結果は前回と完全に同一になるため、周波数が実際に動いた場合のみ同期するよう変更。
+      // 20260820-nakajimak: 追加/削除/並び替え(StructuralChanged)や周波数移動を伴う場合のみ
+      // 全消去→全追加のSyncBandMap(フル再構築)を使い、色/エージングのみの変化はSyncBandMapColors
+      // (既存行のReplaceLineによるその場更新)で済ませ、無駄なdispose/new/再配置計算を避ける。
       if Changed or (iter > 5) then
       begin
-        if Changed or (frmBandMap.FCurrentFreq <> FLastSyncFreq) then
+        if StructuralChanged or (frmBandMap.FCurrentFreq <> FLastSyncFreq) then
         begin
           Synchronize(@frmBandMap.SyncBandMap);
           FLastSyncFreq := frmBandMap.FCurrentFreq;
+        end
+        else if Changed then
+        begin
+          Synchronize(@frmBandMap.SyncBandMapColors);
         end;
         Changed := False;
         iter := 1;
