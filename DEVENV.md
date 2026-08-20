@@ -132,6 +132,52 @@ first-run behaviour, not a crash. A real screenshot can be captured with
 `import -window root /tmp/screenshot.png` (from `imagemagick`, `apt-get
 install -y imagemagick` if needed).
 
+## 3a. DXCluster/RBN spot-burst load testing (mock telnet server)
+
+`tools/mock_telnet_spots.py` is a small standalone script (stdlib only, no
+deps) that listens on a local TCP port and, once cqrlog connects, floods it
+with synthetic RBN-skimmer-style spot lines as fast as possible for a
+configurable duration. It exists to reproduce timing-sensitive bugs in the
+telnet receive path (e.g. races between the DXCluster worker thread and the
+main thread) that only show up under a heavy, sustained burst of spots —
+the kind seen during contests or big FT8 openings — without needing any
+real network access to RBN/a DX cluster.
+
+```bash
+python3 tools/mock_telnet_spots.py 17300 --duration 180
+```
+
+Point cqrlog at it instead of a real server, in the running log's
+`~/.config/cqrlog/<N>cqrlog.cfg`:
+
+```ini
+[DXCluster]
+Addr=127.0.0.1
+Port=17300
+Desc=LocalLoadTest
+ConAfterRun=1
+
+[Skimmer]
+QSLEnable=1
+```
+
+Then, under Xvfb (see §3), open **Window > DXCluster** and click **Connect**.
+
+Caveats found while building this:
+- The `[Window]` section (`DXCluster=1` etc.) does **not** auto-open the
+  window on startup — it's only ever written, never read, by this codebase.
+  The window must be opened via the menu (or driven with `xdotool`) every run.
+- `lTelnet.Connected` (and the button flipping to "Disconnect") can read as
+  true before the OS-level TCP handshake has actually completed, since the
+  underlying connect is non-blocking. Don't trust the UI state alone —
+  confirm a real connection with `ss -tnp | grep <port>` and check that the
+  mock server's own log actually printed `connection from ...` (make sure
+  its stdout isn't redirected to a file without `python3 -u` /
+  `stdbuf -oL`, or you'll be staring at a buffered-empty log).
+- `AutoOpen=1` in `cqrlog_login.cfg`'s `[Login]` section is needed for the
+  app to open the last log unattended on startup; without it you'll be
+  stuck at the log-selection screen in a headless run.
+
 ## 4. DB migration SQL verification (real MariaDB)
 
 Use this whenever a schema/migration change (`dData.pas`
