@@ -56,6 +56,8 @@ type
     function  RigReady : Boolean;
     procedure WriteChannel(Channel : Integer);
     procedure ReadChannel(Channel : Integer);
+    procedure PausePolling(out WasNewQSO, WasTRXControl : Boolean);
+    procedure ResumePolling(WasNewQSO, WasTRXControl : Boolean);
   public
   end;
 
@@ -66,7 +68,7 @@ implementation
 
 {$R *.lfm}
 
-uses uRTTYMemory, uCWKeying, fNewQSO;
+uses uRTTYMemory, uCWKeying, fNewQSO, fTRXControl;
 
 { TfrmRTTYKeys }
 
@@ -205,35 +207,74 @@ begin
   memStatus.Lines.Add('M'+IntToStr(Channel)+': read OK')
 end;
 
+// The periodic +f/+m radio-status polling in frmNewQSO/frmTRXControl shares
+// the same rigctld TCP connection/physical CI-V bus as our raw "w x..."
+// send_cmd exchanges. If a poll fires while we're waiting for a reply to a
+// memory read/write frame, the two requests collide on the bus and our
+// SendRawCIV call times out. Suspend both polling timers for the duration
+// of the operation and restore whatever state they were actually in
+// beforehand (they may already be off if the user isn't polling).
+procedure TfrmRTTYKeys.PausePolling(out WasNewQSO, WasTRXControl : Boolean);
+begin
+  WasNewQSO      := frmNewQSO.tmrRadio.Enabled;
+  WasTRXControl  := frmTRXControl.tmrRadio.Enabled;
+  frmNewQSO.tmrRadio.Enabled     := False;
+  frmTRXControl.tmrRadio.Enabled := False
+end;
+
+procedure TfrmRTTYKeys.ResumePolling(WasNewQSO, WasTRXControl : Boolean);
+begin
+  frmNewQSO.tmrRadio.Enabled     := WasNewQSO;
+  frmTRXControl.tmrRadio.Enabled := WasTRXControl
+end;
+
 procedure TfrmRTTYKeys.btnWriteClick(Sender: TObject);
 var
   i : Integer;
+  wasNewQSO, wasTRXControl : Boolean;
 begin
   if not RigReady then exit;
   memStatus.Lines.Clear;
-  for i := 1 to 8 do
-    if CheckFor(i).Checked then
-      WriteChannel(i)
+  PausePolling(wasNewQSO, wasTRXControl);
+  try
+    for i := 1 to 8 do
+      if CheckFor(i).Checked then
+        WriteChannel(i)
+  finally
+    ResumePolling(wasNewQSO, wasTRXControl)
+  end
 end;
 
 procedure TfrmRTTYKeys.btnReadAllClick(Sender: TObject);
 var
   i : Integer;
+  wasNewQSO, wasTRXControl : Boolean;
 begin
   if not RigReady then exit;
   memStatus.Lines.Clear;
-  for i := 1 to 8 do
-    ReadChannel(i)
+  PausePolling(wasNewQSO, wasTRXControl);
+  try
+    for i := 1 to 8 do
+      ReadChannel(i)
+  finally
+    ResumePolling(wasNewQSO, wasTRXControl)
+  end
 end;
 
 procedure TfrmRTTYKeys.btnWriteAllClick(Sender: TObject);
 var
   i : Integer;
+  wasNewQSO, wasTRXControl : Boolean;
 begin
   if not RigReady then exit;
   memStatus.Lines.Clear;
-  for i := 1 to 8 do
-    WriteChannel(i)
+  PausePolling(wasNewQSO, wasTRXControl);
+  try
+    for i := 1 to 8 do
+      WriteChannel(i)
+  finally
+    ResumePolling(wasNewQSO, wasTRXControl)
+  end
 end;
 
 end.
