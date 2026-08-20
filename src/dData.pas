@@ -4419,7 +4419,7 @@ var
 begin
     Result := False;
 
-    cacheKey := UpperCase(callsign)+'|'+band+'|'+mode;
+    cacheKey := UpperCase(callsign)+'|'+band+'|'+mode+'|'+LastDate+'|'+LastTime;
     if Assigned(FIsCallInLogRCache) and FIsCallInLogRCache.TryGetValue(cacheKey, cached) then
     begin
       Result := cached;
