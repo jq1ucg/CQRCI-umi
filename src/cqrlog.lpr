@@ -24,7 +24,7 @@ uses
   fRadioMemories, fAddRadioMemory, fException, fCommentToCall,
   fNewCommentToCall, fFindCommentToCall, frExportPref, fExportPref,
   fWorkedGrids, fPropDK0WCY, fRemind, fContest, fMonWsjtx, fXfldigi,
-  fALLJAMultTable, fRTTYKeys, uRTTYMemory,
+  fALLJAMultTable,
   dMembership, dSatellite, uRigControl, uRotControl, azidis3, aziloc, fDOKStat,
   fCabrilloExport, uDbUtils, dQTHProfile, uConnectionInfo, znacmech, gline2,
   fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion;

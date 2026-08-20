@@ -76,7 +76,6 @@ type
     acHotkeys: TAction;
     acRefreshTime: TAction;
     acRBNMonitor: TAction;
-    acRTTYKeys: TAction;
     acRemoteWsjt: TAction;
     acCommentToCallsign : TAction;
     acMonitorWsjtx: TAction;
@@ -399,7 +398,6 @@ type
     procedure acpDK0WCYExecute(Sender: TObject);
     procedure acQSOListExecute(Sender: TObject);
     procedure acRBNMonitorExecute(Sender: TObject);
-    procedure acRTTYKeysExecute(Sender: TObject);
     procedure acRefreshTimeExecute(Sender: TObject);
     procedure acRefreshTRXExecute(Sender: TObject);
     procedure acReloadCWExecute(Sender: TObject);
@@ -853,7 +851,7 @@ uses dUtils, fChangeLocator, fChangeOperator, dDXCC, dDXCluster, dData, fMain, f
      fQSODetails, fWAZITUStat, fDOKStat, fIOTAStat, fGraphStat, fImportProgress, fBandMap,
      fLongNote, fRefCall, fKeyTexts, fCWType, fExportProgress, fPropagation, fCallAttachment,
      fQSLViewer, fCWKeys, uMyIni, fDBConnect, fAbout, uVersion, fChangelog,
-     fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fRTTYKeys, fException, fCommentToCall,
+     fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fException, fCommentToCall,
      fRemind, fContest, fXfldigi, dMembership, dSatellite, fCountyStat,fFreq,
      fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport;
 
@@ -4854,13 +4852,6 @@ begin
   if (frmRBNMonitor=nil) then
              Application.CreateForm(TfrmRbnMonitor, frmRbnMonitor);
   frmRBNMonitor.Show
-end;
-
-procedure TfrmNewQSO.acRTTYKeysExecute(Sender: TObject);
-begin
-  if (frmRTTYKeys=nil) then
-             Application.CreateForm(TfrmRTTYKeys, frmRTTYKeys);
-  frmRTTYKeys.Show
 end;
 
 procedure TfrmNewQSO.acRefreshTimeExecute(Sender: TObject);
