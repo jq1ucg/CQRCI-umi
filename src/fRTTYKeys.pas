@@ -204,6 +204,8 @@ begin
   end;
 
   ed.Text := rdText;
+  ed.SelStart := 0;
+  ed.SelLength := 0;
   memStatus.Lines.Add('M'+IntToStr(Channel)+': read OK')
 end;
 
