@@ -30,8 +30,9 @@ const
   cMyLoc   = 'My Loc (CTRL+L): ';
   cOperator ='Operator (ALT+O): ';
   cQSLMgrVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/qslmgr/ver.dat';
-  cDOKVersionCheckUrl = 'https://www.df2et.de/cqrlog/ver.dat';
-  cCntyVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/ctyfiles/ver.dat';
+  cDOKVersionCheckUrl    = 'https://www.df2et.de/cqrlog/ver.dat';
+  cCntyVersionCheckUrl   = 'https://ok2cqr.github.io/cqrlog-cnty-files/ver.dat';
+  //cCntyVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/ctyfiles/ver.dat';
 
 type
   TRemoteModeType = (rmtFldigi, rmtWsjt, rmtADIF);
@@ -76,7 +77,6 @@ type
     acHotkeys: TAction;
     acRefreshTime: TAction;
     acRBNMonitor: TAction;
-    acRTTYKeys: TAction;
     acRemoteWsjt: TAction;
     acCommentToCallsign : TAction;
     acMonitorWsjtx: TAction;
@@ -368,6 +368,7 @@ type
     sbtnQRZ: TSpeedButton;
     sbtnQSL: TSpeedButton;
     sbtnRefreshTime: TSpeedButton;
+    sbtnCallbookToggle: TSpeedButton;
     sbtnUsrbtn: TSpeedButton;
     sgrdCallStatistic: TStringGrid;
     sgrdStatistic: TStringGrid;
@@ -399,7 +400,6 @@ type
     procedure acpDK0WCYExecute(Sender: TObject);
     procedure acQSOListExecute(Sender: TObject);
     procedure acRBNMonitorExecute(Sender: TObject);
-    procedure acRTTYKeysExecute(Sender: TObject);
     procedure acRefreshTimeExecute(Sender: TObject);
     procedure acRefreshTRXExecute(Sender: TObject);
     procedure acReloadCWExecute(Sender: TObject);
@@ -600,6 +600,7 @@ type
     procedure pgDetailsChange(Sender: TObject);
     procedure popEditQSOPopup(Sender: TObject);
     procedure sbtnAttachClick(Sender: TObject);
+    procedure sbtnCallbookToggleClick(Sender: TObject);
     procedure sbtnLocatorMapClick(Sender: TObject);
     procedure sbtnQSLClick(Sender: TObject);
     procedure sbtnQRZClick(Sender: TObject);
@@ -853,7 +854,7 @@ uses dUtils, fChangeLocator, fChangeOperator, dDXCC, dDXCluster, dData, fMain, f
      fQSODetails, fWAZITUStat, fDOKStat, fIOTAStat, fGraphStat, fImportProgress, fBandMap,
      fLongNote, fRefCall, fKeyTexts, fCWType, fExportProgress, fPropagation, fCallAttachment,
      fQSLViewer, fCWKeys, uMyIni, fDBConnect, fAbout, uVersion, fChangelog,
-     fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fRTTYKeys, fException, fCommentToCall,
+     fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fException, fCommentToCall,
      fRemind, fContest, fXfldigi, dMembership, dSatellite, fCountyStat,fFreq,
      fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport;
 
@@ -1537,6 +1538,8 @@ begin
   acShowStatBar.Checked := sbNewQSO.Visible;
 
   dmData.LoadQSODateColorSettings;
+
+  frmNewQSO.sbtnUsrbtn.Hint:= cqrini.ReadString('NewQSO', 'UsrBtn','User Button');
 
   if cqrini.ReadBool('CW', 'NoReset', false) then     //is set: user does not want reset CW keyer at rig switch/init
                                         InitializeCW; //so we have to do it at least once: Here.
@@ -4856,13 +4859,6 @@ begin
   frmRBNMonitor.Show
 end;
 
-procedure TfrmNewQSO.acRTTYKeysExecute(Sender: TObject);
-begin
-  if (frmRTTYKeys=nil) then
-             Application.CreateForm(TfrmRTTYKeys, frmRTTYKeys);
-  frmRTTYKeys.Show
-end;
-
 procedure TfrmNewQSO.acRefreshTimeExecute(Sender: TObject);
 begin
   FillDateTimeFields
@@ -7755,6 +7751,32 @@ begin
   frmCWKeys.fraCWKeys.UpdateFKeyLabels
 end;
 
+procedure TfrmNewQSO.sbtnCallbookToggleClick(Sender: TObject);
+begin
+    sbtnCallbookToggle.Enabled:=false;
+    if cqrini.ReadBool('Callbook','HamQTH',True) then
+     Begin
+        cqrini.WriteBool('Callbook','HamQTH',False);
+        cqrini.WriteBool('Callbook','QRZ',True);
+        ChangeCallBookCaption;
+        exit;
+     end;
+    if cqrini.ReadBool('Callbook','QRZ',True) then
+     Begin
+        cqrini.WriteBool('Callbook','QRZ',False);
+        cqrini.WriteBool('Callbook','QRZCQ',True);
+        ChangeCallBookCaption;
+        Exit;
+     end;
+    if cqrini.ReadBool('Callbook','QRZCQ',True) then
+     Begin
+        cqrini.WriteBool('Callbook','QRZCQ',False);
+        cqrini.WriteBool('Callbook','HamQTH',True);
+        ChangeCallBookCaption;
+        Exit;
+     end;
+end;
+
 procedure TfrmNewQSO.ChangeCallBookCaption;
 begin
   if cqrini.ReadBool('Callbook','HamQTH',True) then
@@ -7763,6 +7785,9 @@ begin
     lblCallbookInformation.Caption := 'Callbook (qrz.com):';
   if cqrini.ReadBool('Callbook','QRZCQ',True) then
     lblCallbookInformation.Caption := 'Callbook (qrzCQ.com):';
+
+   sbtnCallbookToggle.Refresh;
+   sbtnCallbookToggle.Enabled:=true;
 end;
 
 procedure TfrmNewQSO.CalculateLocalSunRiseSunSet;
@@ -8405,12 +8430,9 @@ begin
         if dmData.DebugLevel>=1 then Writeln('Waiting WsjtDecode to end/Disableremotemode');
       end;
       mnuWsjtxmonitor.Visible := False;    //we do not show "monitor" in view-submenu when not active
+      cqrini.WriteBool('Window','MonWsjtx',((frmMonWsjtx <> nil) and frmMonWsjtx.Showing));
       if (frmMonWsjtx <> nil) then
-       begin
-        if frmMonWsjtx.Showing then frmMonWsjtx.hide // and close monitor
-         else cqrini.WriteBool('Window','MonWsjtx',false);
-        FreeAndNil(frmMonWsjtx); //to release flooding richmemo
-       end;
+                                   frmMonWsjtx.Close;
       if Assigned(WsjtxSock) then FreeAndNil(WsjtxSock);  // to release UDP socket
       if multicast then if Assigned(WsjtxSockS) then FreeAndNil(WsjtxSockS);  // to release UDP multicast TX socket
       mnuRemoteModeWsjt.Checked:= False;
