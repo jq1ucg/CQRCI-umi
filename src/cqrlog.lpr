@@ -27,7 +27,7 @@ uses
   fALLJAMultTable,
   dMembership, dSatellite, uRigControl, uRotControl, azidis3, aziloc, fDOKStat,
   fCabrilloExport, uDbUtils, dQTHProfile, uConnectionInfo, znacmech, gline2,
-  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion;
+  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion, uDebugLog;
 var
   Splash    : TfrmSplash;
   SFL       : integer;
