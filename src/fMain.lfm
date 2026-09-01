@@ -15254,7 +15254,7 @@ object frmMain: TfrmMain
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Control = Owner
     AnchorSideRight.Side = asrBottom
-    AnchorSideBottom.Control = pnlDetails
+    AnchorSideBottom.Control = pnlAllDetails
     Left = 0
     Height = 115
     Top = 70
@@ -15566,7 +15566,7 @@ object frmMain: TfrmMain
       Style = tbsCheck
     end
   end
-  object pnlDetails: TPanel
+  object pnlAllDetails: TPanel
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Control = Owner
@@ -15580,6 +15580,19 @@ object frmMain: TfrmMain
     ClientHeight = 110
     ClientWidth = 912
     TabOrder = 5
+    object pnlDetails: TPanel
+      AnchorSideLeft.Control = pnlAllDetails
+      AnchorSideTop.Control = pnlAllDetails
+      AnchorSideRight.Control = pnlAllDetails
+      AnchorSideRight.Side = asrBottom
+      Left = 1
+      Height = 56
+      Top = 1
+      Width = 910
+      Anchors = [akTop, akLeft, akRight]
+      ClientHeight = 56
+      ClientWidth = 910
+      TabOrder = 0
     object lblCommentForQSO: TLabel
       AnchorSideLeft.Control = pnlDetails
       AnchorSideTop.Control = pnlDetails
@@ -15776,19 +15789,20 @@ object frmMain: TfrmMain
         ParentFont = False
       end
     end
+    end
     object pnlDistance: TPanel
-      AnchorSideLeft.Control = pnlDetails
-      AnchorSideRight.Control = pnlDetails
+      AnchorSideLeft.Control = pnlAllDetails
+      AnchorSideTop.Control = pnlProfile
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = pnlAllDetails
       AnchorSideRight.Side = asrBottom
-      AnchorSideBottom.Control = pnlDetails
       AnchorSideBottom.Side = asrBottom
       Left = 1
       Height = 27
-      Top = 81
+      Top = 84
       Width = 910
       Align = alCustom
-      Anchors = [akLeft, akRight, akBottom]
-      BorderSpacing.Bottom = 1
+      Anchors = [akTop, akLeft, akRight]
       ClientHeight = 27
       ClientWidth = 910
       TabOrder = 2
@@ -15878,17 +15892,17 @@ object frmMain: TfrmMain
       end
     end
     object pnlProfile: TPanel
-      AnchorSideLeft.Control = pnlDetails
-      AnchorSideRight.Control = pnlDetails
+      AnchorSideLeft.Control = pnlAllDetails
+      AnchorSideTop.Control = pnlDetails
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = pnlAllDetails
       AnchorSideRight.Side = asrBottom
-      AnchorSideBottom.Control = pnlDistance
       Left = 1
       Height = 27
-      Top = 53
+      Top = 57
       Width = 910
       Align = alCustom
-      Anchors = [akLeft, akRight, akBottom]
-      BorderSpacing.Bottom = 1
+      Anchors = [akTop, akLeft, akRight]
       ClientHeight = 27
       ClientWidth = 910
       TabOrder = 3

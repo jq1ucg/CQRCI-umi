@@ -301,7 +301,7 @@ type
     mnuCancelFilter: TMenuItem;
     mnuFile:    TMenuItem;
     dlgOpen:    TOpenDialog;
-    Panel1:     TPanel;
+    pnlAllDetails: TPanel;
     Panel3: TPanel;
     pnlCounts: TPanel;
     pnlDistance: TPanel;
@@ -1646,15 +1646,16 @@ end;
 
 procedure TfrmMain.acPnlDetailsExecute(Sender: TObject);
 begin
-  if pnlDetails.Visible then
+  if pnlAllDetails.Visible then
   begin
-    pnlDetails.Visible   := False;
+    pnlAllDetails.Visible   := False;
     mnuShowDetails.Checked := False;
   end
   else
   begin
-    pnlDetails.Visible   := True;
+    pnlAllDetails.Visible   := True;
     mnuShowDetails.Checked := True;
+    ReloadGrid;
   end;
 end;
 
@@ -1969,6 +1970,7 @@ begin
       dbgrdMain.Canvas.Font.Color := dmData.QSOColor
   end;
 
+  CheckAttachment;
   dbgrdMain.DefaultDrawColumnCell(Rect,DataCol,Column,State)
 end;
 
@@ -2562,7 +2564,7 @@ begin
     // パネルの可視性を ShowFields の前に先行適用（描画リフロー回数の最小化）
     toolMain.Visible   := bShowTool;
     pnlButtons.Visible := bShowBtn;
-    pnlDetails.Visible := bShowDet;
+    pnlAllDetails.Visible := bShowDet;
     pnlProfile.Visible := bShowProf;
 
     if bShowProf then
@@ -2646,15 +2648,15 @@ begin
     dmData.qCQRLOG.DisableControls;
 
   try
-    pnlDetails.Height := 56;
-    
-    // INI設定値を基準にして配置を初期化（pnlDistanceコンポーネント未定義エラーの暫定回避）
-    if cqrini.ReadBool('Columns', 'Distance', False) then
-      pnlDetails.Height := pnlDetails.Height + 25; // 距離表示エリア分の高さを安全に加算
-      
+    pnlAllDetails.Height := 1 + pnlDetails.Height;
+
     pnlProfile.Visible := cqrini.ReadBool('Columns', 'Profile', False);
     if pnlProfile.Visible then
-      pnlDetails.Height := pnlDetails.Height + pnlProfile.Height + 1;
+      pnlAllDetails.Height := pnlAllDetails.Height + pnlProfile.Height + 1;
+
+    pnlDistance.Visible := cqrini.ReadBool('Columns', 'Distance', False);
+    if pnlDistance.Visible then
+      pnlAllDetails.Height := pnlAllDetails.Height + pnlDistance.Height + 1;
 
     dbgrdMain.DataSource := dmData.dsrMain;
     dbgrdMain.ResetColWidths;
