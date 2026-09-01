@@ -71,8 +71,13 @@ type
     { Lower bound of the scan range: the first mark whose key is >= Key, or
       -1 when every key is smaller. }
     function  LowerBound(const Probe: string): Integer;
-    { The next mark still inside the range whose upper bound is Probe, or -1. }
-    function  NextInRange(const Probe: string; Position: Integer): Integer;
+    { The upper-bound key for a scan range: Probe's sort key with its last
+      byte incremented (see NextInRange). Computed once per Scan call rather
+      than once per candidate, which is what makes NextInRange cheap. }
+    function  UpperBoundKey(const Probe: string): string;
+    { The next mark still inside the range whose upper bound is Limit
+      (a key already produced by UpperBoundKey), or -1. }
+    function  NextInRange(const Limit: string; Position: Integer): Integer;
   public
     constructor Create;
     destructor Destroy; override;
@@ -386,21 +391,22 @@ begin
     Result := Low;
 end;
 
-function TDxccTable.NextInRange(const Probe: string; Position: Integer): Integer;
-var
-  Limit: string;
+function TDxccTable.UpperBoundKey(const Probe: string): string;
+begin
+  { The range runs up to and including the probe key with its last byte
+    incremented, which is how a one-character wildcard span such as
+    'O[' .. 'O?' is expressed as a single comparison. }
+  Result := SortKey(Probe);
+  if Length(Result) > 0 then
+    Result[Length(Result)] := Chr(Ord(Result[Length(Result)]) + 1);
+end;
+
+function TDxccTable.NextInRange(const Limit: string; Position: Integer): Integer;
 begin
   Result := -1;
   Inc(Position);
   if (Position < 0) or (Position >= FCount) then
     Exit;
-
-  { The range runs up to and including the probe key with its last byte
-    incremented, which is how a one-character wildcard span such as
-    'O[' .. 'O?' is expressed as a single comparison. }
-  Limit := SortKey(Probe);
-  if Length(Limit) > 0 then
-    Limit[Length(Limit)] := Chr(Ord(Limit[Length(Limit)]) + 1);
 
   if FMarks[Position].Key <= Limit then
     Result := Position;
@@ -418,10 +424,14 @@ var
     Position, BestLength, ThisLength: Integer;
     ThisPattern: string;
     IsExactEntry: Boolean;
+    Limit: string;
   begin
     Position := LowerBound(FromProbe);
     if Position < 0 then
       Exit;
+    { Constant for the whole scan, so it is computed once here rather than
+      once per candidate inside NextInRange. }
+    Limit := UpperBoundKey(ToProbe);
     repeat
       if PatternMatches(FMarks[Position].Pattern, Callsign) and
          IsValidOn(Position, ADate) then
@@ -453,7 +463,7 @@ var
             end;
           end;
       end;
-      Position := NextInRange(ToProbe, Position);
+      Position := NextInRange(Limit, Position);
     until (Position < 0) or FoundExact;
   end;
 
