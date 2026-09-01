@@ -7779,22 +7779,12 @@ end;
 
 procedure TfrmNewQSO.ChangeCallBookCaption;
 begin
-  sbtnCallbookToggle.Images:=Self.imgMain1;
   if cqrini.ReadBool('Callbook','HamQTH',True) then
-    begin
-     lblCallbookInformation.Caption := 'Callbook (HamQTH.com):';
-     sbtnCallbookToggle.ImageIndex:=19;
-    end;
+    lblCallbookInformation.Caption := 'Callbook (HamQTH.com):';
   if cqrini.ReadBool('Callbook','QRZ',True) then
-    begin
-     lblCallbookInformation.Caption := 'Callbook (qrz.com):';
-     sbtnCallbookToggle.ImageIndex:=20;
-    end;
+    lblCallbookInformation.Caption := 'Callbook (qrz.com):';
   if cqrini.ReadBool('Callbook','QRZCQ',True) then
-    begin
-      lblCallbookInformation.Caption := 'Callbook (qrzCQ.com):';
-      sbtnCallbookToggle.ImageIndex:=23;
-    end;
+    lblCallbookInformation.Caption := 'Callbook (qrzCQ.com):';
 
    sbtnCallbookToggle.Refresh;
    sbtnCallbookToggle.Enabled:=true;

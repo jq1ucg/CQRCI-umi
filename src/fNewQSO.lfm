@@ -16161,8 +16161,7 @@ object frmNewQSO: TfrmNewQSO
       Anchors = [akLeft, akBottom]
       AutoSize = True
       BorderSpacing.Bottom = 1
-      Images = imgMain1
-      ImageIndex = 19
+      Caption = #8644
       ShowHint = True
       ParentShowHint = False
       OnClick = sbtnCallbookToggleClick
