@@ -16148,6 +16148,25 @@ object frmNewQSO: TfrmNewQSO
       ShowHint = True
       ParentShowHint = False
     end
+    object sbtnCallbookToggle: TSpeedButton
+      AnchorSideLeft.Control = sbtnRefreshTime
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Side = asrBottom
+      AnchorSideBottom.Control = pgDetails
+      Left = 267
+      Height = 26
+      Hint = 'Toggle between callbooks'
+      Top = 369
+      Width = 26
+      Anchors = [akLeft, akBottom]
+      AutoSize = True
+      BorderSpacing.Bottom = 1
+      Images = imgMain1
+      ImageIndex = 19
+      ShowHint = True
+      ParentShowHint = False
+      OnClick = sbtnCallbookToggleClick
+    end
     object lblDOK: TLabel
       AnchorSideLeft.Control = edtDOK
       AnchorSideTop.Control = lblItuEdit
