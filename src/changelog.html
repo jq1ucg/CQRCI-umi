@@ -12,7 +12,13 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)m</li><ul>
+    <li>(143)n</li><ul>
+    <li>DXCC: Regenerate status:Fix: used wrong ID causing last logged qso's adif/itu/waz/cont change on every run (Tnx: OH1KH)</li>
+    <li>DXCC:Fix: changed URLs to version check and cty download to Petr's new github.com source (Tnx: OH1KH)</li>
+    <li>NewQSO:DXCC selection list:Fix: made selection list window sizeable (Tnx: OH1KH)</li>
+    <li>Changelog:Fix: make scrolling faster. Splash:Fix: remove bold from version text (Tnx: OH1KH)</li>
+    <li>WSJTX:Monitor:Fix: access violation when close on certain order (Tnx: OH1KH)</li>
+    </ul><li>(143)m</li><ul>
     <li>NewQSO:Revert: remove the RTTY Memory Keys window added in (143)l - real-world testing against an IC-7610 confirmed CI-V command 1A 02 always programs the radio's CW memory keyer regardless of the radio's mode, not a separate RTTY memory keyer, and content written this way is not transmitted when the radio is put in RTTY mode. There is no CI-V command for IC-7610 RTTY TX memory content, so remote editing of it is not possible; the feature is removed rather than left non-functional</li>
     </ul><li>(143)l</li><ul>
     <li>TRXControl:Add: TRigControl.SuspendPolling/ResumePolling - lets a caller pause the +f/+m status poll scheduler for the duration of an exchange that must not race with it on the same rigctld daemon/physical CI-V bus (added for, and kept after removing, the RTTY Memory Keys window above)</li>

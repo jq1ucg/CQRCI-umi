@@ -30,8 +30,9 @@ const
   cMyLoc   = 'My Loc (CTRL+L): ';
   cOperator ='Operator (ALT+O): ';
   cQSLMgrVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/qslmgr/ver.dat';
-  cDOKVersionCheckUrl = 'https://www.df2et.de/cqrlog/ver.dat';
-  cCntyVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/ctyfiles/ver.dat';
+  cDOKVersionCheckUrl    = 'https://www.df2et.de/cqrlog/ver.dat';
+  cCntyVersionCheckUrl   = 'https://ok2cqr.github.io/cqrlog-cnty-files/ver.dat';
+  //cCntyVersionCheckUrl = 'http://www.ok2cqr.com/linux/cqrlog/ctyfiles/ver.dat';
 
 type
   TRemoteModeType = (rmtFldigi, rmtWsjt, rmtADIF);
@@ -8396,12 +8397,9 @@ begin
         if dmData.DebugLevel>=1 then Writeln('Waiting WsjtDecode to end/Disableremotemode');
       end;
       mnuWsjtxmonitor.Visible := False;    //we do not show "monitor" in view-submenu when not active
+      cqrini.WriteBool('Window','MonWsjtx',((frmMonWsjtx <> nil) and frmMonWsjtx.Showing));
       if (frmMonWsjtx <> nil) then
-       begin
-        if frmMonWsjtx.Showing then frmMonWsjtx.hide // and close monitor
-         else cqrini.WriteBool('Window','MonWsjtx',false);
-        FreeAndNil(frmMonWsjtx); //to release flooding richmemo
-       end;
+                                   frmMonWsjtx.Close;
       if Assigned(WsjtxSock) then FreeAndNil(WsjtxSock);  // to release UDP socket
       if multicast then if Assigned(WsjtxSockS) then FreeAndNil(WsjtxSockS);  // to release UDP multicast TX socket
       mnuRemoteModeWsjt.Checked:= False;
