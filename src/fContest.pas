@@ -225,6 +225,7 @@ type
     procedure SendFmemory(key:word);
     function CheckDupe(call:string):boolean;
     procedure CQstart(start:boolean);
+    procedure ResetCQButton;
     procedure ChangeStatusPop(Sender: TObject);
   public
     { public declarations }
@@ -585,7 +586,18 @@ end;
 
 procedure TfrmContest.btnCQstartClick(Sender: TObject);
 begin
-    if btnCQstart.Font.Color = clGreen then
+    { tmrCQ.Enabled, not btnCQstart.Font.Color, is what CQstart itself uses to
+      decide whether there is anything to start/stop -- reading the same flag
+      here keeps the two in sync. Font.Color used to be its own copy of the
+      run/stop state, and FormHide/FormClose/FormShow force tmrCQ.Enabled to
+      False directly (bypassing CQstart) without touching Font.Color, which
+      could leave the button showing red/'CQ n' while tmrCQ was already
+      stopped -- clicking it then took the "stop" branch below, but CQstart's
+      own "if tmrCQ.Enabled=True" guard silently did nothing, so the button
+      never recovered. }
+    if dmData.DebugLevel >=1 then
+      Writeln('btnCQstartClick: tmrCQ.Enabled=',tmrCQ.Enabled,' Font.Color=',ColorToString(btnCQstart.Font.Color),' Caption=',btnCQstart.Caption);
+    if not tmrCQ.Enabled then
      begin
       CQstart(true);
       lblCqMode.Caption:=frmTRXControl.GetRawMode;
@@ -594,6 +606,17 @@ begin
      end
   else
      Cqstart(false);
+end;
+
+{ Puts btnCQstart's visuals back to the idle state. Called by CQstart(false)
+  indirectly via the caption/color lines below, and directly by every place
+  that force-disables tmrCQ outside of CQstart (FormHide/FormClose/FormShow)
+  so the button never shows red/'CQ n' while tmrCQ is already stopped. }
+procedure TfrmContest.ResetCQButton;
+begin
+  btnCQstart.Font.Color:=clGreen;
+  btnCQstart.Caption:='CQ start';
+  btnCQstart.Repaint;
 end;
 
 procedure TfrmContest.CQstart(start:boolean);
@@ -609,11 +632,9 @@ begin
    Begin
      if (tmrCQ.Enabled=True) then
       begin
-       btnCQstart.Font.Color:=clGreen;
-       btnCQstart.Repaint;
        tmrCQ.Enabled:=false;
        CQcount:=0;
-       btnCQstart.Caption:='CQ start';
+       ResetCQButton;
        if Assigned(frmNewQSO.CWint) then
         frmNewQSO.CWint.StopSending;
       end;
@@ -1337,6 +1358,7 @@ Begin
    tmrScore.Enabled:=false;
    tmrESC2.Enabled:=false;
    tmrCQ.Enabled:=false;
+   ResetCQButton;
    if dmData.IsFilter then
         frmMain.acCancelFilterExecute(nil);
 end;
@@ -1348,6 +1370,7 @@ begin
   tmrScore.Enabled:=false;
   tmrESC2.Enabled:=false;
   tmrCQ.Enabled:=false;
+  ResetCQButton;
   frmContest.Hide;
 end;
 
@@ -1430,6 +1453,7 @@ begin
   tmrCQ.Interval:=spCQperiod.Value;
   tmrScore.Enabled:=(cmbContestName.Text<>'');
   CQcount:=0;
+  ResetCQButton;
   chkSPClick(nil); //to set the right color to TX labels
   sgStatus.Visible:=False;
 
@@ -1608,7 +1632,10 @@ begin
      if dUtils.cBands[ContestBandPtr[f]] = dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text) then
        Break;  //found current band
     end;
-   if dUtils.cBands[ContestBandPtr[f]] <> dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text) then
+   { f reaches 11 (past ContestBandPtr's 0..10 range) when the current band
+     never matched any of the 11 entries -- reading ContestBandPtr[11] there
+     would be an out-of-bounds array access, so bail out before touching it. }
+   if (f > 10) or (dUtils.cBands[ContestBandPtr[f]] <> dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text)) then
        exit;   //not in contest band list
 
    if ((Red(ColorToRGB(GetDefaultColor(dctBrush))))>$77) then
@@ -3166,7 +3193,8 @@ var
           dmData.CQ.Close;
           if dmData.trCQ.Active then dmData.trCQ.Rollback;
           if dmData.DebugLevel >=1 then
-                                   writeln(popCommonStatus.Items[f+10].Caption);
+                                   writeln('ByBandsStatus: band=',popCommonStatus.Items[f+10].Caption,
+                                           ' Checked=',popCommonStatus.Items[f+10].Checked);
           if  popCommonStatus.Items[f+10].Checked then
            begin
               dmData.CQ.SQL.Text := SqlToUse + ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[f]]);
@@ -3177,6 +3205,8 @@ var
               dmData.CQ.Open();
               if (dmData.CQ.Fields.FindField(SqlColumn)<> nil) then
                sgStatus.Cells[f+2,UseRow]:=dmData.CQ.FieldByName(SqlColumn).AsString;
+              if dmData.DebugLevel >=1 then
+                                     Writeln('ByBandsStatus: -> Cells[',f+2,',',UseRow,']=',sgStatus.Cells[f+2,UseRow]);
            end;
         end;
       dmData.trCQ.Rollback;

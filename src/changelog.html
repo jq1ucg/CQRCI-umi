@@ -12,7 +12,12 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)q</li><ul>
+    <li>(143)r</li><ul>
+    <li>Contest:Fix: CQ button could get permanently stuck showing "CQ n" and stop responding to clicks after the Contest window was hidden/closed and reopened while a CQ cycle was running - FormHide/FormClose/FormShow force-disable the CQ timer directly without going through CQstart, which left the button's own run/stop state (previously tracked separately via Font.Color) out of sync with the timer; now driven by a single source of truth (tmrCQ.Enabled) and resynced everywhere the timer is force-disabled</li>
+    <li>Contest:Fix: guarded a latent out-of-bounds array read in the band-highlight grid painting code (sgStatusPrepareCanvas) that could read past ContestBandPtr's bounds when the current frequency did not match any configured contest band</li>
+    <li>Contest:Fix: pinned the status grid's Options/Cursor explicitly to rule out a column-resize cursor conflicting with left-clicking the "Settings" cell (used to open the per-band Settings popup)</li>
+    <li>Contest:Add: debug-level logging (off by default, --debug=1+) around the per-band status/multiplier query path for future diagnosis</li>
+    </ul><li>(143)q</li><ul>
     <li>DXCC:Fix: merged new DXCC resolver units from Petr, OK2CQR (Tnx: OH1KH). Ported the fork's BandsArray/DXCCInfo caching (band+mode-from-frequency lookup, new-country/-band/-mode/QSL-needed lookup) onto the new resolver so DX cluster spot decoding and RBN/bandmap performance are unaffected by the resolver replacement</li>
     </ul><li>(143)p</li><ul>
     <li>QSO list:Fix: detail panel (comment/award/QSL/LoTW) now sits in its own sub-panel inside a resizable outer panel, so the Profile and Distance sub-panels are laid out as siblings instead of nested inside it; fixes stale Profile/Distance content while scrolling the QSO list (CheckAttachment now runs on every grid row redraw) and fixes the "show detail panel" toggle after this restructuring (Tnx: OH1KH). Also fixes a fork-local bug found while porting this: the Distance sub-panel's Visible property was never actually being set from the "Distance" column preference, so it stayed permanently hidden regardless of that setting</li>

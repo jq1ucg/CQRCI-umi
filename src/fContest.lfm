@@ -15818,12 +15818,14 @@ object frmContest: TfrmContest
       Top = 0
       Width = 765
       Anchors = [akTop, akLeft, akRight, akBottom]
+      Cursor = crDefault
       ColCount = 13
-      Columns = <      
+      Options = [goFixedVertLine, goFixedHorzLine, goVertLine, goHorzLine, goRangeSelect, goSmoothScroll]
+      Columns = <
         item
           Title.Caption = 'All'
           Width = 64
-        end      
+        end
         item
           Title.Caption = '160'
         end      
