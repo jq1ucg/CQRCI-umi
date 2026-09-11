@@ -1808,7 +1808,13 @@ begin
        end;
 
     if is_intl then // tag in _intl allowed list
-       Result := ATag+'_INTL:' + IntToStr(UTF8Length(Text)) + '>' + Text
+       { ADIF's _INTL data type declares its length in bytes of the UTF-8
+         encoding, not in Unicode characters -- Text is already UTF-8 encoded,
+         so Length(Text) (byte count) is the correct declaration, not
+         UTF8Length(Text) (character count), which undercounts for any
+         multi-byte character and corrupts parsing of this and every
+         following tag for a compliant byte-length-respecting reader. }
+       Result := ATag+'_INTL:' + IntToStr(Length(Text)) + '>' + Text
      else
       Begin
         Result:='';
