@@ -3220,6 +3220,14 @@ var
     sgStatus.Visible:=True;
     mStatus.Clear;
     sgStatus.Clean([gzNormal]);
+    { The other Status procedures (ALLJAStatus etc.) explicitly StartTransaction
+      before their query sequence and Commit at the end. This one relied on
+      each Close/Open pair implicitly (re)starting a transaction, which is
+      what let the connection get pinned to a stale REPEATABLE READ snapshot
+      (see the Commit note at the end of this procedure). Matching the
+      working pattern here too. }
+    if not dmData.trCQ.Active then
+      dmData.trCQ.StartTransaction;
     if popCommonStatus.Items[0].Checked or popCommonStatus.Items[2].Checked  then
      Begin
         //total counts  of QSOs and countries + band & mode counts
@@ -3426,7 +3434,22 @@ var
      end;
 
     dmData.CQ.Close;
-    dmData.trCQ.Rollback;
+    { Every other Status procedure (ALLJAStatus, ShizuokaStatus, ALLMieStatus,
+      JAQRPSPRINTStatus, ALLYamaguchiStatus) ends its refresh cycle with
+      Commit, not Rollback. CommonStatus -- the generic path used for any
+      contest name that doesn't match one of those special cases -- never did,
+      even though every query in it (here and in the nested ByBandsStatus) is
+      read-only. Under InnoDB's default REPEATABLE READ, closing a
+      transaction with Rollback instead of Commit repeatedly, tick after
+      tick on tmrScore's 3-second timer, can leave the connection pinned to
+      whatever snapshot it started with, so newly logged QSOs (committed on
+      the QSO-save connection) never become visible here -- this is why the
+      contest Status grid could get stuck showing stale counts (reported as
+      "resolved by restarting CQRLOG", which simply opened a fresh connection
+      with a fresh snapshot). Commit ends the transaction the same way
+      Rollback does for a read-only one, but is what actually lets the next
+      cycle's Open() start over with current data. }
+    dmData.trCQ.Commit;
    Rates;
 end;
 

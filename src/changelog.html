@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)t</li><ul>
+    <li>(143)u</li><ul>
+    <li>Contest:Fix: for a custom/generic contest name (any name not matching one of the special-cased JARL/prefecture contests), the Status grid's QSO/DX/country/multiplier counts could get stuck at stale values (often 0) and never reflect newly logged QSOs for the rest of the session, even though the timer kept refreshing every few seconds - restarting CQRLOG was the only way to see current counts. Root cause: CommonStatus (the generic path) never explicitly started/committed its query transaction the way every other contest-specific Status procedure (ALLJAStatus, ShizuokaStatus, ALLMieStatus, JAQRPSPRINTStatus, ALLYamaguchiStatus) already does, leaving the connection pinned to an old snapshot under MySQL's default REPEATABLE READ isolation. Now matches the same StartTransaction/Commit pattern</li>
+    </ul><li>(143)t</li><ul>
     <li>App:Fix: neither the Qt5 nor Qt6 LCL interface disables Qt's "quit when zero windows are visible" default, so a transient moment with no visible top-level window (e.g. a native file dialog - CW Messages Save/Load, ADIF export, etc - closing and handing control back to its modal parent) could make Qt itself silently tear down every window while background threads (e.g. the rig-control poller) kept running; explicitly disabled at startup on QT5/QT6 builds</li>
     </ul><li>(143)s</li><ul>
     <li>ADIF:Export:Fix: _INTL fields (e.g. COMMENT_INTL for non-ASCII comments) declared their length in Unicode characters instead of UTF-8 bytes as the ADIF spec requires; undercounted for any multi-byte character, corrupting parsing of that field and everything after it for a byte-length-respecting reader</li>
