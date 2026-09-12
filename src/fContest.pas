@@ -3198,8 +3198,20 @@ var
           if  popCommonStatus.Items[f+10].Checked then
            begin
               dmData.CQ.SQL.Text := SqlToUse + ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[f]]);
-              if mnuModeRelated.Checked then
-                     dmData.CQ.SQL.Text := dmData.CQ.SQL.Text+' AND mode='+QuotedStr(frmNewQso.cmbMode.Text);
+              { mnuModeRelated used to add "AND mode=" here, filtering each band's
+                count by frmNewQso.cmbMode.Text -- the mode currently selected in
+                the New QSO panel for the NEXT QSO, which drifts constantly as the
+                operator/rig changes band or mode. SqlToUse (the "All" total just
+                above) and the "Msg multipliers list" further below never applied
+                this filter, so the instant that live selector's text stopped
+                matching a band's already-logged QSOs (case, submode, or simply
+                having moved on since), every single per-band column silently
+                dropped to 0 while the All total kept counting correctly -- this
+                is what made the Status grid look "stuck at 0 per band" even
+                though QSOs were being logged. Dropped the filter so per-band
+                counts always match what All and the multiplier list already
+                count, consistent with every other Status procedure in this
+                file (ALLJAStatus etc.), none of which filter by mode either. }
               if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
               dmData.CQ.Open();
