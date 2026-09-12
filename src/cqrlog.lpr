@@ -27,7 +27,10 @@ uses
   fALLJAMultTable,
   dMembership, dSatellite, uRigControl, uRotControl, azidis3, aziloc, fDOKStat,
   fCabrilloExport, uDbUtils, dQTHProfile, uConnectionInfo, znacmech, gline2,
-  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion, uDebugLog;
+  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion, uDebugLog
+  {$IFDEF LCLQt5}, qt5{$ENDIF}
+  {$IFDEF LCLQt6}, qt6{$ENDIF}
+  ;
 var
   Splash    : TfrmSplash;
   SFL       : integer;
@@ -101,6 +104,24 @@ begin
      end;
 
   Application.Initialize;
+
+  { Qt defaults to quitting the whole application the moment zero top-level
+    windows are visible, even for an instant. CQRLOG routinely passes through
+    that state -- e.g. a native QFileDialog (CW Messages Save/Load, ADIF
+    export, ...) closing and briefly leaving its owning modal form as the
+    only "not yet repainted" window -- and neither the Qt5 nor the Qt6 LCL
+    interface disables this, so Qt itself (not a Pascal exception -- nothing
+    shows in a debug log, no error dialog) can tear down every window while
+    background threads such as the rig-control poller keep running
+    independently of the now-defunct Qt event loop. Disable it explicitly so
+    the LCL/FPC application lifecycle stays the only thing deciding when to
+    actually terminate. }
+  {$IFDEF LCLQt5}
+  QGuiApplication_setQuitOnLastWindowClosed(False);
+  {$ENDIF}
+  {$IFDEF LCLQt6}
+  QGuiApplication_setQuitOnLastWindowClosed(False);
+  {$ENDIF}
 
   if (c > 2) then
        Begin
