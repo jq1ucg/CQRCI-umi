@@ -217,3 +217,72 @@ LFS tracking) if you deliberately want to commit a prebuilt binary; a plain
 If you clone this repo fresh and plan to use `cqrlog-qt6-devenv.tgz`, run
 `git lfs install` once per machine before cloning/pulling so the LFS
 pointer files resolve to their real content automatically.
+
+## 6. Rig-poll CPU investigation (CQRLOG + WSJT-X sharing one rigctld)
+
+Reported symptom: CQRLOG's CPU usage rises when WSJT-X is also running.
+Investigated on real hardware (Orange Pi 5 Pro, Icom IC-7610 via
+`rigctld -m 3078 -s 115200`, both CQRLOG and WSJT-X pointed at the same
+`127.0.0.1:54532`), using `strace`, `lsof`, `ss`, `tcpdump`, and `pidstat`,
+cross-checked against this source tree. Findings, so later sessions don't
+have to re-derive them:
+
+- **Not RBN-driven.** `fRbnMonitor.pas`'s `RIG`-keyword band/mode filter
+  (`frmTRXControl.GetFreqkHz` / `GetActualMode`) only reads the already-cached
+  `fFreq`/`fMode` fields in `uRigControl.pas` — it does not issue a new
+  rigctld query per spot. RBN spot rate (verified ~5/s in practice) is not
+  the driver.
+- **Root cause: `uRigControl.pas`'s self-paced poll loop** (`tmrRigPoll` /
+  `OnRigPollTimer`). Once a poll round's RPRT replies are all in, it re-arms
+  at a fixed `fPollMinAdvanceMs` floor (independent of `fRigPoll`/the UI
+  "Poll interval" field) rather than waiting for the next full tick — see
+  the `【全体最適化①】` comments around line 950-985. With a fast CAT link
+  this keeps the loop cycling continuously at roughly that floor. Adding a
+  second concurrent rigctld client (WSJT-X) increases contention on the one
+  physical CAT link rigctld serializes, which — per this same code's own
+  `RPRT`-handling comments — can cause a single logical poll-round reply to
+  arrive split across more `recv()` calls, inflating per-round syscall /
+  eventfd / GUI-redraw overhead even without the round *rate* necessarily
+  rising.
+- **Dead ends confirmed empirically, not just in theory:**
+  - Enabling "Simple rig" (`chkSimpleRig`) — which skips `\dump_caps` and
+    shrinks each poll round to just `+f +m` — measured **no meaningful CPU
+    change** (`htop`, ~11-12% before and after). Expected in hindsight: it
+    reduces payload per round, not round *frequency*, and the per-round
+    fixed overhead (syscalls, GUI update) dominates.
+  - Raising the UI "Poll interval" (`edtPoll`, ini key `poll`, →
+    `TRigControl.RigPoll`/`fRigPoll`) does **not** slow the steady-state CAT
+    round rate, because the fast-advance logic above overrides it whenever
+    the rig responds promptly. `fRigPoll` still matters for other things
+    (see below) — just not for this.
+  - `pidstat` before/after toggling WSJT-X, taken as three separate
+    steady-state snapshots (off / on / off again), showed **no significant
+    difference** (9.90% / 8.59% / 8.50% avg CPU on an 8-core box) — the
+    effect, if any, is smaller/more situational than the initial strace
+    made it look, or is concentrated in transients (WSJT-X startup,
+    active-TX bursts) rather than steady idle polling.
+- **Why the "Poll interval" preference field still exists** despite the
+  above: `fRigPoll`/`poll` is reused for several *other* things that do
+  still depend on it directly: the response-timeout budget
+  (`fPollTimeout` rounds × `fRigPoll`), the GUI refresh cadence
+  (`fTRXControl.pas`'s `tmrRadio.Interval := radio.RigPoll`, i.e. how often
+  `SynTRX` redraws the frequency/mode display), and even the mouse-wheel
+  frequency-spinner debounce (`tmrChokeWheel`, same ini value reused for an
+  unrelated purpose). It predates the fast-advance optimization and was
+  presumably the *real* poll interval before that was added.
+- **Fix applied (merged, PR #22):** raised `fPollMinAdvanceMs` from `80` to
+  `200` (line ~279) to directly throttle the steady-state round-rate floor.
+  Confirmed on real hardware that frequency/mode display tracking still
+  feels responsive at 200ms. **Not yet re-confirmed with `pidstat` post-fix**
+  — given the pre-fix pidstat runs above already showed no clear WSJT-X
+  effect, re-measure before assuming this fully solved the original
+  complaint, and don't be surprised if the win is modest.
+- **Unexplored, not implemented:** splitting CQRLOG (USB CAT) and WSJT-X
+  (IC-7610's built-in LAN/RS-BA1-protocol interface, e.g. via `wfview` on
+  Linux) onto two independent physical control paths, so they stop sharing
+  one `rigctld` entirely. Analysis only, not attempted — open questions:
+  whether the IC-7610's firmware actually processes USB and LAN control
+  concurrently (vs. serializing internally regardless), and the added
+  setup/reliability cost of running `wfview` just for this. Treat as a
+  fallback if the `fPollMinAdvanceMs` change proves insufficient, not a
+  first move.
