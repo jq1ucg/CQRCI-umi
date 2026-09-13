@@ -276,7 +276,7 @@ begin
   fPollCount           := fPollTimeout;
   fPollReplyPending    := 0;   //【不具合修正】初期値。実際の期待値は各コマンド送信時に設定される
   fNeedsPollAdvance    := false;
-  fPollMinAdvanceMs    := 80;  //【全体最適化①】既定80ms。実機での様子を見て調整可能にする余地あり
+  fPollMinAdvanceMs    := 200;  //【全体最適化①】既定200ms(旧80ms)。WSJT-X等rigctld相乗り時のCPU負荷軽減のため引き上げ
   fUsingMinAdvanceInterval := false;
   fRigSplitActive      := False;
   fSimpleRig           := false; //simple rig knows just set/get frequency and mode (bypas startup \dump_caps)
