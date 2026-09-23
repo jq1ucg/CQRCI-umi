@@ -242,8 +242,7 @@ begin
   ContestWorked := False;
   if (frmContest <> nil) and frmContest.Showing and (frmContest.cmbContestName.Text <> '')
      and (not frmContest.rbIgnoreDupes.Checked) then
-    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.cmbContestName.Text,
-                                                   frmContest.rbNoMode4Dupe.Checked);
+    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.rbNoMode4Dupe.Checked);
 
   EnterCriticalSection(BandMapCrit);
   try

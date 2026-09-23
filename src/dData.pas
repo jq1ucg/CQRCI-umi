@@ -306,7 +306,7 @@ type
     function  WsjtMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean;  var index : integer) : String;
     function  IsCallInLogB(callsign,band,mode,LastDate,LastTime : String) : Boolean;
     function  IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;
-    function  IsCallWorkedInContest(callsign,band,mode,contestname : String; ModeSpecific : Boolean) : Boolean;
+    function  IsCallWorkedInContest(callsign,band,mode : String; ModeSpecific : Boolean) : Boolean;
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
     function  getNewMySQLConnectionObject : TMySQL80Connection;
@@ -4435,22 +4435,33 @@ begin
     trQCallInLogB.RollBack;
 end;
 
-function TdmData.IsCallWorkedInContest(callsign,band,mode,contestname : String; ModeSpecific : Boolean) : Boolean;
-// Has this call already been worked, in the given contest, on this band (and
-// mode when ModeSpecific -- driven by the Contest window's own rbNoMode4Dupe
-// setting)? Unlike WkdCall (dUtils.pas), this is scoped to one contestname,
-// so it doesn't also flag calls worked in a different contest/QSO party run
-// on the same date. Reuses the BandMap-dedicated QCallInLogB/trQCallInLogB
+function TdmData.IsCallWorkedInContest(callsign,band,mode : String; ModeSpecific : Boolean) : Boolean;
+// Has this call already been worked on this band (and mode when
+// ModeSpecific -- driven by the Contest window's own rbNoMode4Dupe setting)?
+// This mirrors WkdCall's (dUtils.pas) own date-range dupe rule EXACTLY
+// (same 'qsodate >= DupeFrom' window, no contestname filter) so that a
+// station Contest Window/NewQSO's CheckDupe flags as a dupe is guaranteed
+// to also get the Band Map's "*" marker. An earlier version of this
+// function additionally required an exact contestname match, which silently
+// diverged from CheckDupe/WkdCall whenever a QSO's stored contestname
+// differed from the Contest window's current cmbContestName.Text (e.g. a
+// multi-day contest whose name carries that day's date) -- CheckDupe would
+// call it a dupe (it never looks at contestname at all) while this function
+// said "not worked", so no "*" appeared even though the station was a
+// genuine dupe. Reuses the BandMap-dedicated QCallInLogB/trQCallInLogB
 // connection (already idle/unused elsewhere) so it never contends with the
 // Contest window's own CQ/trCQ queries or WkdCall's W/trW.
 var
   sql      : String;
+  daylimit : String;
   cacheKey : String;
   cached   : Boolean;
 begin
     Result := False;
 
-    cacheKey := UpperCase(callsign)+'|'+band+'|'+contestname+'|'+BoolToStr(ModeSpecific,True)+'|'+mode;
+    daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'));
+
+    cacheKey := UpperCase(callsign)+'|'+band+'|'+daylimit+'|'+BoolToStr(ModeSpecific,True)+'|'+mode;
     if Assigned(FIsCallWorkedInContestCache) and FIsCallWorkedInContestCache.TryGetValue(cacheKey, cached) then
     begin
       Result := cached;
@@ -4460,8 +4471,8 @@ begin
     if trQCallInLogB.Active then trQCallInLogB.Rollback;
     QCallInLogB.Close;
 
-    sql := 'select id_cqrlog_main from cqrlog_main where (contestname = '+QuotedStr(contestname)+') '+
-           'and (callsign = '+QuotedStr(callsign)+') and (band = '+QuotedStr(band)+')';
+    sql := 'select id_cqrlog_main from cqrlog_main where (callsign = '+QuotedStr(callsign)+') '+
+           'and (band = '+QuotedStr(band)+')'+daylimit;
     if ModeSpecific then
       sql := sql + ' and (mode = '+QuotedStr(mode)+')';
     QCallInLogB.SQL.Text := sql;
@@ -4471,7 +4482,7 @@ begin
     Result := QCallInLogB.RecordCount > 0 ;
     if fDebugLevel>=1 then
                       writeln ('IsCallWorkedInContest call:',callsign,' Band:',band,' mode:',mode,
-                               ' contest:',contestname,' ModeSpecific:',ModeSpecific,' ',Result);
+                               ' ModeSpecific:',ModeSpecific,' ',Result);
     QCallInLogB.Close;
     trQCallInLogB.RollBack;
 

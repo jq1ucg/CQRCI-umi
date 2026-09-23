@@ -286,3 +286,103 @@ have to re-derive them:
   setup/reliability cost of running `wfview` just for this. Treat as a
   fallback if the `fPollMinAdvanceMs` change proves insufficient, not a
   first move.
+
+## 7. Headless QT6 GUI test environment (Xvfb + xdotool) — one-shot setup + gotchas
+
+`tools/setup-qt6-headless-devenv.sh` automates everything in this section
+(toolchain incl. building `libQt6Pas` from source, MariaDB user, Xvfb,
+CQRLOG's own resource-file layout) in one run — verified working on a fresh
+Ubuntu 24.04 container on 2026-09-23. Run it once per fresh container:
+
+```bash
+tools/setup-qt6-headless-devenv.sh /path/to/CQRCI
+cd /path/to/CQRCI/src && lazbuild --ws=qt6 -B cqrlog.lpi
+DISPLAY=:99 ./cqrlog --debug=1 -q
+```
+
+It builds `libQt6Pas` from the Lazarus-bundled cbindings source (via
+`qt6-base-dev`'s `qmake6`) rather than §2's prebuilt-`.deb`-from-GitHub
+approach — use whichever one your session's network proxy actually allows
+(GitHub release downloads vs. the plain Ubuntu apt archive).
+
+The rest of this section is hard-won process knowledge for driving the
+running app with `xdotool`/`import` (ImageMagick) that a script can't
+capture — read it before spending tool calls rediscovering the same things:
+
+- **The Xvfb screen has a fixed size** (1400x900 above). A window moved so
+  any part of it extends past that boundary silently eats clicks in the
+  off-screen region — `xdotool mousemove --window <id> X Y click 1` still
+  "succeeds" with no error, the click just never reaches the intended
+  widget. Always `xdotool getwindowgeometry --shell <id>` right before
+  computing click coordinates, and keep every window's `X+WIDTH`/`Y+HEIGHT`
+  within the screen bounds.
+- **There is no window manager.** Clicking on a window does *not* raise it.
+  `xdotool windowraise <id>` immediately before interacting with that
+  window is mandatory — and "immediately" is load-bearing: any intervening
+  action on a *different* window (closing a popup, screenshotting another
+  window, even just a `windowmove`) can silently change which window is
+  topmost, so re-raise right before every click/type, not once per test.
+  When a click/keypress seems to have no effect, the first thing to check
+  is `xdotool search --name ""` for an unexpected extra window (see next
+  point) sitting on top and eating the input, before suspecting the app.
+- **Stray popups silently eat all further input until dismissed** — e.g. a
+  small untitled/`cqrlog`-titled window like "CW interface: No keyer
+  defined for current radio!" (triggered by Contest-window Call field
+  exit/dupe-check macro logic when no CW keyer is configured) can appear
+  between two xdotool commands with no visible warning in a screenshot
+  taken before it appeared. After any interaction that didn't produce the
+  expected on-screen change, re-run `xdotool search --name ""` and compare
+  against the expected window list before assuming the feature is broken.
+- **Contest window's own `Call` field (`fContest.pas`) is comparatively
+  unreliable to drive via xdotool** — focus can jump to an unrelated field
+  (e.g. `NR r`) or get intercepted by the popup above. **New QSO's own
+  Call/Frequency/Mode/Contestname fields are reliable**, and driving a test
+  through New QSO's fields + its own "Save QSO" button works fine without
+  ever touching Contest's Call field, as long as Contest is `Showing`.
+  One catch: some code checks `frmContest.cmbContestName.Text` specifically
+  (e.g. the live "is a contest active" gate used when a spot arrives) while
+  other code reads `frmNewQSO.edtContestName.Text` (what actually gets
+  saved to the DB) — these are two independent fields that don't auto-sync
+  unless driven through Contest's own Save button (which copies one into
+  the other); set whichever one the code path you're testing actually
+  reads, and set both if unsure.
+- **`TColorMemo`-based widgets (Band Map, `uColorMemo.pas`) capture as a
+  solid black rectangle via `import -window <id>`/`import -window root` if
+  *any* part of that window — even just its toolbar row — is currently
+  occluded by another undecorated window.** This is a real capture
+  artifact of the no-compositor/no-backing-store setup, not a widget bug:
+  the occluded region's server-side pixmap is stale/undefined. Always
+  position windows with zero mutual overlap before screenshotting one
+  (`xdotool windowmove`/`windowsize` to push others fully clear), and
+  re-verify geometry — two windows both anchored near the same default
+  spawn position is the usual cause.
+- **Band Map's title changes to "BM PAUSED!" whenever it has been the
+  active/focused window**, and while paused `SyncBandMap`/`SyncBandMapColors`
+  no-op (`if BmPause then exit`), freezing the visible list — a real,
+  intentional "don't jump the list while I'm reading/clicking it" feature,
+  not a bug. Check `xdotool getwindowname <id>` for this title before
+  concluding a data/logic change isn't taking visual effect; the window
+  needs to lose focus (e.g. raise a different window) to resume updating.
+- **First-run wizard** (`~/.config/cqrlog` doesn't exist yet): pick "local
+  machine's SQL server" (not "your linux user folder", which tries to
+  manage its own embedded MySQL instance, nor "external networked"); the
+  default `cqrlog`/`cqrlog`/`localhost:3306` matches what the setup script
+  above provisions. The wizard then tries to spawn an interactive terminal
+  (`~/create_cqr_user.sh`) to create that MySQL user via `sudo` — which
+  hangs forever with no terminal available headlessly. Since the script
+  already created the user beforehand, unblock the wizard's polling loop
+  directly instead of waiting for the terminal:
+  ```bash
+  echo 0 > /tmp/cqrSQLUsrCreate
+  echo "Done!" > /tmp/cqrBashDone
+  ```
+- **Concurrent `Writeln` debug output from multiple threads** (main thread
+  event handlers vs. `TBandMapThread`/RBN monitor thread) to the same
+  redirected stdout log file **interleaves and truncates individual
+  lines** under load — a debug line that looks suspiciously cut off
+  mid-value is not proof of a real bug in the code being debugged, it's
+  two threads' unsynchronized `write()` calls colliding. When precision
+  matters (e.g. proving exactly what string got stored), write to a
+  dedicated file with `AssignFile`/`Append`/`Writeln`/`CloseFile` around
+  the single statement in question instead of trusting `Writeln` to
+  stdout.
