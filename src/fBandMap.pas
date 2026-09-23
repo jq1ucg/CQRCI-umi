@@ -44,6 +44,7 @@ type
     isLoTW    : Boolean;
     isEQSL    : Boolean;
     Source	  : String[3];
+    ContestWorked : Boolean; // true = already worked on this band/mode in the currently running contest
   end;
 
 type
@@ -197,6 +198,7 @@ type
     procedure AddToBandMap(Freq : Double; Call, Mode, Band, SplitInfo : String; Lat,Long : Double; ItemColor, BgColor : LongInt;
                            fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
     procedure DeleteFromBandMap(const call, mode, band : String);
+    procedure MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
     procedure SyncBandMap;
     procedure SyncBandMapColors;
     procedure LoadFonts;
@@ -213,7 +215,7 @@ function IsModeMatch(const ItemMode, CurrentMode: String): Boolean; inline;
 implementation
 {$R *.lfm}
 
-uses dUtils, uMyIni, dData, fNewQSO, fBandMapFilter;
+uses dUtils, uMyIni, dData, fNewQSO, fBandMapFilter, fContest;
 
 { TfrmBandMap }
 
@@ -230,7 +232,18 @@ procedure TfrmBandMap.AddToBandMap(Freq : Double; Call, Mode, Band, SplitInfo : 
                                    fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
 var
   i : Integer;
+  ContestWorked : Boolean;
 begin
+  // Contest window's own dupe-rule (band, or band+mode when rbNoMode4Dupe is
+  // checked) decides what counts as "already worked" here too, so the Band
+  // Map marking always agrees with what the operator configured for this
+  // contest. Done before taking BandMapCrit so a DB round-trip never holds
+  // up the BandMap worker thread.
+  ContestWorked := False;
+  if (frmContest <> nil) and frmContest.Showing and (frmContest.cmbContestName.Text <> '')
+     and (not frmContest.rbIgnoreDupes.Checked) then
+    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.cmbContestName.Text,
+                                                   frmContest.rbNoMode4Dupe.Checked);
 
   EnterCriticalSection(BandMapCrit);
   try
@@ -253,6 +266,7 @@ begin
     AddToBandMapArr[i].isLoTW    := isLoTW;
     AddToBandMapArr[i].isEQSL    := isEQSL;
     AddToBandMapArr[i].Source := Source; // ★代入を追加
+    AddToBandMapArr[i].ContestWorked := ContestWorked;
     Inc(AddToBandMapArrCount);
 
     if dmData.DebugLevel>=1 then
@@ -279,6 +293,55 @@ begin
   finally
     LeaveCriticalSection(BandMapCrit)
   end
+end;
+
+// Called right after a QSO is saved/edited (dData.pas InsertQSO/EditQSO) so a
+// station already sitting in the Band Map gets its "*" as soon as it's
+// logged, instead of waiting for another spot to arrive for it. Unlike
+// AddToBandMap/ItemExists' hash index (one slot per Call+Band+Mode, keyed by
+// the spot's own frequency), a logged QSO has no spot frequency to match
+// against and there can be more than one live slot for the same call/band/
+// mode at different frequencies, so this scans BandMapItems directly -- fine
+// since it only runs once per logged QSO, not per spot.
+//
+// Also patches any same call/band/mode entries still sitting in the
+// AddToBandMapArr queue (not yet promoted into BandMapItems by
+// TBandMapThread). This matters when "Add station to bandmap after saving
+// QSO" is on: that queues the just-worked station's own-tx entry with
+// ContestWorked computed BEFORE this save (still False) right before
+// SaveQSO runs; if left alone, the background thread would later promote
+// that stale queued entry over the slot we just marked here, silently
+// reverting the "*" a few hundred ms after it appeared.
+procedure TfrmBandMap.MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
+var
+  i : Integer;
+  AnyMarked : Boolean;
+begin
+  AnyMarked := False;
+  EnterCriticalSection(BandMapCrit);
+  try
+    for i := 1 to MAX_ITEMS do
+    begin
+      if BandMapItems[i].Freq = 0 then Continue;
+      if BandMapItems[i].Call <> ACall then Continue;
+      if BandMapItems[i].Band <> ABand then Continue;
+      if ModeSpecific and (BandMapItems[i].Mode <> AMode) then Continue;
+      if BandMapItems[i].ContestWorked then Continue;
+      BandMapItems[i].ContestWorked := True;
+      AnyMarked := True;
+    end;
+    for i := 0 to AddToBandMapArrCount - 1 do
+    begin
+      if AddToBandMapArr[i].Call <> ACall then Continue;
+      if AddToBandMapArr[i].Band <> ABand then Continue;
+      if ModeSpecific and (AddToBandMapArr[i].Mode <> AMode) then Continue;
+      AddToBandMapArr[i].ContestWorked := True;
+    end;
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end;
+  if AnyMarked then
+    SyncBandMapColors;
 end;
 
 procedure TfrmBandMap.ClearAll;
@@ -331,6 +394,8 @@ begin
 
         TimeStr := FormatDateTime('HH:NN', BandMapItems[i].TimeStamp);
         s := s + '  [ ' + TimeStr + ' ' + BandMapItems[i].Source + ' ]';
+        if BandMapItems[i].ContestWorked then
+          s := s + ' *';
 
         BandMap.AddLine(s, BandMapItems[i].Color, BandMapItems[i].BgColor, BandMapItems[i].Position);
       end;
@@ -400,6 +465,8 @@ begin
 
           TimeStr := FormatDateTime('HH:NN', BandMapItems[i].TimeStamp);
           s := s + '  [ ' + TimeStr + ' ' + BandMapItems[i].Source + ' ]';
+          if BandMapItems[i].ContestWorked then
+            s := s + ' *';
 
           // BgColorは追加/読込時以降に変化しないため、テキスト(msk=0)と文字色(msk=1)だけ更新すれば十分
           BandMap.ReplaceLine(s, BandMapItems[i].Color, 0, BandMapItems[i].Position, pos, 0);

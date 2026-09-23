@@ -189,8 +189,10 @@ type
 
     FIsCallInLogRCache : TIsCallInLogRCache;
     FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
+    FIsCallWorkedInContestCache : TIsCallInLogRCache; // same String->Boolean shape, reused for the Band Map contest-worked check
 
     procedure ClearRbnMonCache;
+    procedure ClearContestWorkedCache;
     function  FindLib(const Path,LibName : String) : String;
     function  GetMysqldPath : String;
     function  TableExists(TableName : String) : Boolean;
@@ -304,6 +306,7 @@ type
     function  WsjtMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean;  var index : integer) : String;
     function  IsCallInLogB(callsign,band,mode,LastDate,LastTime : String) : Boolean;
     function  IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;
+    function  IsCallWorkedInContest(callsign,band,mode,contestname : String; ModeSpecific : Boolean) : Boolean;
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
     function  getNewMySQLConnectionObject : TMySQL80Connection;
@@ -389,7 +392,7 @@ implementation
   {$R *.lfm}
 
 uses dUtils, dDXCC, fMain, fWorking, fUpgrade, fImportProgress, fNewQSO, dDXCluster, uMyIni,
-     fTRXControl, fRotControl, uVersion, dLogUpload, fDbError, dMembership;
+     fTRXControl, fRotControl, uVersion, dLogUpload, fDbError, dMembership, fBandMap, fContest;
 
 procedure TdmData.CheckForDatabases;
 var
@@ -1211,6 +1214,7 @@ begin
 
   FIsCallInLogRCache   := TIsCallInLogRCache.Create;
   FRbnMonDXCCInfoCache := TRbnMonDXCCInfoCache.Create;
+  FIsCallWorkedInContestCache := TIsCallInLogRCache.Create;
 
   fDebugLevel := GetDebugLevel;
 
@@ -1337,6 +1341,7 @@ end;
 procedure TdmData.DataModuleDestroy(Sender: TObject);
 begin
   FreeAndNil(FIsCallInLogRCache);
+  FreeAndNil(FIsCallWorkedInContestCache);
   FreeAndNil(FRbnMonDXCCInfoCache);
   DeleteOldConfigFiles;
   if dmData.DebugLevel>=1 then Writeln('Closing dData');
@@ -1497,7 +1502,11 @@ begin
   Q.ExecSQL;
   trQ.Commit;
   ClearRbnMonCache; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  ClearContestWorkedCache;
   dmDXCluster.ClearDXCCInfoCache;
+  if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
+     and (contestname <> '') and (not frmContest.rbIgnoreDupes.Checked) then
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.rbNoMode4Dupe.Checked);
 end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
@@ -1591,7 +1600,11 @@ begin
   trQ.Commit;
   Q.Close;
   ClearRbnMonCache; // 20260820: edited QSO may change IsCallInLogR/RbnMonDXCCInfo results
+  ClearContestWorkedCache;
   dmDXCluster.ClearDXCCInfoCache;
+  if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
+     and (contestname <> '') and (not frmContest.rbIgnoreDupes.Checked) then
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.rbNoMode4Dupe.Checked);
 end;
 
 procedure TdmData.SaveComment(call,text : String);
@@ -4211,6 +4224,14 @@ begin
     FRbnMonDXCCInfoCache.Clear;
 end;
 
+procedure TdmData.ClearContestWorkedCache;
+begin
+  // called whenever a QSO is added/edited so IsCallWorkedInContest doesn't
+  // keep returning a stale "not worked" for a call just logged
+  if Assigned(FIsCallWorkedInContestCache) then
+    FIsCallWorkedInContestCache.Clear;
+end;
+
 function TdmData.RbnMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean; var index : integer) : String;
 var
   sAdif    : String = '';
@@ -4413,6 +4434,51 @@ begin
     QCallInLogB.Close;
     trQCallInLogB.RollBack;
 end;
+
+function TdmData.IsCallWorkedInContest(callsign,band,mode,contestname : String; ModeSpecific : Boolean) : Boolean;
+// Has this call already been worked, in the given contest, on this band (and
+// mode when ModeSpecific -- driven by the Contest window's own rbNoMode4Dupe
+// setting)? Unlike WkdCall (dUtils.pas), this is scoped to one contestname,
+// so it doesn't also flag calls worked in a different contest/QSO party run
+// on the same date. Reuses the BandMap-dedicated QCallInLogB/trQCallInLogB
+// connection (already idle/unused elsewhere) so it never contends with the
+// Contest window's own CQ/trCQ queries or WkdCall's W/trW.
+var
+  sql      : String;
+  cacheKey : String;
+  cached   : Boolean;
+begin
+    Result := False;
+
+    cacheKey := UpperCase(callsign)+'|'+band+'|'+contestname+'|'+BoolToStr(ModeSpecific,True)+'|'+mode;
+    if Assigned(FIsCallWorkedInContestCache) and FIsCallWorkedInContestCache.TryGetValue(cacheKey, cached) then
+    begin
+      Result := cached;
+      exit
+    end;
+
+    if trQCallInLogB.Active then trQCallInLogB.Rollback;
+    QCallInLogB.Close;
+
+    sql := 'select id_cqrlog_main from cqrlog_main where (contestname = '+QuotedStr(contestname)+') '+
+           'and (callsign = '+QuotedStr(callsign)+') and (band = '+QuotedStr(band)+')';
+    if ModeSpecific then
+      sql := sql + ' and (mode = '+QuotedStr(mode)+')';
+    QCallInLogB.SQL.Text := sql;
+    if fDebugLevel>=1 then
+                      Writeln(QCallInLogB.SQL.Text);
+    QCallInLogB.Open;
+    Result := QCallInLogB.RecordCount > 0 ;
+    if fDebugLevel>=1 then
+                      writeln ('IsCallWorkedInContest call:',callsign,' Band:',band,' mode:',mode,
+                               ' contest:',contestname,' ModeSpecific:',ModeSpecific,' ',Result);
+    QCallInLogB.Close;
+    trQCallInLogB.RollBack;
+
+    if Assigned(FIsCallWorkedInContestCache) then
+      FIsCallWorkedInContestCache.AddOrSetValue(cacheKey, Result);
+end;
+
 function TdmData.IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;    //IsCallInLog RBNmonitor
 var
   sql : String;
