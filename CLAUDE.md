@@ -59,9 +59,9 @@ false-positive risk in that scenario.
 Ask the user which of the above (or another approach) they want before
 touching `IsCallWorkedInContest`/`WkdCall` again.
 
-## Upstream (OH1KH/CqrlogImproved devel) sync status (updated 2026-09-29)
+## Upstream (OH1KH/CqrlogImproved devel) sync status (closed out 2026-09-29)
 
-Fork last fully synced to upstream `ad8b830`; since then applied (build 23, `(143)z`): `39dfc36`, `3af21da`, `9fbb319`, `d16bc02` (JTTY mode) and ONLY the JTTY branch of `9c08860` (`if (DiffCalls > 2) or (WsjtxMode='JTTY')` in fNewQSO.pas). Already in fork: `956b859 3a2edff 18830cc 6898b04 49eb48a`, dData part of `2becfb4`. Nothing to take from `fc2a1b7 3664c62`.
-Still NOT applied, awaiting user decision: `03bfadd` (DB upgrade "if exists", small), `9ffde7c` (callbook GetNodeValue UTF-8, dUtils conflicts, unverifiable without qrz.com), `2becfb4` remainder (fMain column order/size, cosmetic, lfm conflicts), `0a0c6e6` (-r startup refactor in fNewQSO, medium risk), `9c08860` remainder = 74 mechanical `DebugLevel>=1` -> `wsjtdebug` substitutions + raw UDP hex dump (debug output only; intentionally skipped; independent of `0a0c6e6`).
+Fork last fully synced to upstream `ad8b830`; since then applied (merged as PR #27, build 24, `(143)z`): `39dfc36`, `3af21da`, `9fbb319`, `d16bc02` (JTTY mode), `03bfadd` (dData drop-view part only; dUtils Nick gating already in fork, lfm window position skipped) and ONLY the JTTY branch of `9c08860` (`if (DiffCalls > 2) or (WsjtxMode='JTTY')` in fNewQSO.pas). Already in fork: `956b859 3a2edff 18830cc 6898b04 49eb48a`, dData part of `2becfb4`. Nothing to take from `fc2a1b7 3664c62`.
+Decided 2026-09-29 by the user: SKIP `9ffde7c` (callbook UTF-8), `2becfb4` remainder (fMain layout) and `0a0c6e6` (-r startup refactor); also skip `9c08860` remainder (74 debug-substitution lines + raw UDP hex dump: user rule = no debug-code updates if they slow execution). Do not re-propose these unless upstream changes them again or the user asks. Next sync: only look at upstream commits newer than `9c08860` (2026-09-26).
 Upstream changelog numbers "(145)", fork uses "(143)". Re-fetch: `git remote add upstream https://github.com/OH1KH/CqrlogImproved.git && git fetch upstream devel`.
 Headless WSJT-UDP test: /tmp scripts were throwaway; method = send QDataStream Status (type 1) packets to 127.0.0.1:2237 after File > Remote mode for wsjt; count packets until Call field fills (FT8 = 4, JTTY = 1 after this change).
