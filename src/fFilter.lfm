@@ -2,17 +2,17 @@ object frmFilter: TfrmFilter
   Left = 198
   Height = 750
   Top = 12
-  Width = 827
+  Width = 987
   HelpType = htKeyword
   HelpKeyword = 'help/h23.html#ah22'
-  HorzScrollBar.Page = 806
+  HorzScrollBar.Page = 966
   VertScrollBar.Page = 724
   ActiveControl = edtCallSign
   AutoScroll = True
   BorderIcons = [biSystemMenu]
   Caption = 'Filter'
   ClientHeight = 750
-  ClientWidth = 827
+  ClientWidth = 987
   Constraints.MinHeight = 400
   Constraints.MinWidth = 500
   Icon.Data = {
@@ -15085,15 +15085,12 @@ object frmFilter: TfrmFilter
     end
   end
   object btnOK: TButton
-    AnchorSideLeft.Side = asrBottom
+    AnchorSideLeft.Control = gbIota
     AnchorSideTop.Control = btClear
-    AnchorSideRight.Control = gbSatName
-    AnchorSideRight.Side = asrBottom
-    Left = 731
+    Left = 652
     Height = 26
     Top = 634
     Width = 75
-    Anchors = [akTop, akRight]
     BorderSpacing.InnerBorder = 4
     Caption = 'OK'
     TabOrder = 1
@@ -15103,7 +15100,7 @@ object frmFilter: TfrmFilter
     AnchorSideLeft.Control = btnOK
     AnchorSideTop.Control = btnOK
     AnchorSideTop.Side = asrBottom
-    Left = 731
+    Left = 652
     Height = 26
     Top = 666
     Width = 75
@@ -16131,7 +16128,7 @@ object frmFilter: TfrmFilter
     AnchorSideLeft.Control = btnOK
     AnchorSideTop.Control = btnCancel
     AnchorSideTop.Side = asrBottom
-    Left = 731
+    Left = 652
     Height = 26
     Top = 698
     Width = 75
@@ -16178,7 +16175,7 @@ object frmFilter: TfrmFilter
     AnchorSideLeft.Control = btClear
     AnchorSideTop.Control = btClear
     AnchorSideTop.Side = asrBottom
-    Left = 652
+    Left = 812
     Height = 26
     Top = 665
     Width = 75
@@ -16192,7 +16189,7 @@ object frmFilter: TfrmFilter
     AnchorSideLeft.Control = btnSave
     AnchorSideTop.Control = btnSave
     AnchorSideTop.Side = asrBottom
-    Left = 652
+    Left = 812
     Height = 26
     Top = 697
     Width = 75
@@ -16231,7 +16228,7 @@ object frmFilter: TfrmFilter
   end
   object cmbSort: TComboBox
     AnchorSideTop.Control = gbPower
-    AnchorSideRight.Control = gbCounty
+    AnchorSideRight.Control = gbPota
     AnchorSideRight.Side = asrBottom
     Left = 116
     Height = 33
@@ -16265,7 +16262,7 @@ object frmFilter: TfrmFilter
     TabOrder = 24
   end
   object gbPower: TGroupBox
-    AnchorSideLeft.Control = gbQth
+    AnchorSideLeft.Control = gbCounty
     AnchorSideTop.Control = gbAward
     AnchorSideTop.Side = asrBottom
     Left = 332
@@ -16775,9 +16772,9 @@ object frmFilter: TfrmFilter
     end
   end
   object btClear: TButton
-    AnchorSideLeft.Control = gbSatName
+    AnchorSideLeft.Control = gbDarcDok
     AnchorSideTop.Control = chkNot
-    Left = 652
+    Left = 812
     Height = 25
     Top = 634
     Width = 75
@@ -16800,18 +16797,16 @@ object frmFilter: TfrmFilter
     OnChange = chkRememberChange
   end
   object gbDarcDok: TGroupBox
-    AnchorSideLeft.Control = gbIota
+    AnchorSideLeft.Control = gbSatName
     AnchorSideLeft.Side = asrBottom
-    AnchorSideTop.Control = gbRemarks
-    AnchorSideTop.Side = asrBottom
-    Left = 652
-    Height = 128
-    Top = 376
+    AnchorSideTop.Control = gbSatName
+    Left = 812
+    Height = 114
+    Top = 514
     Width = 154
     BorderSpacing.Left = 6
-    BorderSpacing.Top = 10
     Caption = 'DARC DOK'
-    ClientHeight = 110
+    ClientHeight = 96
     ClientWidth = 152
     TabOrder = 32
     object edtDarcDok: TEdit
