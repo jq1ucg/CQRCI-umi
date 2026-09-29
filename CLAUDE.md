@@ -59,7 +59,9 @@ false-positive risk in that scenario.
 Ask the user which of the above (or another approach) they want before
 touching `IsCallWorkedInContest`/`WkdCall` again.
 
-## Pending decision: upstream (OH1KH/CqrlogImproved devel) sync after 2026-09-01 (awaiting user)
+## Upstream (OH1KH/CqrlogImproved devel) sync status (updated 2026-09-29)
 
-Analysed 2026-09-29 against upstream `9c08860` (2026-09-26). Fork last synced up to upstream `ad8b830` (DXCC resolver, PR #15). Of the 16 later upstream commits: already in fork = `956b859 3a2edff 18830cc 6898b04 49eb48a`(callbook toggle, fork variant) and the dData part of `2becfb4` (QSLr date fix); no source change = `fc2a1b7 3664c62`.
-Candidates (apply cleanly): `39dfc36` clublog bulk flag, `3af21da` WS Suite, `d16bc02` JTTY mode, `9fbb319` text fix. Conflicts: `03bfadd` (DB upgrade "if exists", small), `9ffde7c` (callbook GetNodeValue UTF-8), `2becfb4` remainder (fMain column order/window size, cosmetic), `0a0c6e6` (-r startup refactor in fNewQSO) and `9c08860` (WSJT remote immediate call info; depends on `0a0c6e6`). Do not apply anything until the user picks from the risk table given in chat. To re-fetch: `git remote add upstream https://github.com/OH1KH/CqrlogImproved.git && git fetch upstream devel` (upstream changelog numbers "(145)", fork uses "(143)" — adapt entries).
+Fork last fully synced to upstream `ad8b830`; since then applied (build 23, `(143)z`): `39dfc36`, `3af21da`, `9fbb319`, `d16bc02` (JTTY mode) and ONLY the JTTY branch of `9c08860` (`if (DiffCalls > 2) or (WsjtxMode='JTTY')` in fNewQSO.pas). Already in fork: `956b859 3a2edff 18830cc 6898b04 49eb48a`, dData part of `2becfb4`. Nothing to take from `fc2a1b7 3664c62`.
+Still NOT applied, awaiting user decision: `03bfadd` (DB upgrade "if exists", small), `9ffde7c` (callbook GetNodeValue UTF-8, dUtils conflicts, unverifiable without qrz.com), `2becfb4` remainder (fMain column order/size, cosmetic, lfm conflicts), `0a0c6e6` (-r startup refactor in fNewQSO, medium risk), `9c08860` remainder = 74 mechanical `DebugLevel>=1` -> `wsjtdebug` substitutions + raw UDP hex dump (debug output only; intentionally skipped; independent of `0a0c6e6`).
+Upstream changelog numbers "(145)", fork uses "(143)". Re-fetch: `git remote add upstream https://github.com/OH1KH/CqrlogImproved.git && git fetch upstream devel`.
+Headless WSJT-UDP test: /tmp scripts were throwaway; method = send QDataStream Status (type 1) packets to 127.0.0.1:2237 after File > Remote mode for wsjt; count packets until Call field fills (FT8 = 4, JTTY = 1 after this change).

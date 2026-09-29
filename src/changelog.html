@@ -12,7 +12,13 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)y</li><ul>
+    <li>(143)z</li><ul>
+    <li>Digital modes:Add: JTTY to mode list (upstream OH1KH d16bc02)</li>
+    <li>Wsjt remote:Add: when the remote reports mode JTTY the callsign info is fetched immediately instead of after the usual 3 differing status packets (JTTY part of upstream OH1KH 9c08860; its wsjt debug-output rework is intentionally not taken)</li>
+    <li>WSJT remote:Fix: work with new "WS Suite" with or without its "WSJT-x compatibility mode" checkbox checked (upstream OH1KH 3af21da)</li>
+    <li>Database upgrade:Fix: ver&lt;21 upgrade uses 'drop view if exists' when dropping the old by-callsign/by-qsodate views before recreating them (upstream OH1KH 03bfadd; its Nick debug gating and window position parts are already present or not wanted here)</li>
+    <li>Online logs:Fix: ensure that bulk upload happens only with Clublog (upstream OH1KH 39dfc36); log upload status text fix (9fbb319)</li>
+    </ul>    <li>(143)y</li><ul>
     <li>Filter:Fix: the Filter window was too narrow for its own layout - the DARC DOK group landed in a sixth column of the Award row, and the Power / Propagation mode / Satellite name groups plus the OK/Cancel/Help and Clear/Save/Load buttons were pushed off the right edge, forcing a horizontal scrollbar and hiding buttons. The Sort by/Group by/Profile/Membership block and the Power, Propagation mode and Satellite name groups are now shifted one column to the left, DARC DOK sits to the right of Satellite name, OK/Cancel/Help line up under the IOTA column with Clear/Save/Load under DARC DOK, and the window is widened to fit</li>
     </ul>    <li>(143)x</li><ul>
     <li>BandMap:Fix: a worked station in the Band Map could fail to get its " *" mark even though Contest Window/New QSO correctly flagged it as a DUPE. Root cause: TdmData.IsCallWorkedInContest (added in (143)w) required the QSO's stored contestname to exactly match the Contest window's current contest name field, but the actual dupe authority used everywhere else (WkdCall/CheckDupe) never looks at contestname at all - it only checks a "qsodate >= Dupe check from" date window. Any QSO whose stored contestname differed from what's currently in the Contest name field (a multi-day contest whose name carries that day's date, a renamed/retyped contest name, an imported log entry, etc.) was silently treated as "not worked" by the Band Map while still being a real dupe everywhere else. IsCallWorkedInContest now mirrors WkdCall's own date-range rule exactly (same "Dupe check from" date, no contestname filter), so the Band Map's " *" marking can no longer disagree with what Contest Window/New QSO already call a dupe</li>

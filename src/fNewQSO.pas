@@ -2608,6 +2608,9 @@ begin
              end;
     RepStart := index; //for possibly reply creation
 
+    //release below to debug print the udp datagram
+    //frmMonWsjtx.BufDebug('Raw: ',Buf);
+
     if dmData.DebugLevel>=1 then Writeln('-----------------------decode start---------------------------------');
     if dmData.DebugLevel>=1 then Write('Header position:',index);
     MoveIndex(4);  // skip QT header
@@ -2763,13 +2766,13 @@ begin
             begin
              if (call <> edtCall.Text) then
               Begin
-               if (DiffCalls < 3) then
-                  inc( DiffCalls )
-                else
+               if (DiffCalls > 2) or (WsjtxMode='JTTY') then
                  Begin
                   GetCallInfo(call,WsjtxMode,rstS);
                   DiffCalls := 0;
-                 end;
+                 end
+                else
+                  inc( DiffCalls );
               end
              else //same calls
                  DiffCalls := 0;
