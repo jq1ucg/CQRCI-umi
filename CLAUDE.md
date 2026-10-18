@@ -65,3 +65,25 @@ Fork last fully synced to upstream `ad8b830`; since then applied (merged as PR #
 Decided 2026-09-29 by the user: SKIP `9ffde7c` (callbook UTF-8), `2becfb4` remainder (fMain layout) and `0a0c6e6` (-r startup refactor); also skip `9c08860` remainder (74 debug-substitution lines + raw UDP hex dump: user rule = no debug-code updates if they slow execution). Do not re-propose these unless upstream changes them again or the user asks. Next sync: only look at upstream commits newer than `9c08860` (2026-09-26).
 Upstream changelog numbers "(145)", fork uses "(143)". Re-fetch: `git remote add upstream https://github.com/OH1KH/CqrlogImproved.git && git fetch upstream devel`.
 Headless WSJT-UDP test: /tmp scripts were throwaway; method = send QDataStream Status (type 1) packets to 127.0.0.1:2237 after File > Remote mode for wsjt; count packets until Call field fills (FT8 = 4, JTTY = 1 after this change).
+
+## Upstream sync round 2 (applied 2026-10-18, build 25, `(143)za`; upstream head seen: `c9410b8` 2026-10-16)
+
+Applied: `e573ee6` (dUtils + help only; mode files move to `~/.config/cqrlog/mode_files`, verified migration keeps customised content), `0d41ac5` (Group edit repeatable + fMain refresh clears status panel; verified two consecutive group edits without reopening), `c9410b8` dData part only (verified: total distance 9359 km vs 28077 km before with 1 valid + 3 bad-locator QSOs).
+Skipped by decision: `cd91f66` (QSO-list Profile/Distance menu rework, conflicts with fork fMain rework), `167e819` (PDF), `e573ee6` fNewQSO hunk (WSJT debug only), `c9410b8` fMain/help hunks (fork already restructured; help depends on `cd91f66`). Next sync: only look at upstream commits newer than `c9410b8`.
+Test tip: per-log config lives in DB table `cqrlog_config` (column `config_file`) and overwrites `~/.config/cqrlog/1cqrlog.cfg` at log open - edit the DB row (not the file) to change settings headlessly, and set `[Station] Call` to avoid the "New empty log" notice.
+
+## Workflow conventions (user-established; follow unless told otherwise)
+
+- Branch: develop only on `claude/cqrlog-improved-devel-sync-3jikux`. Flow: implement -> `lazbuild --ws=qt6 -B cqrlog.lpi` (expect 0 errors, 34 warnings) -> verify under Xvfb where feasible -> bump `cBUILD`/`cBUILD_DATE` in `src/uVersion.pas` + add a `src/changelog.html` entry (fork numbering `(143)x`, newest on top) -> commit -> push.
+- Create a PR and squash-merge ONLY on an explicit "マージ"/"マージせよ". Afterwards: `git fetch origin main && git reset --hard origin/main && git push --force-with-lease origin <branch>`. A PR carries every unmerged commit on the branch (mention it to the user).
+- Local pull instructions for the user's machine (ao@orangepi5pro, ~/src/CQRCI) use `git fetch` + `git checkout <branch>` + `git reset --hard origin/<branch>` (never plain `git pull`; the branch is force-pushed). Their local `main` once diverged (23 vs 2 commits); never touch it unasked.
+- Design questions (behaviour choices, risk trade-offs): present options/tables in Japanese and wait for the user's pick; record open decisions in this file.
+- User rule: skip debug-code-only updates if they could slow execution.
+- Reply in Japanese, concise; summarise quantitatively when asked (line counts, conflicts, build result, measured behaviour).
+
+## Test-environment gotchas learned (details in DEVENV.md §7 and tools/setup-qt6-headless-devenv.sh)
+
+- Container restarts kill MariaDB and Xvfb: `service mariadb start; rm -f /tmp/.X99-lock; Xvfb :99 -screen 0 1400x900x24 &` (or re-run the setup script). `share/` (untracked, needed at runtime: images, ctyfiles...) must be recreated from the repo root dirs and `rm -rf share` before committing.
+- Never `pkill -f cqrlog` (kills your own shell); use `pkill -x cqrlog`. Renaming the binary triggers a "several copies using different names" dialog: swap the file in place instead. Launching twice also triggers it.
+- Headless click path: Open log (310,262) -> close "New log" notice (1009,236) -> File menu (40,28) -> "Remote mode for wsjt" (110,142); WSJT monitor window then covers New QSO (move it to 840,480). Window menu (132,28) -> QSO list (156,269) -> Filter menu (122,28) -> Create (150,49).
+- Python pitfall: `open(p,'w').write(open(p).read()...)` truncates the file first; read into a variable before writing.
