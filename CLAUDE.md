@@ -66,10 +66,10 @@ Decided 2026-09-29 by the user: SKIP `9ffde7c` (callbook UTF-8), `2becfb4` remai
 Upstream changelog numbers "(145)", fork uses "(143)". Re-fetch: `git remote add upstream https://github.com/OH1KH/CqrlogImproved.git && git fetch upstream devel`.
 Headless WSJT-UDP test: /tmp scripts were throwaway; method = send QDataStream Status (type 1) packets to 127.0.0.1:2237 after File > Remote mode for wsjt; count packets until Call field fills (FT8 = 4, JTTY = 1 after this change).
 
-## Upstream sync round 2 (applied 2026-10-18, build 25, `(143)za`; upstream head seen: `c9410b8` 2026-10-16)
+## Upstream sync round 2 (applied and MERGED 2026-10-18 as PR #29 = `6a00d7c`, build 25, `(143)za`; upstream head seen: `c9410b8` 2026-10-16)
 
 Applied: `e573ee6` (dUtils + help only; mode files move to `~/.config/cqrlog/mode_files`, verified migration keeps customised content), `0d41ac5` (Group edit repeatable + fMain refresh clears status panel; verified two consecutive group edits without reopening), `c9410b8` dData part only (verified: total distance 9359 km vs 28077 km before with 1 valid + 3 bad-locator QSOs).
-Skipped by decision: `cd91f66` (QSO-list Profile/Distance menu rework, conflicts with fork fMain rework), `167e819` (PDF), `e573ee6` fNewQSO hunk (WSJT debug only), `c9410b8` fMain/help hunks (fork already restructured; help depends on `cd91f66`). Next sync: only look at upstream commits newer than `c9410b8`.
+Skipped by decision: `cd91f66` (QSO-list Profile/Distance menu rework, conflicts with fork fMain rework), `167e819` (PDF), `e573ee6` fNewQSO hunk (WSJT debug only), `c9410b8` fMain/help hunks (fork already restructured; help depends on `cd91f66`). Round 3 (2026-10-19, build 26, `(143)zb`): only `278dd79` (WS Suite contest exchange: `Pos('WS',RemoteName)=1`, one line applied by hand because upstream context uses `wsjtdebug`; no GUI test, truth-table checked). Next sync: only look at upstream commits newer than `278dd79` (2026-10-18); nothing pending. User-facing note given: first start moves the 4 mode-conversion files into `~/.config/cqrlog/mode_files/` (advise a backup of `~/.config/cqrlog`).
 Test tip: per-log config lives in DB table `cqrlog_config` (column `config_file`) and overwrites `~/.config/cqrlog/1cqrlog.cfg` at log open - edit the DB row (not the file) to change settings headlessly, and set `[Station] Call` to avoid the "New empty log" notice.
 
 ## Workflow conventions (user-established; follow unless told otherwise)

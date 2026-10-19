@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)za</li><ul>
+    <li>(143)zb</li><ul>
+    <li>Contest:Fix: receive contest exchanges also from WS-suite (without WSJT-X compatibility mode checked): the remote-name test now accepts any name starting with 'WS' instead of containing 'WSJT' (upstream OH1KH 278dd79)</li>
+    </ul>    <li>(143)za</li><ul>
     <li>ADIF:Mode conversion: Fix: mode conversion files (submode_mode.txt, import_mode.txt, exception_mode.txt, README_modefiles) are moved to their own subdirectory ~/.config/cqrlog/mode_files for easier find and access; existing files are moved there automatically at start (upstream OH1KH e573ee6, dUtils + help only; its WSJT debug-print part is not taken)</li>
     <li>Group edit:Fix: Group Edit to filtered qsos can now be repeated without closing/reopening the Group edit window; window actions are slightly changed (no effect to usage); QSO list refresh also clears the selection status panel (upstream OH1KH 0d41ac5)</li>
     <li>QSOList:Fix: distance statistics (longest/total distance) no longer add a stale distance from the previous record when a QSO has a missing or invalid locator (dData part of upstream OH1KH c9410b8)</li>
