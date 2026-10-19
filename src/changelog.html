@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zb</li><ul>
+    <li>(143)zc</li><ul>
+    <li>Callbook:Database update:Fix: UTF8 operations - callbook data (names etc. with emoji or other multi-byte characters) was cut with byte-based copy() before the update of cqrlog_main, which could leave half a character and make the SQL update fail; now cut with UTF8copy and update errors are shown instead of aborting silently. Cancel button of the update window is centered/anchored, 'Really update ALL' text tells it starts in 5 seconds. SQL print stays behind the debug level (upstream OH1KH dca4c14; debug-gated prints in dLogUpload.pas included)</li>
+    </ul>    <li>(143)zb</li><ul>
     <li>Contest:Fix: receive contest exchanges also from WS-suite (without WSJT-X compatibility mode checked): the remote-name test now accepts any name starting with 'WS' instead of containing 'WSJT' (upstream OH1KH 278dd79)</li>
     </ul>    <li>(143)za</li><ul>
     <li>ADIF:Mode conversion: Fix: mode conversion files (submode_mode.txt, import_mode.txt, exception_mode.txt, README_modefiles) are moved to their own subdirectory ~/.config/cqrlog/mode_files for easier find and access; existing files are moved there automatically at start (upstream OH1KH e573ee6, dUtils + help only; its WSJT debug-print part is not taken)</li>
