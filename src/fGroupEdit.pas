@@ -183,7 +183,7 @@ var
       dmData.trQ.Rollback;
       dmData.trQ.StartTransaction;                                 //202060709-oh1kh: See below comments and this line
 {      if new_pfx <> pfx then
-        dmData.Q.SQL.Text := 'update cqrlog_main set '+sql+',dxcc_ref='+ QuotedStr(new_pfx)+
+        dmData.Q.SQL.Text := 'update cqrlog_main set '+sql+',dxcc_ref='+ QuotedSqlStr(new_pfx)+
                              ' where id_cqrlog_main='+IntToStr(idx)
       else
         dmData.Q.SQL.Text := 'update cqrlog_main set '+sql+' where id_cqrlog_main='+IntToStr(idx);
@@ -242,7 +242,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'qsodate='+QuotedStr(cmbValue.Text)
+           sql := 'qsodate='+QuotedSqlStr(cmbValue.Text)
          end;
      1 : begin
            if not dmUtils.IsTimeOK(cmbValue.Text) then
@@ -251,7 +251,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'time_on='+QuotedStr(cmbValue.Text)
+           sql := 'time_on='+QuotedSqlStr(cmbValue.Text)
          end;
      2 : begin
            if not dmUtils.IsTimeOK(cmbValue.Text) then
@@ -260,12 +260,12 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'time_off='+QuotedStr(cmbValue.Text)
+           sql := 'time_off='+QuotedSqlStr(cmbValue.Text)
          end;
      3 : begin
            if cmbValue.Text <> '' then
            begin
-             sql := 'callsign='+QuotedStr(UpperCase(cmbValue.text))
+             sql := 'callsign='+QuotedSqlStr(UpperCase(cmbValue.text))
            end
          end;
      4 : begin
@@ -275,7 +275,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'freq='+cmbValue.Text+', band='+QuotedStr(dmUtils.GetBandFromFreq(cmbValue.Text))
+           sql := 'freq='+cmbValue.Text+', band='+QuotedSqlStr(dmUtils.GetBandFromFreq(cmbValue.Text))
          end;
      5 : begin
            if not dmUtils.IsModeOK(cmbValue.Text) then
@@ -284,7 +284,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'mode='+QuotedStr(cmbValue.Text)
+           sql := 'mode='+QuotedSqlStr(cmbValue.Text)
          end;
      6 : begin
            if (cmbValue.Text='') then
@@ -293,7 +293,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'rst_s='+QuotedStr(cmbValue.Text)
+           sql := 'rst_s='+QuotedSqlStr(cmbValue.Text)
          end;
      7 : begin
            if (cmbValue.Text='') then
@@ -302,13 +302,13 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'rst_r='+QuotedStr(cmbValue.Text)
+           sql := 'rst_r='+QuotedSqlStr(cmbValue.Text)
          end;
      8 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear name field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'name='+QuotedStr(cmbValue.Text)
+           sql := 'name='+QuotedSqlStr(cmbValue.Text)
          end;
      9 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear QTH field?',
@@ -317,11 +317,11 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'qth='+QuotedStr(cmbValue.Text)
+           sql := 'qth='+QuotedSqlStr(cmbValue.Text)
          end;
     10 : begin
            if (cmbValue.Text<>'') then
-             sql := 'pwr='+QuotedStr(UpperCase(cmbValue.Text))
+             sql := 'pwr='+QuotedSqlStr(UpperCase(cmbValue.Text))
          end;
     11 : begin
            if not (TryStrToInt(cmbValue.Text,zone) and (zone > 0) and (zone < 76)) then
@@ -348,7 +348,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'county='+QuotedStr(cmbValue.Text)
+           sql := 'county='+QuotedSqlStr(cmbValue.Text)
          end;
     14 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear State field?',
@@ -357,7 +357,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'state='+QuotedStr(UpperCase(cmbValue.Text))
+           sql := 'state='+QuotedSqlStr(UpperCase(cmbValue.Text))
          end;
 
     15 : begin
@@ -367,7 +367,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'award='+QuotedStr(cmbValue.Text)
+           sql := 'award='+QuotedSqlStr(cmbValue.Text)
          end;
     16 : begin
            if not ((cmbValue.Text <> '') and dmUtils.IsIOTAOK(cmbValue.Text)) then
@@ -376,7 +376,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'iota='+QuotedStr(UpperCase(cmbValue.Text))
+           sql := 'iota='+QuotedSqlStr(UpperCase(cmbValue.Text))
          end;
     17 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear Comment to QSO field?',
@@ -385,7 +385,7 @@ begin
              cmbValue.SetFocus;
              exit
            end;
-           sql := 'remarks='+QuotedStr(cmbValue.Text)
+           sql := 'remarks='+QuotedSqlStr(cmbValue.Text)
           end;
      18 : begin
           if (cmbValue.Text <> '') then
@@ -406,7 +406,7 @@ begin
               exit
             end
            end;
-            sql := 'my_loc='+QuotedStr(cmbValue.Text)
+            sql := 'my_loc='+QuotedSqlStr(cmbValue.Text)
           end;
    19 : begin
           if (cmbValue.Text <> '') then
@@ -427,7 +427,7 @@ begin
               exit
             end
           end;
-          sql := 'loc='+QuotedStr(cmbValue.Text)
+          sql := 'loc='+QuotedSqlStr(cmbValue.Text)
         end;
    20 : begin
           sql := 'profile=' + IntToStr(dmData.GetNRFromProfile(cmbValue.Text))
@@ -439,7 +439,7 @@ begin
             cmbValue.SetFocus;
             exit
           end;
-          sql := 'qsl_via='+QuotedStr(UpperCase(cmbValue.Text))
+          sql := 'qsl_via='+QuotedSqlStr(UpperCase(cmbValue.Text))
         end;
    22 : begin
           if (cmbValue.ItemIndex=0) and (Application.MessageBox('Do you really want to clear QSL_S field?'
@@ -451,10 +451,10 @@ begin
           end;
           if (cmbValue.Text <> '') then
            begin
-           sql := 'qsl_s='+QuotedStr(cmbValue.Text);
+           sql := 'qsl_s='+QuotedSqlStr(cmbValue.Text);
            if Application.MessageBox('Do you also want to set QSLS_DATE to current date?',
              'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) = idYes then
-               sql:=sql+',qsls_date='+ QuotedStr(dmUtils.MyDateToStr(now));
+               sql:=sql+',qsls_date='+ QuotedSqlStr(dmUtils.MyDateToStr(now));
            end
           else
            sql := 'qsl_s="",qsls_date=null'
@@ -467,7 +467,7 @@ begin
             exit
           end;
           if (cmbValue.Text<>'') then
-            sql := 'qsls_date='+QuotedStr(cmbValue.Text)
+            sql := 'qsls_date='+QuotedSqlStr(cmbValue.Text)
            else
             if ClearDate then
                          sql := 'qsls_date=null';
@@ -482,10 +482,10 @@ begin
           end;
           if (cmbValue.Text <> '') then
            begin
-           sql := 'qsl_r='+QuotedStr(cmbValue.Text);
+           sql := 'qsl_r='+QuotedSqlStr(cmbValue.Text);
            if Application.MessageBox('Do you also want to set QSLR_DATE to current date?',
              'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) = idYes then
-               sql:=sql+',qslr_date='+ QuotedStr(dmUtils.MyDateToStr(now));
+               sql:=sql+',qslr_date='+ QuotedSqlStr(dmUtils.MyDateToStr(now));
            end
           else
            sql := 'qsl_r="",qslr_date=null'
@@ -498,15 +498,15 @@ begin
             exit
           end;
           if (cmbValue.Text<>'') then
-            sql := 'qslr_date='+QuotedStr(cmbValue.Text)
+            sql := 'qslr_date='+QuotedSqlStr(cmbValue.Text)
            else
             if ClearDate then
                          sql := 'qslr_date=null'
         end;
    26 : begin
           if cmbValue.Text = 'Y' then
-            sql := 'lotw_qsls='+QuotedStr(cmbValue.Text)+',lotw_qslsdate='+
-                   QuotedStr(dmUtils.MyDateToStr(now))
+            sql := 'lotw_qsls='+QuotedSqlStr(cmbValue.Text)+',lotw_qslsdate='+
+                   QuotedSqlStr(dmUtils.MyDateToStr(now))
           else
             sql := 'lotw_qsls="",lotw_qslsdate=null'
         end;
@@ -518,13 +518,13 @@ begin
             exit
           end
           else
-            sql := 'lotw_qsls='+QuotedStr('Y')+',lotw_qslsdate='+
-                   QuotedStr(cmbValue.Text)
+            sql := 'lotw_qsls='+QuotedSqlStr('Y')+',lotw_qslsdate='+
+                   QuotedSqlStr(cmbValue.Text)
         end;
    28 : begin
           if cmbValue.Text = 'L' then
-            sql := 'lotw_qslr='+QuotedStr(cmbValue.Text)+',lotw_qslrdate='+
-                   QuotedStr(dmUtils.MyDateToStr(now))
+            sql := 'lotw_qslr='+QuotedSqlStr(cmbValue.Text)+',lotw_qslrdate='+
+                   QuotedSqlStr(dmUtils.MyDateToStr(now))
           else
             sql := 'lotw_qslr="",lotw_qslrdate=null'
         end;
@@ -537,13 +537,13 @@ begin
             exit
           end
           else
-            sql := 'lotw_qslr='+QuotedStr('L')+',lotw_qslrdate='+
-                   QuotedStr(cmbValue.Text)
+            sql := 'lotw_qslr='+QuotedSqlStr('L')+',lotw_qslrdate='+
+                   QuotedSqlStr(cmbValue.Text)
         end;
    30 : begin
           if cmbValue.Text = 'Y' then
-            sql := 'eqsl_qsl_sent='+QuotedStr(cmbValue.Text)+',eqsl_qslsdate='+
-                   QuotedStr(dmUtils.MyDateToStr(now))
+            sql := 'eqsl_qsl_sent='+QuotedSqlStr(cmbValue.Text)+',eqsl_qslsdate='+
+                   QuotedSqlStr(dmUtils.MyDateToStr(now))
           else
             sql := 'eqsl_qsl_sent="",eqsl_qslsdate=null'
         end;
@@ -555,13 +555,13 @@ begin
             exit
           end
           else
-            sql := 'eqsl_qsl_sent='+QuotedStr('Y')+',eqsl_qslsdate='+
-                   QuotedStr(cmbValue.Text)
+            sql := 'eqsl_qsl_sent='+QuotedSqlStr('Y')+',eqsl_qslsdate='+
+                   QuotedSqlStr(cmbValue.Text)
         end;
    32 : begin
           if cmbValue.Text = 'E' then
-            sql := 'eqsl_qsl_rcvd='+QuotedStr(cmbValue.Text)+',eqsl_qslrdate='+
-                   QuotedStr(dmUtils.MyDateToStr(now))
+            sql := 'eqsl_qsl_rcvd='+QuotedSqlStr(cmbValue.Text)+',eqsl_qslrdate='+
+                   QuotedSqlStr(dmUtils.MyDateToStr(now))
           else
             sql := 'eqsl_qsl_rcvd="",eqsl_qslrdate=null'
         end;
@@ -573,38 +573,38 @@ begin
             exit
           end
           else
-            sql := 'eqsl_qsl_rcvd='+QuotedStr('E')+',eqsl_qslrdate='+
-                   QuotedStr(cmbValue.Text)
+            sql := 'eqsl_qsl_rcvd='+QuotedSqlStr('E')+',eqsl_qslrdate='+
+                   QuotedSqlStr(cmbValue.Text)
         end;
    34 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear Contest name field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'contestname='+QuotedStr(ExtractWord(1,cmbValue.Text,['|']));
+           sql := 'contestname='+QuotedSqlStr(ExtractWord(1,cmbValue.Text,['|']));
          end;
    35 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear Propagation mode field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'prop_mode='+QuotedStr(ExtractWord(1,cmbValue.Text,['|']));
+           sql := 'prop_mode='+QuotedSqlStr(ExtractWord(1,cmbValue.Text,['|']));
          end;
    36 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear Satellite field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'satellite='+QuotedStr(ExtractWord(1,cmbValue.Text,['|']));
+           sql := 'satellite='+QuotedSqlStr(ExtractWord(1,cmbValue.Text,['|']));
          end;
    37 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear Operator field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'operator='+QuotedStr(cmbValue.Text)
+           sql := 'operator='+QuotedSqlStr(cmbValue.Text)
          end;
    38 : begin
            if (cmbValue.Text='') and (Application.MessageBox('Do you really want to clear DOK field?',
               'Question ...',mb_YesNo+mb_IconQuestion+mb_DefButton2) in [idNo, idCancel]) then
              exit;
-           sql := 'dok='+QuotedStr(cmbValue.Text)
+           sql := 'dok='+QuotedSqlStr(cmbValue.Text)
          end;
 
   end;

@@ -1475,26 +1475,26 @@ begin
                  'rst_s,rst_r,name,qth,qsl_s,qsl_r,qsl_via,iota,pwr,itu,waz,loc,my_loc,'+
                  'county,award,pota,remarks,adif,idcall,state,qso_dxcc,band,profile,cont,club_nr1,'+
                  'club_nr2,club_nr3,club_nr4,club_nr5, prop_mode, satellite, rxfreq, srx, stx,'+
-                 'srx_string, stx_string, contestname, dok, operator) values('+QuotedStr(qsodate) +
-                 ','+QuotedStr(time_on)+','+QuotedStr(time_off)+
-                 ','+QuotedStr(call)+','+FloatToStr(freq)+
-                 ','+QuotedStr(mode)+','+QuotedStr(rst_s)+
-                 ','+QuotedStr(rst_r)+','+QuotedStr(trim(stn_name))+
-                 ','+QuotedStr(trim(qth))+','+QuotedStr(qsl_s)+
-                 ','+QuotedStr(qsl_r)+','+QuotedStr(qsl_via)+
-                 ','+QuotedStr(iota)+','+QuotedStr(pwr)+
+                 'srx_string, stx_string, contestname, dok, operator) values('+QuotedSqlStr(qsodate) +
+                 ','+QuotedSqlStr(time_on)+','+QuotedSqlStr(time_off)+
+                 ','+QuotedSqlStr(call)+','+FloatToStr(freq)+
+                 ','+QuotedSqlStr(mode)+','+QuotedSqlStr(rst_s)+
+                 ','+QuotedSqlStr(rst_r)+','+QuotedSqlStr(trim(stn_name))+
+                 ','+QuotedSqlStr(trim(qth))+','+QuotedSqlStr(qsl_s)+
+                 ','+QuotedSqlStr(qsl_r)+','+QuotedSqlStr(qsl_via)+
+                 ','+QuotedSqlStr(iota)+','+QuotedSqlStr(pwr)+
                  ','+sITU+','+sWAZ+
                     //here we make final check that for now on locator writing format is by std in database
-                 ','+QuotedStr(dmUtils.StdFormatLocator(loc))+','+QuotedStr(dmUtils.StdFormatLocator(my_loc))+
-                 ','+QuotedStr(trim(county))+',' + QuotedStr(trim(award)) + ',' + QuotedStr(trim(pota)) + ','+QuotedStr(trim(remarks))+
-                 ','+IntToStr(adif)+','+ QuotedStr(idcall) + ','+ QuotedStr(state) +','+IntToStr(changed)+
-                 ','+QuotedStr(band)+','+ IntToStr(profile) +','+QuotedStr(cont)+
-                 ','+QuotedStr(nclub1)+','+QuotedStr(nclub2)+','+QuotedStr(nclub3)+
-                 ','+QuotedStr(nclub4)+','+QuotedStr(nclub5)+','+QuotedStr(PropMode)+','+QuotedStr(Satellite)+','+rx_freq+
-                 ','+QuotedStr(srx)+','+QuotedStr(stx)+','+QuotedStr(srx_string)+','+QuotedStr(stx_string)+','+QuotedStr(contestname)+
-                 ','+QuotedStr(dok);
+                 ','+QuotedSqlStr(dmUtils.StdFormatLocator(loc))+','+QuotedSqlStr(dmUtils.StdFormatLocator(my_loc))+
+                 ','+QuotedSqlStr(trim(county))+',' + QuotedSqlStr(trim(award)) + ',' + QuotedSqlStr(trim(pota)) + ','+QuotedSqlStr(trim(remarks))+
+                 ','+IntToStr(adif)+','+ QuotedSqlStr(idcall) + ','+ QuotedSqlStr(state) +','+IntToStr(changed)+
+                 ','+QuotedSqlStr(band)+','+ IntToStr(profile) +','+QuotedSqlStr(cont)+
+                 ','+QuotedSqlStr(nclub1)+','+QuotedSqlStr(nclub2)+','+QuotedSqlStr(nclub3)+
+                 ','+QuotedSqlStr(nclub4)+','+QuotedSqlStr(nclub5)+','+QuotedSqlStr(PropMode)+','+QuotedSqlStr(Satellite)+','+rx_freq+
+                 ','+QuotedSqlStr(srx)+','+QuotedSqlStr(stx)+','+QuotedSqlStr(srx_string)+','+QuotedSqlStr(stx_string)+','+QuotedSqlStr(contestname)+
+                 ','+QuotedSqlStr(dok);
   if (Op <> '') then
-     Q.SQL.Text := Q.SQL.Text+','+QuotedStr(Op)+')'
+     Q.SQL.Text := Q.SQL.Text+','+QuotedSqlStr(Op)+')'
   else
      Q.SQL.Text := Q.SQL.Text+', NULL)';
   if fDebugLevel >=1 then
@@ -1571,25 +1571,25 @@ begin
 
   dok  := UpperCase(copy(dok,1,12));
   cont := UpperCase(copy(cont,1,2));
-  qth  := copy(qth,1,60);
+  qth  := UTF8Copy(qth,1,60);
   qsodate := (FormatDateTime('YYYY-MM-DD',date));
-  Q.SQL.Text := 'UPDATE cqrlog_main set qsodate = '+ QuotedStr(qsodate) +', time_on = '+QuotedStr(time_on) +
-           ', time_off = ' + QuotedStr(time_off) + ', callsign = '+QuotedStr(call) +
-           ', freq = ' + FloatToStr(freq) + ', mode = ' + QuotedStr(mode) +
-           ', rst_s = ' + QuotedStr(rst_s) + ', rst_r = ' + QuotedStr(rst_r)+ ', qsl_s = '+QuotedStr(qsl_s)+
-           ', qsl_r =' + QuotedStr(qsl_r) + ', qsl_via = ' + QuotedStr(qsl_via) + ', iota = ' + QuotedStr(iota)+
-           ', pwr = ' + QuotedStr(pwr) + ', waz = ' + sWAZ +
-           ', itu = ' + sITU + ', loc = ' + QuotedStr(loc) +
-           ', my_loc = ' + QuotedStr(my_loc) + ', county = ' + QuotedStr(county) +
-           ', remarks = ' + QuotedStr(Trim(remarks)) + ', adif = ' + IntToStr(adif) +
-           ', qso_dxcc = '+ IntToStr(changed) + ', name = ' +QuotedStr(Trim(stn_name)) +
-           ', qth = ' + QuotedStr(Trim(qth)) + ', award = ' + QuotedStr(award) + ', pota = ' + QuotedStr(Trim(pota)) +', band = ' + QuotedStr(band) +
-           ', profile = ' + IntToStr(profile) + ', idcall = ' + QuotedStr(idcall) + ', state=' + QuotedStr(state) +
-           ', cont = ' + QuotedStr(cont)+ ', prop_mode = ' + QuotedStr(PropMode) + ', satellite = ' + QuotedStr(Satellite)+
-           ', rxfreq = ' + rx_freq + ', stx = ' + QuotedStr(stx)+ ', stx_string = ' + QuotedStr(stx_string) + ', srx = ' + QuotedStr(srx)+
-           ', srx_string = ' + QuotedStr(srx_string) + ', contestname = ' + QuotedStr(contestname) + ', dok = ' + QuotedStr(dok);
+  Q.SQL.Text := 'UPDATE cqrlog_main set qsodate = '+ QuotedSqlStr(qsodate) +', time_on = '+QuotedSqlStr(time_on) +
+           ', time_off = ' + QuotedSqlStr(time_off) + ', callsign = '+QuotedSqlStr(call) +
+           ', freq = ' + FloatToStr(freq) + ', mode = ' + QuotedSqlStr(mode) +
+           ', rst_s = ' + QuotedSqlStr(rst_s) + ', rst_r = ' + QuotedSqlStr(rst_r)+ ', qsl_s = '+QuotedSqlStr(qsl_s)+
+           ', qsl_r =' + QuotedSqlStr(qsl_r) + ', qsl_via = ' + QuotedSqlStr(qsl_via) + ', iota = ' + QuotedSqlStr(iota)+
+           ', pwr = ' + QuotedSqlStr(pwr) + ', waz = ' + sWAZ +
+           ', itu = ' + sITU + ', loc = ' + QuotedSqlStr(loc) +
+           ', my_loc = ' + QuotedSqlStr(my_loc) + ', county = ' + QuotedSqlStr(county) +
+           ', remarks = ' + QuotedSqlStr(Trim(remarks)) + ', adif = ' + IntToStr(adif) +
+           ', qso_dxcc = '+ IntToStr(changed) + ', name = ' +QuotedSqlStr(Trim(stn_name)) +
+           ', qth = ' + QuotedSqlStr(Trim(qth)) + ', award = ' + QuotedSqlStr(award) + ', pota = ' + QuotedSqlStr(Trim(pota)) +', band = ' + QuotedSqlStr(band) +
+           ', profile = ' + IntToStr(profile) + ', idcall = ' + QuotedSqlStr(idcall) + ', state=' + QuotedSqlStr(state) +
+           ', cont = ' + QuotedSqlStr(cont)+ ', prop_mode = ' + QuotedSqlStr(PropMode) + ', satellite = ' + QuotedSqlStr(Satellite)+
+           ', rxfreq = ' + rx_freq + ', stx = ' + QuotedSqlStr(stx)+ ', stx_string = ' + QuotedSqlStr(stx_string) + ', srx = ' + QuotedSqlStr(srx)+
+           ', srx_string = ' + QuotedSqlStr(srx_string) + ', contestname = ' + QuotedSqlStr(contestname) + ', dok = ' + QuotedSqlStr(dok);
   if (Op <> '') then
-    Q.SQL.Text := Q.SQL.Text+', operator = ' + QuotedStr(Op)
+    Q.SQL.Text := Q.SQL.Text+', operator = ' + QuotedSqlStr(Op)
   else
     Q.SQL.Text := Q.SQL.Text+', operator = NULL';
   Q.SQL.Text := Q.SQL.Text+' where id_cqrlog_main = ' + IntToStr(idx);
@@ -1614,7 +1614,7 @@ const
   C_INS = 'insert into notes (callsign, longremarks) values (%s, %s)';
   C_UPD = 'update notes set longremarks = %s where callsign = %s';
 begin
-  text := Trim(text);
+  text := UTF8Copy(Trim(text),1,256);   //notes.longremarks is varchar(256) characters; TMemo.MaxLength is not enforced on Qt6
   if fDebugLevel >=1 then Writeln('Note:',text);
   qComment.Close;
   if trComment.Active then trComment.Rollback;
@@ -1638,12 +1638,12 @@ begin
     if qComment.Fields[0].IsNull then
     begin
       qComment.Close;
-      qComment.SQL.Text := Format(C_INS, [QuotedStr(call), QuotedStr(text)]);
+      qComment.SQL.Text := Format(C_INS, [QuotedSqlStr(call), QuotedSqlStr(text)]);
       qComment.ExecSQL
     end
     else begin
       qComment.Close;
-      qComment.SQL.Text := Format(C_UPD, [QuotedStr(text), QuotedStr(call)]);
+      qComment.SQL.Text := Format(C_UPD, [QuotedSqlStr(text), QuotedSqlStr(call)]);
       qComment.ExecSQL
     end
   except

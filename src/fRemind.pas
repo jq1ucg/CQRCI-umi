@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
-  ExtCtrls, StdCtrls, maskedit, LCLtype;
+  ExtCtrls, StdCtrls, maskedit, LCLtype, LazUTF8;
 
 type
 
@@ -72,7 +72,7 @@ begin
   MAX_LINES         := 1;
   LINE_LENGTH       := 255;
   if (RemiMemo.Lines.Count = MAX_LINES) then
-    if(Key = #13) or (length(RemiMemo.Lines[MAX_LINES-1]) >= LINE_LENGTH ) then
+    if(Key = #13) or (UTF8Length(RemiMemo.Lines[MAX_LINES-1]) >= LINE_LENGTH ) then
       begin
         if not((Key = #08) or (Key = #127)) then Key := #0;        //del & BS ok
         Exit;

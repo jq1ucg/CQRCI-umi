@@ -27,60 +27,60 @@ type
 
 type TnewQSOEntry=record   //represents a new qso entry in the log
       st:longint; // number of items added;
-      BAND:string[l_BAND];
-      CALL:string[l_CALL];
-      CNTY:string[l_CNTY];
-      COMMENT:string[l_COMMENT];
-      CONT:string[l_CONT];
-      DXCC:string[l_DXCC];
-      EQSL_QSLRDATE:string[l_EQSL_QSLRDATE];
-      EQSL_QSLSDATE:string[l_EQSL_QSLSDATE];
-      EQSL_QSL_RCVD:string[l_EQSL_QSL_RCVD];
-      EQSL_QSL_SENT:string[l_EQSL_QSL_SENT];
-      FREQ:string[l_FREQ];
-      GRIDSQUARE:string[l_GRIDSQUARE];
-      IOTA:string[l_IOTA];
-      ITUZ:string[l_ITUZ];
-      LOTW_QSLRDATE:string[l_LOTW_QSLRDATE];
-      LOTW_QSLSDATE:string[l_LOTW_QSLSDATE];
-      LOTW_QSL_RCVD:string[l_LOTW_QSL_RCVD];
-      LOTW_QSL_SENT:string[l_LOTW_QSL_SENT];
-      MODE:string[l_MODE];
-      SUBMODE:string[l_SUBMODE]; //we need this while processing cqrmode
-      MY_GRIDSQUARE:string[l_MY_GRIDSQUARE];
-      NAME:string[l_NAME];
-      NOTES:string[l_NOTES];
-      PFX:string[l_PFX];
-      QSLMSG:string[l_QSLMSG];
-      QSLRDATE:string[l_QSLRDATE];
-      QSLSDATE:string[l_QSLSDATE];
-      QSL_RCVD:string[l_QSL_RCVD];
-      QSL_SENT:string[l_QSL_SENT];
-      QSL_VIA:string[l_QSL_VIA];
-      QSO_DATE:string[l_QSO_DATE];
-      QTH:string[l_QTH];
-      RST_RCVD:string[l_RST_RCVD];
-      RST_SENT:string[l_RST_SENT];
-      SRX:string[l_SRX];
-      SRX_STRING:string[l_SRX_STRING];
-      STX:string[l_STX];
-      STX_STRING:string[l_STX_STRING];
-      CONTEST_ID:string[l_CONTEST_ID];
-      DARC_DOK:string[l_DARC_DOK];
-      TIME_OFF:string[l_TIME_OFF];
-      TIME_ON:string[l_TIME_ON];
-      TX_PWR:string[l_TX_PWR];
-      EOH:string[l_EOH];
-      EOR:string[l_EOR];
-      APP_CQRLOG_QSLS:string[l_APP_CQRLOG_QSLS];
-      APP_CQRLOG_QSLR:string[l_APP_CQRLOG_QSLR];
-      APP_CQRLOG_PROFILE:string[l_APP_CQRLOG_PROFILE];
-      APP_CQRLOG_COUNTY:string[l_APP_CQRLOG_COUNTY];
-      APP_CQRLOG_DXCC:string[l_APP_CQRLOG_DXCC];
-      CQZ:string[l_CQZ];
-      STATE:string[l_STATE];
-      AWARD:string[l_AWARD];
-      POTA_REF:string[l_POTA_REF];
+      BAND:String;
+      CALL:String;
+      CNTY:String;
+      COMMENT:String;
+      CONT:String;
+      DXCC:String;
+      EQSL_QSLRDATE:String;
+      EQSL_QSLSDATE:String;
+      EQSL_QSL_RCVD:String;
+      EQSL_QSL_SENT:String;
+      FREQ:String;
+      GRIDSQUARE:String;
+      IOTA:String;
+      ITUZ:String;
+      LOTW_QSLRDATE:String;
+      LOTW_QSLSDATE:String;
+      LOTW_QSL_RCVD:String;
+      LOTW_QSL_SENT:String;
+      MODE:String;
+      SUBMODE:String; //we need this while processing cqrmode
+      MY_GRIDSQUARE:String;
+      NAME:String;
+      NOTES:String;
+      PFX:String;
+      QSLMSG:String;
+      QSLRDATE:String;
+      QSLSDATE:String;
+      QSL_RCVD:String;
+      QSL_SENT:String;
+      QSL_VIA:String;
+      QSO_DATE:String;
+      QTH:String;
+      RST_RCVD:String;
+      RST_SENT:String;
+      SRX:String;
+      SRX_STRING:String;
+      STX:String;
+      STX_STRING:String;
+      CONTEST_ID:String;
+      DARC_DOK:String;
+      TIME_OFF:String;
+      TIME_ON:String;
+      TX_PWR:String;
+      EOH:String;
+      EOR:String;
+      APP_CQRLOG_QSLS:String;
+      APP_CQRLOG_QSLR:String;
+      APP_CQRLOG_PROFILE:String;
+      APP_CQRLOG_COUNTY:String;
+      APP_CQRLOG_DXCC:String;
+      CQZ:String;
+      STATE:String;
+      AWARD:String;
+      POTA_REF:String;
       POWER:String[l_POWER];
       PROP_MODE : String[l_PROP_MODE];
       SAT_NAME : String[l_SAT_NAME];
@@ -205,6 +205,7 @@ function TfrmAdifImport.getNextAdifTag(var AdifRemaining,AdifTag,AdifData:string
 // AdifData - deliveres back the extracted ADIF information of the tag
 // make this more UTF8 compatible done
 var z,x:longint;
+    bz : longint;   //byte position for _INTL data (must not touch z, used below)
     CopyOfAdifRemaining:string;
     IntlPos : Integer;
     TagStrLen : String = '';
@@ -241,7 +242,22 @@ begin
     CopyOfAdifRemaining:=UTF8copy(CopyOfAdifRemaining,x+1,UTF8length(CopyOfAdifRemaining));
     z:=UTF8pos('<',CopyOfAdifRemaining);
     IntlPos:= UTF8pos('_INTL',upcase(AdifTag));
-    AdifData:=trim(UTF8copy(CopyOfAdifRemaining,1,AdifDataLen));
+    if IntlPos>0 then
+     begin
+      // _INTL data length is declared in BYTES (see dUtils SaveTag); fall back to the
+      // old character count when the byte count does not end at a tag/line boundary
+      // (files written by programs that count characters).
+      bz:=AdifDataLen;
+      while (bz>0) and (bz<Length(CopyOfAdifRemaining)) and ((Ord(CopyOfAdifRemaining[bz+1]) and $C0)=$80) do
+        Dec(bz);
+      tmp:=copy(CopyOfAdifRemaining,bz+1,1);
+      if (bz=AdifDataLen) and ((tmp='') or (tmp='<') or (tmp=#13) or (tmp=#10) or (tmp=' ') or (tmp=#9)) then
+        AdifData:=trim(copy(CopyOfAdifRemaining,1,AdifDataLen))
+       else
+        AdifData:=trim(UTF8copy(CopyOfAdifRemaining,1,AdifDataLen));
+     end
+    else
+      AdifData:=trim(UTF8copy(CopyOfAdifRemaining,1,AdifDataLen));
 
     //if LocalDbg then Write(' pos INTL:',i);
 
@@ -366,7 +382,7 @@ function TfrmAdifImport.fillTypeVariableWithTagData(h:longint;var data:string;va
 procedure TfrmAdifImport.initializeTypeVariable(var d:TnewQSOEntry);
 // fills the type with 0 values
 begin
-  fillchar(d,sizeof(d),0);
+  d := Default(TnewQSOEntry);   //record now holds managed strings (UTF-8 safe, character-limited by TrimDataLen)
 end;
 
 

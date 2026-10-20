@@ -164,8 +164,8 @@ begin
 
     for i:=0 to data.Count-1 do
     begin
-      Key   :=ExtractWord(1,data.Strings[i],['=']);
-      Value := ExtractWord(2,data.Strings[i],['=']);
+      Key   := copy(data.Strings[i],1,Pos('=',data.Strings[i])-1);
+      Value := copy(data.Strings[i],Pos('=',data.Strings[i])+1,MaxInt);
 
       if Key='file' then
         begin

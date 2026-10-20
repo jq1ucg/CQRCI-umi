@@ -119,7 +119,7 @@ begin
               NoneFound
           end
           else begin
-            sql := sql + ' where qsodate = '+ QuotedStr(edtText.Text);
+            sql := sql + ' where qsodate = '+ QuotedSqlStr(edtText.Text);
             if chkSortByDate.Checked then
               sql := sql + ' order by qsodate'
           end
@@ -139,11 +139,11 @@ begin
           else begin
             if chkInclude.Checked then
               if ((pos('%',edtText.Text)>0) or (pos('_',edtText.Text)>0)) then
-                    sql := sql + ' where callsign like '+ QuotedStr(edtText.Text)
+                    sql := sql + ' where callsign like '+ QuotedSqlStr(edtText.Text)
                   else
-                    sql := sql + ' where (callsign like ''%' + edtText.Text + '%'')'
+                    sql := sql + ' where (callsign like ' + QuotedSqlLikeStr('%' + edtText.Text + '%') + ')'
             else
-                    sql := sql + ' where callsign = '+ QuotedStr(edtText.Text);
+                    sql := sql + ' where callsign = '+ QuotedSqlStr(edtText.Text);
               if chkSortByDate.Checked then
                 sql := sql + ' order by qsodate'
           end
@@ -163,11 +163,11 @@ begin
           else begin
             if chkInclude.Checked then
              if ((pos('%',edtText.Text)>0) or (pos('_',edtText.Text)>0)) then
-                    sql := sql + ' where name like '+ QuotedStr(edtText.Text)
+                    sql := sql + ' where name like '+ QuotedSqlStr(edtText.Text)
                   else
-                    sql := sql + ' where (name like ''%' + edtText.Text + '%'')'
+                    sql := sql + ' where (name like ' + QuotedSqlLikeStr('%' + edtText.Text + '%') + ')'
             else
-              sql := sql + ' where name = '+ QuotedStr(edtText.Text);
+              sql := sql + ' where name = '+ QuotedSqlStr(edtText.Text);
             if chkSortByDate.Checked then
              sql := sql + ' order by qsodate'
           end
@@ -187,11 +187,11 @@ begin
           else begin
             if chkInclude.Checked then
              if ((pos('%',edtText.Text)>0) or (pos('_',edtText.Text)>0)) then
-                    sql := sql + ' where qth like '+ QuotedStr(edtText.Text)
+                    sql := sql + ' where qth like '+ QuotedSqlStr(edtText.Text)
                   else
-                    sql := sql + ' where (qth like ''%' + edtText.Text + '%'')'
+                    sql := sql + ' where (qth like ' + QuotedSqlLikeStr('%' + edtText.Text + '%') + ')'
             else
-              sql := sql + ' where qth = '+ QuotedStr(edtText.Text);
+              sql := sql + ' where qth = '+ QuotedSqlStr(edtText.Text);
             if chkSortByDate.Checked then
               sql := sql + ' order by qsodate'
           end

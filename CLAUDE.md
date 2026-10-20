@@ -59,6 +59,13 @@ false-positive risk in that scenario.
 Ask the user which of the above (or another approach) they want before
 touching `IsCallWorkedInContest`/`WkdCall` again.
 
+## UTF-8 audit of non-upstream code (2026-10-20): implemented in build 28 `(143)zd` and MERGED (2026-10-20); nothing pending
+
+Done: EditQSO qth UTF8Copy, ADIF import record -> String + `_INTL` length in bytes (fallback chars), notes 256-char cap, WSJT free text/reminder/StoreClubInfo/SpacesFromRight UTF-8 fixes, form upload `=` split, QRZ/QRZCQ/HamQTH credential encoding, GetTagValue entities + PtrInt, `QuotedSqlStr`/`QuotedSqlLikeStr` (dUtils) used in SaveQSO/EditQSO/SaveComment/fGroupEdit/fFilter/fSearch, call-alert command split-then-substitute, ShowUsrUrl $MODE/$FREQ swap + ungated debug prints. Verified under Xvfb: save/group edit/filter/note with `\`, `'`, Japanese; ADIF `_INTL` import (new 2/2 rows with full 15-char name, old build imported 0/2); unit tests for entity decode, padding, `_INTL` logic, alert args.
+Deliberately NOT done (user decision): #10 utf8mb4 migration (DB/connections stay `utf8`/utf8mb3: 4-byte emoji still rejected), #6 CW macro transliteration, #14 upload-path non-ASCII ADIF policy.
+Lesson: do NOT set `NO_BACKSLASH_ESCAPES` in sql_mode - FPC's MySQL param binding then produced empty strings (ADIF import inserted blank rows). Escape in the app instead. Also a helper variable clobbering (`z` in getNextAdifTag) broke import once: always run the ADIF import GUI test (File > Import > ADIF, dialog Import button at (884,324)) after touching fAdifImport.pas.
+Not fixed, noted: LIKE wildcards `%`/`_` typed by the user stay active; `ModeConvListsCreate` etc. untouched.
+
 ## Upstream (OH1KH/CqrlogImproved devel) sync status (closed out 2026-09-29)
 
 Fork last fully synced to upstream `ad8b830`; since then applied (merged as PR #27, build 24, `(143)z`): `39dfc36`, `3af21da`, `9fbb319`, `d16bc02` (JTTY mode), `03bfadd` (dData drop-view part only; dUtils Nick gating already in fork, lfm window position skipped) and ONLY the JTTY branch of `9c08860` (`if (DiffCalls > 2) or (WsjtxMode='JTTY')` in fNewQSO.pas). Already in fork: `956b859 3a2edff 18830cc 6898b04 49eb48a`, dData part of `2becfb4`. Nothing to take from `fc2a1b7 3664c62`.

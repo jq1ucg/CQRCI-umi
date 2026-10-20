@@ -362,11 +362,29 @@ end;
 var
   dmUtils: TdmUtils;
 
+// SQL string literals for user-typed text. FPC's QuotedStr only doubles the apostrophe, but in
+// MySQL/MariaDB's default mode a backslash also escapes (a note ending in '\' broke the statement).
+function QuotedSqlStr(const S: String): String;
+// Same for a LIKE pattern: '\' is LIKE's own escape character too, so a typed backslash is matched literally.
+// (% and _ typed by the user stay wildcards, as before.)
+function QuotedSqlLikeStr(const S: String): String;
+
 implementation
   {$R *.lfm}
 
 { TdmUtils }
 uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster;
+
+function QuotedSqlStr(const S: String): String;
+begin
+  Result := '''' + StringReplace(StringReplace(S, '\', '\\', [rfReplaceAll]), '''', '''''', [rfReplaceAll]) + '''';
+end;
+
+function QuotedSqlLikeStr(const S: String): String;
+begin
+  Result := '''' + StringReplace(StringReplace(S, '\', '\\\\', [rfReplaceAll]), '''', '''''', [rfReplaceAll]) + '''';
+end;
+
 
 procedure TdmUtils.FillNewBandModeLimits;  //write band's mode base values to new mode frequency table using old values
   var f:integer;
@@ -4335,10 +4353,60 @@ begin
     Result := GetHamQTHInfo(call, nick, qth, address, zip, grid, state, county, qsl, iota, waz, itu, dok, ErrMsg)
 end;
 
+function XmlEntitiesDecode(const S: string): string;
+var
+  i, j, code: Integer;
+  ent: string;
+begin
+  if Pos('&', S) = 0 then
+    exit(S);
+  Result := '';
+  i := 1;
+  while i <= Length(S) do
+  begin
+    if S[i] = '&' then
+    begin
+      j := i + 1;
+      while (j <= Length(S)) and (j - i <= 10) and (S[j] <> ';') do
+        Inc(j);
+      if (j <= Length(S)) and (S[j] = ';') then
+      begin
+        ent := Copy(S, i + 1, j - i - 1);
+        code := -1;
+        if ent = 'lt' then Result := Result + '<'
+        else if ent = 'gt' then Result := Result + '>'
+        else if ent = 'quot' then Result := Result + '"'
+        else if ent = 'apos' then Result := Result + ''''
+        else if ent = 'amp' then Result := Result + '&'
+        else if (Length(ent) > 1) and (ent[1] = '#') then
+        begin
+          if (ent[2] = 'x') or (ent[2] = 'X') then
+            code := StrToIntDef('$' + Copy(ent, 3, MaxInt), -1)
+          else
+            code := StrToIntDef(Copy(ent, 2, MaxInt), -1);
+          if (code > 0) and (code <= $10FFFF) then
+            Result := Result + UnicodeToUTF8(code)
+          else
+            code := -2;
+        end
+        else
+          code := -2;
+        if code <> -2 then
+        begin
+          i := j + 1;
+          Continue;
+        end;
+      end;
+    end;
+    Result := Result + S[i];
+    Inc(i);
+  end;
+end;
+
 function TdmUtils.GetTagValue(Data, tg: string): string;
 var
   EndTag: string;
-  p: word;
+  p: PtrInt;
 begin
   Result := '';
   EndTag := '</' + UTF8copy(tg, 2, UTF8Length(tg) - 1);
@@ -4346,7 +4414,7 @@ begin
   if p > 0 then
   begin
     Result := UTF8copy(Data, p + UTF8Length(tg), UTF8Pos(EndTag, Data) - p - UTF8Length(tg));
-    Result := Trim(Result);
+    Result := XmlEntitiesDecode(Trim(Result));
     if LocalDbg then
     begin
       Writeln('Tag: ', tg, '    Value: ', Result);
@@ -4376,9 +4444,9 @@ begin
     http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
     http.UserName := cqrini.ReadString('Program', 'User', '');
     http.Password := cqrini.ReadString('Program', 'Passwd', '');
-    req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xml.qrz.com') + '/xml/1.34?username=' + cqrini.ReadString(
-      'CallBook', 'CbQRZUser', '') + ';password=' + cqrini.ReadString(
-      'CallBook', 'CbQRZPass', '') + ';agent=Cqrlog_'+uVersion.cVERSION;
+    req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xml.qrz.com') + '/xml/1.34?username=' + EncodeURLData(cqrini.ReadString(
+      'CallBook', 'CbQRZUser', '')) + ';password=' + EncodeURLData(cqrini.ReadString(
+      'CallBook', 'CbQRZPass', '')) + ';agent=Cqrlog_'+uVersion.cVERSION;
     if not HTTP.HTTPMethod('GET', req) then
       ErrMsg := '(' + IntToStr(http.ResultCode) + '):' + http.ResultString
     else
@@ -4436,9 +4504,9 @@ begin
     http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
     http.UserName := cqrini.ReadString('Program', 'User', '');
     http.Password := cqrini.ReadString('Program', 'Passwd', '');
-    req := cqrini.ReadString('CallBook', 'CbQRZCQAddr', 'https://ssl.qrzcq.com') + '/xml?username=' + cqrini.ReadString(
-      'CallBook', 'CbQRZCQUser', '') + '&password=' + cqrini.ReadString(
-      'CallBook', 'CbQRZCQPass', '') + '&agent=Cqrlog_'+uVersion.cVERSION;
+    req := cqrini.ReadString('CallBook', 'CbQRZCQAddr', 'https://ssl.qrzcq.com') + '/xml?username=' + EncodeURLData(cqrini.ReadString(
+      'CallBook', 'CbQRZCQUser', '')) + '&password=' + EncodeURLData(cqrini.ReadString(
+      'CallBook', 'CbQRZCQPass', '')) + '&agent=Cqrlog_'+uVersion.cVERSION;
     if not HTTP.HTTPMethod('GET', req) then
       ErrMsg := '(' + IntToStr(http.ResultCode) + '):' + http.ResultString
     else
@@ -4490,7 +4558,7 @@ begin
     http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
     http.UserName := cqrini.ReadString('Program', 'User', '');
     http.Password := cqrini.ReadString('Program', 'Passwd', '');
-    req := cqrini.ReadString('CallBook', 'CbHamQTHAddr', 'https://www.hamqth.com') + '/xml.php?u=' + cqrini.ReadString('CallBook', 'CbHamQTHUser', '') +
+    req := cqrini.ReadString('CallBook', 'CbHamQTHAddr', 'https://www.hamqth.com') + '/xml.php?u=' + EncodeURLData(cqrini.ReadString('CallBook', 'CbHamQTHUser', '')) +
       '&p=' + EncodeURLData(cqrini.ReadString('CallBook', 'CbHamQTHPass', '')) + '&prg=Cqrlog_'+uVersion.cVERSION;
     //Writeln(req);
     if not HTTP.HTTPMethod('GET', req) then
@@ -4631,8 +4699,8 @@ begin
      AProcess.Executable := ResultFile
     else exit;
     AProcess.Parameters.Add(cqrini.ReadString('CallBook', 'CbHamQTHAddr', 'https://www.hamqth.com') +'/'+ GetIDCall(call));
-    if LocalDbg then ;
-    Writeln('AProcess.Executable: ',AProcess.Executable,' Parameters: ',AProcess.Parameters.Text);
+    if LocalDbg then
+      Writeln('AProcess.Executable: ',AProcess.Executable,' Parameters: ',AProcess.Parameters.Text);
     AProcess.Execute
   finally
     AProcess.Free
@@ -4651,8 +4719,8 @@ begin
       try
           cmd := StringReplace(cmd,'$CALL',frmNewQSO.edtCall.Text,[rfReplaceAll]);
           cmd := StringReplace(cmd,'$BAND',dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text),[rfReplaceAll]);
-          cmd := StringReplace(cmd,'$MODE',frmNewQSO.cmbFreq.Text,[rfReplaceAll]);
-          cmd := StringReplace(cmd,'$FREQ',frmNewQSO.cmbMode.Text,[rfReplaceAll]);
+          cmd := StringReplace(cmd,'$MODE',frmNewQSO.cmbMode.Text,[rfReplaceAll]);
+          cmd := StringReplace(cmd,'$FREQ',frmNewQSO.cmbFreq.Text,[rfReplaceAll]);
           cmd := StringReplace(cmd,'$LOC',frmNewQSO.edtGrid.Text,[rfReplaceAll]);
           if not(frmNewQSO.fEditQSO or frmNewQSO.fViewQSO) then
              cmd := StringReplace(cmd,'$MYLOC',frmNewQSO.CurrentMyLoc,[rfReplaceAll])
@@ -4661,8 +4729,8 @@ begin
           AProcess.Executable := ResultFile
          else exit;
         AProcess.Parameters.Add(cmd);
-        if LocalDbg then ;
-        Writeln('AProcess.Executable: ',AProcess.Executable,' Parameters: ',AProcess.Parameters.Text);
+        if LocalDbg then
+          Writeln('AProcess.Executable: ',AProcess.Executable,' Parameters: ',AProcess.Parameters.Text);
         AProcess.Execute
       finally
         AProcess.Free

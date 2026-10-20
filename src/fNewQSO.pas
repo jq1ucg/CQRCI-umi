@@ -7618,7 +7618,7 @@ end;
 procedure TfrmNewQSO.StoreClubInfo(where,StoreText : String);
 begin
   StoreText := trim(StoreText);
-  if (where = 'award') and (Pos(LowerCase(StoreText),LowerCase(edtAward.text))=0) then
+  if (where = 'award') and (Pos(UTF8LowerCase(StoreText),UTF8LowerCase(edtAward.text))=0) then
   begin
     if edtAward.Text <> '' then
       edtAward.Text := edtAward.Text + ' ' + StoreText
@@ -7626,7 +7626,7 @@ begin
       edtAward.Text := StoreText;
     edtAwardExit(nil);
   end;
-  if (where = 'qth') and (Pos(UpperCase(StoreText),UpperCase(edtQTH.text))=0) then
+  if (where = 'qth') and (Pos(UTF8UpperCase(StoreText),UTF8UpperCase(edtQTH.text))=0) then
   begin
     if edtQTH.Text <> ''then
       edtQTH.Text := edtQTH.Text + ' ' + StoreText
@@ -7634,21 +7634,21 @@ begin
       edtQTH.Text := StoreText;
     edtQTHExit(nil);
   end;
-  if (where = 'remarks') and (Pos(LowerCase(StoreText),LowerCase(edtRemQSO.text))=0) then
+  if (where = 'remarks') and (Pos(UTF8LowerCase(StoreText),UTF8LowerCase(edtRemQSO.text))=0) then
   begin
     if edtRemQSO.Text <> ''  then
       edtRemQSO.Text := edtRemQSO.Text + ' ' + StoreText
     else
       edtRemQSO.Text := StoreText;
   end;
-  if (where = 'name') and (Pos(LowerCase(StoreText),LowerCase(edtName.text))=0) then
+  if (where = 'name') and (Pos(UTF8LowerCase(StoreText),UTF8LowerCase(edtName.text))=0) then
   begin
     if edtName.Text <> '' then
       edtName.Text := edtName.Text + ' ' + StoreText
     else
       edtName.Text := StoreText;
   end;
-  if (where = 'county') and (Pos(LowerCase(StoreText),LowerCase(edtCounty.text))=0) and (edtCounty.Text <> '') then
+  if (where = 'county') and (Pos(UTF8LowerCase(StoreText),UTF8LowerCase(edtCounty.text))=0) and (edtCounty.Text <> '') then
   begin
     edtCounty.Text := StoreText;
     edtCountyExit(nil);

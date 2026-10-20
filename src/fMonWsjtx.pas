@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   StdCtrls, maskedit, ColorBox, Menus, ExtCtrls, Grids, StrUtils,
-  process, Types, iniFiles, LCLType, ComCtrls, dateutils, BaseUnix;
+  process, Types, iniFiles, LCLType, ComCtrls, dateutils, BaseUnix, LazUTF8;
 
 type
 
@@ -633,7 +633,7 @@ var
   i: byte;
 begin
   if (length(MyText) > 13) then
-    MyText := copy(MyText, 1, 13); //free text max len 13
+    MyText := UTF8Copy(MyText, 1, 13); //free text max len 13
   if frmNewQSO.RepHead <> '' then
   begin
     RepBuf := frmNewQSO.RepHead;
@@ -1053,7 +1053,7 @@ var
 begin
   if frmNewQSO.edtName.Text <> '' then
   begin
-    My := Upcase('TU ' + copy(frmNewQSO.edtName.Text,1,7) + ' 73');
+    My := Upcase('TU ' + UTF8Copy(frmNewQSO.edtName.Text,1,7) + ' 73');
     if length(My) < 14 then
     begin
       SendFreeText(My);

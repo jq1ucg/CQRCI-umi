@@ -18,7 +18,7 @@ interface
 uses
   Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, inifiles,
   ExtCtrls, ComCtrls, StdCtrls, Buttons, httpsend, uColorMemo,
-  db, lcltype, Menus, ActnList, Spin, Grids, dynlibs, lNetComponents, lnet, Types;
+  db, lcltype, Menus, ActnList, Spin, Grids, dynlibs, lNetComponents, lnet, Types, LazUTF8;
 
 type
   { TfrmDXCluster }
@@ -1592,11 +1592,11 @@ procedure TWebThread.Execute;
     i : Integer;
   begin
     Result := What;
-    n := TargetLen - Length(what);
+    n := TargetLen - UTF8Length(what);
     if n < 0 then
-      Result := copy(What,1,abs(n))
+      Result := UTF8Copy(What,1,TargetLen)
     else begin
-      for i:=Length(What) to TargetLen do
+      for i:=UTF8Length(What) to TargetLen do
       begin
         Result := ' '+Result;
         //Writeln(Result)
@@ -1610,11 +1610,11 @@ procedure TWebThread.Execute;
     i : Integer;
   begin
     Result := What;
-    n := TargetLen - Length(what);
+    n := TargetLen - UTF8Length(what);
     if n < 0 then
-      Result := copy(What,1,abs(n))
+      Result := UTF8Copy(What,1,TargetLen)
     else begin
-      for i:=Length(What) to TargetLen do
+      for i:=UTF8Length(What) to TargetLen do
       begin
         Result := Result+' ';
         //Writeln(Result+'*')

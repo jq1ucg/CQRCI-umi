@@ -1187,19 +1187,26 @@ begin
   begin
     AProcess := TProcess.Create(nil);
     try
-      cmd := StringReplace(cmd,'$CALLSIGN',call,[rfReplaceAll, rfIgnoreCase]);
-      cmd := StringReplace(cmd,'$BAND',band,[rfReplaceAll, rfIgnoreCase]);
-      cmd := StringReplace(cmd,'$MODE',mode,[rfReplaceAll, rfIgnoreCase]);
-      cmd := StringReplace(cmd,'$FREQ',freq,[rfReplaceAll, rfIgnoreCase]);
-      cmd := StringReplace(cmd,'$MSG',freeText,[rfReplaceAll, rfIgnoreCase]);
+      // Split the configured template into arguments FIRST and substitute the macros
+      // afterwards, so spaces/quotes in a spot comment ($MSG) cannot create extra arguments.
       index:=0;
       paramList := TStringList.Create;
       paramList.Delimiter := ' ';
       paramList.DelimitedText := cmd;
-      if not  FileExists(paramList[0]) then
+      for index := 0 to paramList.Count-1 do
+      begin
+        paramList[index] := StringReplace(paramList[index],'$CALLSIGN',call,[rfReplaceAll, rfIgnoreCase]);
+        paramList[index] := StringReplace(paramList[index],'$BAND',band,[rfReplaceAll, rfIgnoreCase]);
+        paramList[index] := StringReplace(paramList[index],'$MODE',mode,[rfReplaceAll, rfIgnoreCase]);
+        paramList[index] := StringReplace(paramList[index],'$FREQ',freq,[rfReplaceAll, rfIgnoreCase]);
+        paramList[index] := StringReplace(paramList[index],'$MSG',freeText,[rfReplaceAll, rfIgnoreCase]);
+      end;
+      index:=0;
+      if (paramList.Count = 0) or (not FileExists(paramList[0])) then
        begin
          if dmData.DebugLevel>=1 then
-                         Writeln('AProcess.Executable: ', paramList[0],' Not found!');
+                         Writeln('AProcess.Executable: ', cmd,' Not found!');
+         paramList.Free;
          exit;
        end;
       AProcess.Parameters.Clear;

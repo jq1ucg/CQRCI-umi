@@ -206,90 +206,90 @@ begin
   tmp := '';
   if (edtCallSign.Text <> '') then
                                 begin
-                                  if rbExactlyCall.Checked then   tmp := ' (callsign = ' + QuotedStr(edtCallSign.Text)+') AND'
+                                  if rbExactlyCall.Checked then   tmp := ' (callsign = ' + QuotedSqlStr(edtCallSign.Text)+') AND'
                                   else
-                                    tmp := ' (callsign LIKE ''%' + edtCallSign.Text + '%'') AND';
+                                    tmp := ' (callsign LIKE ' + QuotedSqlLikeStr('%' + edtCallSign.Text + '%') + ') AND';
                                 end;
 
-  if (edtDXCC.Text <> '') then tmp := tmp + ' (dxcc_ref = '+ QuotedStr(edtDXCC.Text)+') AND';
+  if (edtDXCC.Text <> '') then tmp := tmp + ' (dxcc_ref = '+ QuotedSqlStr(edtDXCC.Text)+') AND';
 
   if   ((edtFreqFrom.Text <> '')
    and (edtFreqTo.Text <> ''))     then tmp := tmp + ' (freq >= ' + edtFreqFrom.Text + ') AND '+
                                                      ' (freq <= ' + edtFreqTo.Text + ') AND';
 
-  if (cmbMode.Text <> '') then   tmp := tmp + ' (mode = ' + QuotedStr(cmbMode.Text)+') AND';
+  if (cmbMode.Text <> '') then   tmp := tmp + ' (mode = ' + QuotedSqlStr(cmbMode.Text)+') AND';
 
   if ( cmbContestName.Text <> '') then
                                       begin
                                         if cbIncConName.Checked then
-                                           tmp := tmp + ' (UPPER(contestname) LIKE ''%' +
-                                                         upcase(cmbContestName.Text) + '%'') AND'
+                                           tmp := tmp + ' (UPPER(contestname) LIKE ' +
+                                                         QuotedSqlLikeStr('%' + upcase(cmbContestName.Text) + '%') + ') AND'
                                           else
                                            tmp := tmp + ' (UPPER(contestname) = ' +
-                                                        QuotedStr(upcase(cmbContestName.Text))+') AND';
+                                                        QuotedSqlStr(upcase(cmbContestName.Text))+') AND';
                                         end;
 
-  if (edtSTX.Text <> '') then tmp := tmp + ' (stx = ' + QuotedStr(edtSTX.Text)+') AND';
+  if (edtSTX.Text <> '') then tmp := tmp + ' (stx = ' + QuotedSqlStr(edtSTX.Text)+') AND';
 
-  if (edtSRX.Text <> '') then  tmp := tmp + ' (srx = ' + QuotedStr(edtSRX.Text)+') AND';
+  if (edtSRX.Text <> '') then  tmp := tmp + ' (srx = ' + QuotedSqlStr(edtSRX.Text)+') AND';
 
-  if (edtSTXstr.Text <> '') then  tmp := tmp + ' (UPPER(stx_string) = ' + QuotedStr(upcase(edtSTXstr.Text))+') AND';
+  if (edtSTXstr.Text <> '') then  tmp := tmp + ' (UPPER(stx_string) = ' + QuotedSqlStr(upcase(edtSTXstr.Text))+') AND';
 
-  if (edtSRXstr.Text <> '') then  tmp := tmp + ' (UPPER(srx_string) = ' + QuotedStr(upcase(edtSRXstr.Text))+') AND';
+  if (edtSRXstr.Text <> '') then  tmp := tmp + ' (UPPER(srx_string) = ' + QuotedSqlStr(upcase(edtSRXstr.Text))+') AND';
 
-  if edtDateFrom.Date <> NoDate then tmp := tmp + ' (qsodate >= ' + QuotedStr(dmUtils.MyDateToStr(edtDateFrom.Date)) +
-                                             ') AND (qsodate <= ' + QuotedStr(dmUtils.MyDateToStr(edtDateTo.Date)) +
+  if edtDateFrom.Date <> NoDate then tmp := tmp + ' (qsodate >= ' + QuotedSqlStr(dmUtils.MyDateToStr(edtDateFrom.Date)) +
+                                             ') AND (qsodate <= ' + QuotedSqlStr(dmUtils.MyDateToStr(edtDateTo.Date)) +
                                              ') AND';
 
   if (edtLocator.Text <> '') then
                                   begin
                                     if rbExactlyLoc.Checked then
-                                      tmp := tmp + ' (loc = ' + QuotedStr(edtLocator.Text)+') AND'
+                                      tmp := tmp + ' (loc = ' + QuotedSqlStr(edtLocator.Text)+') AND'
                                     else
-                                      tmp := tmp + ' (loc LIKE ''%' + edtLocator.Text + '%'') AND';
+                                      tmp := tmp + ' (loc LIKE ' + QuotedSqlLikeStr('%' + edtLocator.Text + '%') + ') AND';
                                   end;
   if (edtQTH.Text <> '') then
                                   begin
                                     if rbExactlyQth.Checked then
-                                      tmp := tmp + ' (qth = ' + QuotedStr(edtQTH.Text)+') AND'
+                                      tmp := tmp + ' (qth = ' + QuotedSqlStr(edtQTH.Text)+') AND'
                                     else
-                                      tmp := tmp + ' (qth LIKE ''%' + edtQTH.Text + '%'') AND';
+                                      tmp := tmp + ' (qth LIKE ' + QuotedSqlLikeStr('%' + edtQTH.Text + '%') + ') AND';
                                   end;
 
-  if (edtQSLVia.Text <> '') then  tmp := tmp + ' (qsl_via = ' + QuotedStr(edtQSLVia.Text)+') AND';
+  if (edtQSLVia.Text <> '') then  tmp := tmp + ' (qsl_via = ' + QuotedSqlStr(edtQSLVia.Text)+') AND';
 
   if (cmbQSL_S.Text <> '') then
                                   begin
                                     if cmbQSL_S.Text = 'S' then
-                                      tmp := tmp + ' (qsl_s LIKE ''%' + cmbQSL_S.Text + '%'') AND'
+                                      tmp := tmp + ' (qsl_s LIKE ' + QuotedSqlLikeStr('%' + cmbQSL_S.Text + '%') + ') AND'
                                     else
                                      begin
                                       if cmbQSL_S.Text = 'Empty' then
-                                        tmp := tmp + '((qsl_s = ' + QuotedStr('')+') or (qsl_s is null)) AND'
+                                        tmp := tmp + '((qsl_s = ' + QuotedSqlStr('')+') or (qsl_s is null)) AND'
                                       else
-                                        tmp := tmp + '(qsl_s = ' + QuotedStr(cmbQSL_S.Text)+') AND'
+                                        tmp := tmp + '(qsl_s = ' + QuotedSqlStr(cmbQSL_S.Text)+') AND'
                                      end;
                                   end;
   if (cmbQSL_R.Text <> '') then
                                   begin
                                     if cmbQSL_R.Text = 'Empty' then
-                                      tmp := tmp + '((qsl_r = ' + QuotedStr('')+') or (qsl_r is null)) AND'
+                                      tmp := tmp + '((qsl_r = ' + QuotedSqlStr('')+') or (qsl_r is null)) AND'
                                     else
-                                      tmp := tmp + '(qsl_r = ' + QuotedStr(cmbQSL_R.Text)+') AND';
+                                      tmp := tmp + '(qsl_r = ' + QuotedSqlStr(cmbQSL_R.Text)+') AND';
                                   end;
   if (edtIOTA.Text <> '') then
                                   begin
                                     if rbExactlyIOTA.Checked then
-                                      tmp := tmp + ' (iota = ' + QuotedStr(edtIOTA.Text)+') AND'
+                                      tmp := tmp + ' (iota = ' + QuotedSqlStr(edtIOTA.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (iota LIKE ''%' + edtIOTA.Text + '%'') AND';
+                                      tmp := tmp + ' (iota LIKE ' + QuotedSqlLikeStr('%' + edtIOTA.Text + '%') + ') AND';
                                   end;
   if (edtDarcDok.Text <> '') then
                                 begin
                                   if rbExactlyDarcDok.Checked then
-                                    tmp := tmp + ' (dok = ' + QuotedStr(edtDarcDok.Text)+') AND'
+                                    tmp := tmp + ' (dok = ' + QuotedSqlStr(edtDarcDok.Text)+') AND'
                                    else
-                                    tmp := tmp + ' (dok LIKE ''%' + edtDarcDok.Text + '%'') AND';
+                                    tmp := tmp + ' (dok LIKE ' + QuotedSqlLikeStr('%' + edtDarcDok.Text + '%') + ') AND';
                                 end;
 
 
@@ -300,30 +300,30 @@ begin
   if (edtReMarks.Text <> '') then
                                   begin
                                     if rbExactlyRem.Checked then
-                                      tmp := tmp + ' (remarks = ' + QuotedStr(edtRemarks.Text)+') AND'
+                                      tmp := tmp + ' (remarks = ' + QuotedSqlStr(edtRemarks.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (remarks LIKE ''%' + edtRemarks.Text + '%'') AND';
+                                      tmp := tmp + ' (remarks LIKE ' + QuotedSqlLikeStr('%' + edtRemarks.Text + '%') + ') AND';
                                   end;
   if (edtDiplom.Text <> '') then
                                   begin
                                     if rbExactlyDiplom.Checked then
-                                      tmp := tmp + ' (award = ' + QuotedStr(edtDiplom.Text)+') AND'
+                                      tmp := tmp + ' (award = ' + QuotedSqlStr(edtDiplom.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (award LIKE ''%' + edtDiplom.Text + '%'') AND';
+                                      tmp := tmp + ' (award LIKE ' + QuotedSqlLikeStr('%' + edtDiplom.Text + '%') + ') AND';
                                   end;
   if (edtPota.Text <> '') then
                                   begin
                                     if rbExactlyPota.Checked then
-                                      tmp := tmp + ' (pota = ' + QuotedStr(edtPota.Text)+') AND'
+                                      tmp := tmp + ' (pota = ' + QuotedSqlStr(edtPota.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (pota LIKE ''%' + edtPota.Text + '%'') AND';
+                                      tmp := tmp + ' (pota LIKE ' + QuotedSqlLikeStr('%' + edtPota.Text + '%') + ') AND';
                                   end;
   if (edtMyLoc.Text <> '') then
                                   begin
                                     if rbExactlyMyLoc.Checked then
-                                      tmp := tmp + ' (my_loc = ' + QuotedStr(edtMyLoc.Text)+') AND'
+                                      tmp := tmp + ' (my_loc = ' + QuotedSqlStr(edtMyLoc.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (my_loc LIKE ''%' + edtMyLoc.Text + '%'') AND';
+                                      tmp := tmp + ' (my_loc LIKE ' + QuotedSqlLikeStr('%' + edtMyLoc.Text + '%') + ') AND';
                                   end;
 
   if (edtWAZ.Text <> '') then  tmp := tmp + ' (waz = ' + edtWAZ.Text + ') AND';
@@ -333,12 +333,12 @@ begin
   if (edtCounty.Text <> '') then
                                   begin
                                     if rbExactlyCounty.Checked then
-                                      tmp := tmp + ' (county = ' + QuotedStr(edtCounty.Text)+') AND'
+                                      tmp := tmp + ' (county = ' + QuotedSqlStr(edtCounty.Text)+') AND'
                                      else
-                                      tmp := tmp + ' (county LIKE ''%' + edtCounty.Text + '%'') AND';
+                                      tmp := tmp + ' (county LIKE ' + QuotedSqlLikeStr('%' + edtCounty.Text + '%') + ') AND';
                                   end;
 
-  if edtState.Text <> '' then tmp := tmp + ' (state = ' + QuotedStr(edtState.Text)+') AND';
+  if edtState.Text <> '' then tmp := tmp + ' (state = ' + QuotedSqlStr(edtState.Text)+') AND';
 
   if cmbProfile.ItemIndex > 0 then tmp := tmp + '(profile = ' + IntToStr(dmData.GetNRFromProfile(cmbProfile.Text)) +
                                                 ') AND';
@@ -346,17 +346,17 @@ begin
   if cmbLoTW_qsls.ItemIndex > 0 then
                                   begin
                                     if cmbLoTW_qsls.ItemIndex = 1 then
-                                      tmp := tmp + ' (lotw_qsls='+QuotedStr('Y')+') AND'
+                                      tmp := tmp + ' (lotw_qsls='+QuotedSqlStr('Y')+') AND'
                                      else
-                                      tmp := tmp +  '(lotw_qsls <> '+QuotedStr('Y')+') AND'
+                                      tmp := tmp +  '(lotw_qsls <> '+QuotedSqlStr('Y')+') AND'
                                   end;
   
   if cmbLoTW_qslr.ItemIndex > 0 then
                                   begin
                                     if cmbLoTW_qslr.ItemIndex = 1 then
-                                      tmp := tmp + ' (lotw_qslr='+QuotedStr('L')+') AND'
+                                      tmp := tmp + ' (lotw_qslr='+QuotedSqlStr('L')+') AND'
                                      else
-                                      tmp := tmp + ' (lotw_qslr <> '+QuotedStr('L')+') AND'
+                                      tmp := tmp + ' (lotw_qslr <> '+QuotedSqlStr('L')+') AND'
                                   end;
 
   if edtCont.Text <> '' then
@@ -366,26 +366,26 @@ begin
                                       SetLength(p,0);
                                       p := dmUtils.Explode(';',edtCont.Text);
                                       for i:=0 to Length(p)-1 do
-                                        tmp := tmp + ' (cont = '+QuotedStr(p[i])+') OR'
+                                        tmp := tmp + ' (cont = '+QuotedSqlStr(p[i])+') OR'
                                     end
                                     else
-                                      tmp := tmp + ' (cont = '+QuotedStr(edtCont.Text)+') AND'
+                                      tmp := tmp + ' (cont = '+QuotedSqlStr(edtCont.Text)+') AND'
                                   end;
 
   if cmbeQSL_qsls.ItemIndex > 0 then
                                   begin
                                     if cmbeQSL_qsls.ItemIndex = 1 then
-                                      tmp := tmp + ' (eqsl_qsl_sent = '+QuotedStr('Y')+') AND'
+                                      tmp := tmp + ' (eqsl_qsl_sent = '+QuotedSqlStr('Y')+') AND'
                                      else
-                                      tmp := tmp +  '(eqsl_qsl_sent <> '+QuotedStr('Y')+') AND'
+                                      tmp := tmp +  '(eqsl_qsl_sent <> '+QuotedSqlStr('Y')+') AND'
                                   end;
 
   if cmbeQSL_qslr.ItemIndex > 0 then
                                   begin
                                     if cmbeQSL_qslr.ItemIndex = 1 then
-                                      tmp := tmp + ' (eqsl_qsl_rcvd = '+QuotedStr('E')+') AND'
+                                      tmp := tmp + ' (eqsl_qsl_rcvd = '+QuotedSqlStr('E')+') AND'
                                      else
-                                      tmp := tmp + ' (eqsl_qsl_rcvd <> '+QuotedStr('E')+') AND'
+                                      tmp := tmp + ' (eqsl_qsl_rcvd <> '+QuotedSqlStr('E')+') AND'
                                   end;
 
   if ((edtPwrFrom.Text <> '') and (edtPwrTo.Text <> '')) then  tmp := tmp + ' (pwr >= ' + edtPwrFrom.Text + ') AND '+
@@ -394,20 +394,20 @@ begin
   if (cmbPropMode.Text <> '') then
                                   begin
                                     if rbExactlyPropMode.Checked then
-                                      tmp := tmp + ' (prop_mode = ' + QuotedStr(cmbPropMode.Text)+') AND'
+                                      tmp := tmp + ' (prop_mode = ' + QuotedSqlStr(cmbPropMode.Text)+') AND'
                                     else
-                                      tmp := tmp + ' (prop_mode LIKE ''%' + cmbPropMode.Text + '%'') AND';
+                                      tmp := tmp + ' (prop_mode LIKE ' + QuotedSqlLikeStr('%' + cmbPropMode.Text + '%') + ') AND';
                                   end;
   if (cmbSatName.Text <> '') then
                                   begin
                                     if rbExactlySatName.Checked then
-                                      tmp := tmp + ' (satellite = ' + QuotedStr(cmbSatName.Text)+') AND'
+                                      tmp := tmp + ' (satellite = ' + QuotedSqlStr(cmbSatName.Text)+') AND'
                                     else
-                                      tmp := tmp + ' (satellite LIKE ''%' + cmbSatName.Text + '%'') AND';
+                                      tmp := tmp + ' (satellite LIKE ' + QuotedSqlLikeStr('%' + cmbSatName.Text + '%') + ') AND';
                                   end;
 
   if cmbMembers.ItemIndex >0 then tmp := tmp + ' (club_nr'+IntToStr(cmbMembers.ItemIndex)+' <> '+
-                                               QuotedStr('')+') AND';
+                                               QuotedSqlStr('')+') AND';
 
   if (tmp <> '') then
                       begin
