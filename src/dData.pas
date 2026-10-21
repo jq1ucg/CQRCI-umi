@@ -183,6 +183,8 @@ type
     aSCP  : Array of String[20];
     MySQLProcess : TProcess;
     fMySQLVersion : Currency;
+    fDbHost, fDbPort, fDbUser, fDbPass : String;   //kept for the mysqldump backup before utf8mb4 conversion
+    fCommonUtf8Checked : Boolean;
     FreqMemCount  : integer;
     DebugThis     : boolean;
 	FIsDBVersionChecked : Boolean; // 20260504nakajimak
@@ -293,6 +295,8 @@ type
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
     function  OpenConnections(host,port,user,pass : String) : Boolean;
+    function  EnsureUtf8mb4(const db : String) : Boolean;
+    function  BackupDbBeforeConversion(const db : String; out backupFile, err : String) : Boolean;
     function  LogExists(nr : Word) : Boolean;
     function  GetProperDBName(nr : Word) : String;
     function  GetQSOCount : Integer;
@@ -494,7 +498,7 @@ begin
 
   mQ.SQL.Clear;
   mQ.SQL.Text := 'CREATE DATABASE IF NOT EXISTS '+db+' DEFAULT CHARACTER SET = '+
-                 'utf8 DEFAULT COLLATE = utf8_bin;';
+                 'utf8mb4 DEFAULT COLLATE = utf8mb4_bin;';
 //"if not exists is" because bug in TSQLScript caused that database was created but without
 //any table, so if user try to create new database which already exists but it is not in the
 //log list, database will be created and added to the log list
@@ -560,6 +564,11 @@ begin
       DebugThis :=  ((abs(dmData.DebugLevel) and 64) = 64 );
 
   Result := True;
+  fDbHost := host;
+  fDbPort := port;
+  fDbUser := user;
+  fDbPass := pass;
+  fCommonUtf8Checked := False;
 
   if MainCon.Connected then  MainCon.Connected := False;
   if dbDXC.Connected then  dbDXC.Connected := False;
@@ -568,9 +577,7 @@ begin
   if WGMWCon.Connected then  WGMWCon.Connected := False;
   if UpStatCon.Connected then  UpStatCon.Connected := False;
 
-  MainCon.CharSet      :='UTF8';
-  MainCon.Params.Add('char_set=utf8');
-  MainCon.Params.Add('Names=utf8');
+  MainCon.CharSet      :='UTF8mb4';
   MainCon.HostName     := host;
   MainCon.Params.Text  := 'Port='+port;
   MainCon.UserName     := user;
@@ -583,7 +590,7 @@ begin
        MainCon.OnLog:=@GetLogEvent;
      end;
 
-  BandMapCon.CharSet      :='UTF8';
+  BandMapCon.CharSet      :='UTF8mb4';
   BandMapCon.HostName     := host;
   BandMapCon.Params.Text  := 'Port='+port;
   BandMapCon.UserName     := user;
@@ -596,7 +603,7 @@ begin
        BandMapCon.OnLog:=@GetLogEvent;
      end;
 
-  RbnMonCon.CharSet      :='UTF8';
+  RbnMonCon.CharSet      :='UTF8mb4';
   RbnMonCon.HostName     := host;
   RbnMonCon.Params.Text  := 'Port='+port;
   RbnMonCon.UserName     := user;
@@ -609,7 +616,7 @@ begin
        RbnMonCon.OnLog:=@GetLogEvent;
      end;
 
-  dbDXC.CharSet      :='UTF8';
+  dbDXC.CharSet      :='UTF8mb4';
   dbDXC.HostName     := host;
   dbDXC.Params.Text  := 'Port='+port;
   dbDXC.UserName     := user;
@@ -622,7 +629,7 @@ begin
        dbDXC.OnLog:=@GetLogEvent;
      end;
 
-  LogUploadCon.CharSet      :='UTF8';
+  LogUploadCon.CharSet      :='UTF8mb4';
   LogUploadCon.HostName     := host;
   LogUploadCon.Params.Text  := 'Port='+port;
   LogUploadCon.UserName     := user;
@@ -635,7 +642,7 @@ begin
        LogUploadCon.OnLog:=@GetLogEvent;
      end;
 
-  WGMWCon.CharSet      :='UTF8';
+  WGMWCon.CharSet      :='UTF8mb4';
   WGMWCon.HostName     := host;
   WGMWCon.Params.Text  := 'Port='+port;
   WGMWCon.UserName     := user;
@@ -648,7 +655,7 @@ begin
        WGMWCon.OnLog:=@GetLogEvent;
      end;
 
-  UpStatCon.CharSet      :='UTF8';
+  UpStatCon.CharSet      :='UTF8mb4';
   UpStatCon.HostName     := host;
   UpStatCon.Params.Text  := 'Port='+port;
   UpStatCon.UserName     := user;
@@ -689,6 +696,254 @@ begin
                              'Error',mb_ok + mb_IconError);
       Result := False
     end
+  end
+end;
+
+function TdmData.BackupDbBeforeConversion(const db : String; out backupFile, err : String) : Boolean;
+// mysqldump of one database into <home>/utf8mb4_backup/; the password goes in MYSQL_PWD, not on the command line
+var
+  AProcess : TProcess;
+  exe, dir, outText : String;
+  i : Integer;
+  fs : TFileStream;
+  tail : String;
+begin
+  Result := False;
+  backupFile := '';
+  err := '';
+  exe := FileSearch('mysqldump', GetEnvironmentVariable('PATH'), False);
+  if exe = '' then
+    exe := FileSearch('mariadb-dump', GetEnvironmentVariable('PATH'), False);   //newer MariaDB packages
+  if exe = '' then
+  begin
+    err := 'mysqldump (mariadb-dump) was not found in PATH (it is part of the MariaDB/MySQL client package)';
+    exit
+  end;
+  dir := fHomeDir + 'utf8mb4_backup' + PathDelim;
+  if not DirectoryExistsUTF8(dir) then
+    if not ForceDirectoriesUTF8(dir) then
+    begin
+      err := 'Cannot create directory ' + dir;
+      exit
+    end;
+  backupFile := dir + db + '_before_utf8mb4_' + FormatDateTime('yyyymmdd_hhnnss', Now) + '.sql';
+
+  AProcess := TProcess.Create(nil);
+  try
+    AProcess.Executable := exe;
+    AProcess.Parameters.Add('--host=' + fDbHost);
+    if fDbPort <> '' then
+      AProcess.Parameters.Add('--port=' + fDbPort);
+    AProcess.Parameters.Add('--user=' + fDbUser);
+    AProcess.Parameters.Add('--single-transaction');
+    AProcess.Parameters.Add('--routines');
+    AProcess.Parameters.Add('--triggers');
+    AProcess.Parameters.Add('--default-character-set=utf8mb4');
+    AProcess.Parameters.Add('--result-file=' + backupFile);
+    AProcess.Parameters.Add('--databases');
+    AProcess.Parameters.Add(db);
+    for i := 1 to GetEnvironmentVariableCount do
+      AProcess.Environment.Add(GetEnvironmentString(i));
+    AProcess.Environment.Add('MYSQL_PWD=' + fDbPass);
+    AProcess.Options := [poWaitOnExit, poUsePipes, poStderrToOutPut, poNoConsole];
+    if fDebugLevel >= 1 then
+      Writeln('Backup: ', exe, ' ', StringReplace(AProcess.Parameters.Text, LineEnding, ' ', [rfReplaceAll]));
+    try
+      AProcess.Execute
+    except
+      on E : Exception do
+      begin
+        err := E.Message;
+        exit
+      end
+    end;
+    outText := '';
+    if AProcess.Output.NumBytesAvailable > 0 then
+    begin
+      SetLength(outText, AProcess.Output.NumBytesAvailable);
+      AProcess.Output.Read(outText[1], Length(outText))
+    end;
+    if AProcess.ExitStatus <> 0 then
+    begin
+      err := 'mysqldump exit code ' + IntToStr(AProcess.ExitStatus) + ': ' + Trim(outText);
+      exit
+    end
+  finally
+    AProcess.Free
+  end;
+
+  if not FileExists(backupFile) then
+  begin
+    err := 'The backup file was not created';
+    exit
+  end;
+  fs := TFileStream.Create(backupFile, fmOpenRead or fmShareDenyNone);
+  try
+    SetLength(tail, 0);
+    if fs.Size > 0 then
+    begin
+      if fs.Size > 512 then
+        fs.Position := fs.Size - 512;
+      SetLength(tail, fs.Size - fs.Position);
+      fs.Read(tail[1], Length(tail))
+    end
+  finally
+    fs.Free
+  end;
+  if Pos('Dump completed', tail) = 0 then
+  begin
+    err := 'The backup file looks incomplete: ' + backupFile;
+    exit
+  end;
+  Result := True
+end;
+
+function TdmData.EnsureUtf8mb4(const db : String) : Boolean;
+// Result False = left as it was (user said no, backup/conversion failed). Idempotent: when everything is
+// already utf8mb4_bin it costs two information_schema queries and nothing else.
+const
+  C_COL = 'utf8mb4_bin';
+var
+  tables : TStringList;
+  dbOk   : Boolean;
+  i      : Integer;
+  bkFile, err, msg, oldTimeout, tableName : String;
+  t0     : TDateTime;
+
+  procedure Exec(const sql : String);
+  begin
+    if fDebugLevel >= 1 then
+      Writeln(sql);
+    if trQ.Active then
+      trQ.Rollback;
+    Q.Close;
+    Q.SQL.Text := sql;
+    trQ.StartTransaction;
+    Q.ExecSQL;
+    trQ.Commit
+  end;
+
+begin
+  Result := True;
+  tables := TStringList.Create;
+  try
+    try
+      if trQ.Active then
+        trQ.Rollback;
+      Q.Close;
+      Q.SQL.Text := 'select default_collation_name from information_schema.schemata where schema_name = ' + QuotedStr(db);
+      trQ.StartTransaction;
+      Q.Open;
+      if Q.EOF then
+      begin
+        Q.Close;
+        trQ.Rollback;
+        exit
+      end;
+      dbOk := Q.Fields[0].AsString = C_COL;
+      Q.Close;
+      Q.SQL.Text := 'select table_name from information_schema.tables where table_schema = ' + QuotedStr(db) +
+                    ' and table_type = ' + QuotedStr('BASE TABLE') +
+                    ' and (table_collation is null or table_collation <> ' + QuotedStr(C_COL) + ')' +
+                    ' union select c.table_name from information_schema.columns c' +
+                    ' join information_schema.tables t on t.table_schema = c.table_schema and t.table_name = c.table_name' +
+                    ' where c.table_schema = ' + QuotedStr(db) + ' and t.table_type = ' + QuotedStr('BASE TABLE') +
+                    ' and c.collation_name is not null and c.collation_name <> ' + QuotedStr(C_COL);
+      Q.Open;
+      while not Q.EOF do
+      begin
+        tables.Add(Q.Fields[0].AsString);
+        Q.Next
+      end;
+      Q.Close;
+      trQ.Rollback
+    except
+      on E : Exception do
+      begin
+        if trQ.Active then
+          trQ.Rollback;
+        if fDebugLevel >= 1 then
+          Writeln('EnsureUtf8mb4 check failed for ', db, ': ', E.Message);
+        exit
+      end
+    end;
+
+    if dbOk and (tables.Count = 0) then
+      exit;
+
+    msg := 'Database ' + db + ' is not stored as UTF-8 with binary collation (utf8mb4_bin).' + LineEnding +
+           'Characters outside the Basic Multilingual Plane (emoji, rare kanji and names) cannot be saved in it.' + LineEnding + LineEnding +
+           IntToStr(tables.Count) + ' table(s) will be converted. A backup is taken first (mysqldump) to:' + LineEnding +
+           fHomeDir + 'utf8mb4_backup' + PathDelim + LineEnding + LineEnding +
+           'Convert now?' + LineEnding +
+           '(No = keep it as it is; you will be asked again the next time this log is opened)';
+    if Application.MessageBox(PChar(msg), 'Database character set update', mb_YesNo + mb_IconQuestion) <> idYes then
+    begin
+      Result := False;
+      exit
+    end;
+
+    Screen.Cursor := crHourGlass;
+    try
+      if not BackupDbBeforeConversion(db, bkFile, err) then
+      begin
+        Result := False;
+        Application.MessageBox(PChar('The backup of ' + db + ' failed, so it was NOT converted:' + LineEnding + err),
+                               'Database character set update', mb_ok + mb_IconError);
+        exit
+      end;
+
+      t0 := Now;
+      tableName := '';
+      oldTimeout := '86400';
+      try
+        Q.Close;
+        if trQ.Active then
+          trQ.Rollback;
+        Q.SQL.Text := 'select @@lock_wait_timeout';
+        trQ.StartTransaction;
+        Q.Open;
+        oldTimeout := Q.Fields[0].AsString;
+        Q.Close;
+        trQ.Rollback;
+
+        Exec('SET SESSION lock_wait_timeout=10');   //do not wait forever if another connection holds a table
+        try
+          if not dbOk then
+            Exec('ALTER DATABASE `' + db + '` CHARACTER SET utf8mb4 COLLATE utf8mb4_bin');
+          for i := 0 to tables.Count - 1 do
+          begin
+            tableName := tables[i];
+            Exec('ALTER TABLE `' + db + '`.`' + tableName + '` CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')
+          end
+        finally
+          try
+            Exec('SET SESSION lock_wait_timeout=' + oldTimeout)
+          except
+          end
+        end;
+        Application.MessageBox(PChar('Database ' + db + ' was converted to utf8mb4_bin (' + IntToStr(tables.Count) +
+                                     ' table(s), ' + FormatFloat('0.0', (Now - t0) * 86400) + ' s).' + LineEnding +
+                                     'Backup: ' + bkFile),
+                               'Database character set update', mb_ok + mb_IconInformation)
+      except
+        on E : Exception do
+        begin
+          Result := False;
+          if trQ.Active then
+            trQ.Rollback;
+          Application.MessageBox(PChar('Converting ' + db + ' stopped' + LineEnding + 'at table ' + tableName + ':' + LineEnding +
+                                       E.Message + LineEnding + LineEnding +
+                                       'The log keeps working; the remaining tables are converted the next time it is opened.' +
+                                       LineEnding + 'Backup: ' + bkFile),
+                                 'Database character set update', mb_ok + mb_IconError)
+        end
+      end
+    finally
+      Screen.Cursor := crDefault
+    end
+  finally
+    tables.Free
   end
 end;
 
@@ -765,10 +1020,20 @@ var
   i_title: Integer;
   S_title: String;
 begin
+  //Must run BEFORE cqrini is freed: the confirmation dialog lets the event loop (timers of other forms) run.
+  //Makes sure the shared and the opened log database can store all of UTF-8 (utf8mb4_bin); asks and backs up first.
+  if not fCommonUtf8Checked then
+  begin
+    fCommonUtf8Checked := True;
+    EnsureUtf8mb4('cqrlog_common')
+  end;
+  EnsureUtf8mb4(GetProperDBName(nr));
+
   DeleteFile(cqrini.IniFileName);
   FreeAndNil(cqrini);
 
   fDBName := GetProperDBName(nr);
+
   if trQ.Active then
     trQ.Rollback;
   Q.SQL.Text := 'use ' + fDBName;
@@ -3165,7 +3430,7 @@ begin
           Q1.SQL.Add('  old_mode varchar(10) NULL,');
           Q1.SQL.Add('  old_freq numeric(10,4) NULL,');
           Q1.SQL.Add('  old_band varchar(6) NULL');
-          Q1.SQL.Add(') COLLATE '+QuotedStr('utf8_bin')+';');
+          Q1.SQL.Add(') COLLATE '+QuotedStr('utf8mb4_bin')+';');
           if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
           Q1.ExecSQL;
           trQ1.Commit;
@@ -3205,7 +3470,7 @@ begin
           Q1.SQL.Add('  logname varchar(30) NOT NULL,');
           Q1.SQL.Add('  id_log_changes int(11) NULL,');
           Q1.SQL.Add('  FOREIGN KEY (id_log_changes) REFERENCES log_changes (id) ON DELETE SET NULL');
-          Q1.SQL.Add(') COLLATE '+QuotedStr('utf8_bin')+';');
+          Q1.SQL.Add(') COLLATE '+QuotedStr('utf8mb4_bin')+';');
           if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
           Q1.ExecSQL;
           trQ1.Commit
@@ -3236,7 +3501,7 @@ begin
         Q1.SQL.Add('  callsign varchar(20) NOT NULL,');
         Q1.SQL.Add('  band varchar(6) NULL,');
         Q1.SQL.Add('  mode varchar(10) NULL');
-        Q1.SQL.Add(') COLLATE '+QuotedStr('utf8_bin')+';');
+        Q1.SQL.Add(') COLLATE '+QuotedStr('utf8mb4_bin')+';');
         if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
         Q1.ExecSQL;
         trQ1.Commit;
@@ -3262,7 +3527,7 @@ begin
         Q1.SQL.Add('  mode varchar(10) NOT NULL,');
         Q1.SQL.Add('  bandwidth int NOT NULL,');
         Q1.SQL.Add('  info varchar(25) NULL');      //null makes log backward compatible with old cqrlogs
-        Q1.SQL.Add(') COLLATE '+QuotedStr('utf8_bin')+';');
+        Q1.SQL.Add(') COLLATE '+QuotedStr('utf8mb4_bin')+';');
         if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
         Q1.ExecSQL;
         trQ1.Commit
@@ -3469,7 +3734,7 @@ begin
               Q1.SQL.Add('  id int NOT NULL AUTO_INCREMENT PRIMARY KEY,');
               Q1.SQL.Add('  id_cqrlog_main int(11) NULL,');
               Q1.SQL.Add('  qrz_logid varchar(20) NULL');
-              Q1.SQL.Add(') COLLATE '+QuotedStr('utf8_bin')+';');
+              Q1.SQL.Add(') COLLATE '+QuotedStr('utf8mb4_bin')+';');
               if fDebugLevel>=1 then Writeln(Q1.SQL.Text);
               Q1.ExecSQL;
               Q1.SQL.Text := 'CREATE UNIQUE INDEX id_cqrlog_main ON id_store(id_cqrlog_main)';
@@ -4903,9 +5168,7 @@ begin
   Connection := TMySQL80Connection.Create(self);
   Connection.SkipLibraryVersionCheck := True;
   Connection.KeepConnection := True;
-  Connection.CharSet := 'utf8';
-  Connection.Params.Add('char_set=utf8');
-  Connection.Params.Add('Names=utf8');
+  Connection.CharSet := 'UTF8mb4';   //4-byte UTF-8 (emoji, rare kanji); DB/tables are utf8mb4_bin
 //  mysql_options(Connection.Handle, MYSQL_OPT_RECONNECT, 'true');   //compiles, but causes crash at start. Why?
   result := Connection
 end;

@@ -177,14 +177,14 @@ begin
   Writeln(f, 'echo -e "Creating common backup of all CQRLOG logs in database to /tmp/cqrlogall_logs$stamp.sql"');
   Writeln(f, '$(mysql -u' + user + ' -p' + pass + ' -B -N -h' + ip + ' -P' + port +
              ' -e " show databases like ' + #$27 + 'cqr%' + #$27 + '" |\');
-  Writeln(f, 'xargs  echo -n mysqldump -q -h' + ip + ' -P' + port + ' -u' +
+  Writeln(f, 'xargs  echo -n mysqldump -q --default-character-set=utf8mb4 -h' + ip + ' -P' + port + ' -u' +
               user + ' -p' + pass + ' --databases) > /tmp/cqrlogall_logs$stamp.sql');
 
   Writeln(f, 'echo -e "Creating separate backups of each CQRLOG logXXX in database to /tmp/cqrlogXXX$stamp.sql(s)\n"');
   Writeln(f, 'mysql -u' + user + ' -p' + pass + ' -B -N -h' + ip + ' -P' + port +
              ' -e " show databases like ' + #$27 + 'cqr%' + #$27 + '" |\');
   Writeln(f, 'xargs -d\ | while read line; do if [[ $line != "" ]];then\');
-  Writeln(f, ' echo "mysqldump -q -h' + ip + ' -P' + port + ' -u' +
+  Writeln(f, ' echo "mysqldump -q --default-character-set=utf8mb4 -h' + ip + ' -P' + port + ' -u' +
               user + ' -p' + pass + ' $line > /tmp/$line$stamp.sql";fi;done > /tmp/sepsql.sh');
   Writeln(f, 'chmod a+x /tmp/sepsql.sh');
   Writeln(f, '/tmp/sepsql.sh');

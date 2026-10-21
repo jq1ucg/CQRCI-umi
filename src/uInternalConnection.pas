@@ -64,6 +64,7 @@ begin
   Conn := TMySQL80Connection.Create(nil);
   Conn.SkipLibraryVersionCheck := True;
   Conn.KeepConnection := True;
+  Conn.CharSet := 'UTF8mb4';
 
   Result := Conn;
 end;

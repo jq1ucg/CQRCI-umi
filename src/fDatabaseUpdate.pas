@@ -91,7 +91,6 @@ var
   County    : String;
   tmp       : String;
   CallCount : integer;
-  S         : UTF8string;
 
 //------------------------------------------------------
   procedure DoUpgrade;
@@ -268,23 +267,19 @@ var
       dbITU := c_itu;
 
     tmp:='';
-    if   dbName      <>'' then tmp:='name='+QuotedStr(dbName);
-    if   dbQTH       <>'' then tmp:=tmp+',qth='+ QuotedStr(dbQTH);
-    if   dbQSLVia    <>'' then tmp:=tmp+',qsl_via='+ QuotedStr(dbQSLVia);
-    if   dbCounty    <>'' then tmp:=tmp+',county='+ QuotedStr(dbCounty);
-    if   dbAward     <>'' then tmp:=tmp+',award='+ QuotedStr(dbAward);
-    if   dbState     <>'' then tmp:=tmp+',state ='+ QuotedStr(dbState);
-    if   dbRemQSO    <>'' then tmp:=tmp+',remarks='+ QuotedStr(dbRemQSO);
-    if   dbIota      <>'' then tmp:=tmp+',iota='+QuotedStr(dbIota);
-    if   dbWAZ       <>'' then tmp:=tmp+',waz='+QuotedStr(dbWAZ);
-    if   dbITU       <>'' then tmp:=tmp+',itu='+QuotedStr(dbITU);
+    if   dbName      <>'' then tmp:='name='+QuotedSqlStr(dbName);
+    if   dbQTH       <>'' then tmp:=tmp+',qth='+ QuotedSqlStr(dbQTH);
+    if   dbQSLVia    <>'' then tmp:=tmp+',qsl_via='+ QuotedSqlStr(dbQSLVia);
+    if   dbCounty    <>'' then tmp:=tmp+',county='+ QuotedSqlStr(dbCounty);
+    if   dbAward     <>'' then tmp:=tmp+',award='+ QuotedSqlStr(dbAward);
+    if   dbState     <>'' then tmp:=tmp+',state ='+ QuotedSqlStr(dbState);
+    if   dbRemQSO    <>'' then tmp:=tmp+',remarks='+ QuotedSqlStr(dbRemQSO);
+    if   dbIota      <>'' then tmp:=tmp+',iota='+QuotedSqlStr(dbIota);
+    if   dbWAZ       <>'' then tmp:=tmp+',waz='+QuotedSqlStr(dbWAZ);
+    if   dbITU       <>'' then tmp:=tmp+',itu='+QuotedSqlStr(dbITU);
 
-    S:=tmp;   //placing tmp to S:UTF8String; fixes UTF8 errors like
-              // update cqrlog_main set name='✅⭐ JEAN-LUC . john . SCHOTS F4PAN ⭐',
-              //where the last star code had only first 2 bytes from 0xE2 0xAC 0x90 when fetch from QRZ.com
-              //Amazing!!!!
-
-    if S<>'' then
+    //(the former UTF8String workaround is not needed any more: the connection and the tables are utf8mb4)
+    if tmp<>'' then
      Begin
         if tmp[1]=',' then tmp:=UTF8copy(tmp,2,length(tmp));  //starts always without comma
         try
