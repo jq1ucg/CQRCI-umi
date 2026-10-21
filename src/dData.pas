@@ -732,8 +732,13 @@ begin
   try
     AProcess.Executable := exe;
     AProcess.Parameters.Add('--host=' + fDbHost);
-    if fDbPort <> '' then
-      AProcess.Parameters.Add('--port=' + fDbPort);
+    //the app itself reaches 'localhost' through the UNIX socket (libmariadb ignores the port then); mysqldump
+    //switches to TCP 127.0.0.1 as soon as --port is given, which a 'user'@'localhost' account refuses (error 1130)
+    if LowerCase(fDbHost) = 'localhost' then
+      AProcess.Parameters.Add('--protocol=socket')
+    else
+      if fDbPort <> '' then
+        AProcess.Parameters.Add('--port=' + fDbPort);
     AProcess.Parameters.Add('--user=' + fDbUser);
     AProcess.Parameters.Add('--single-transaction');
     AProcess.Parameters.Add('--routines');
