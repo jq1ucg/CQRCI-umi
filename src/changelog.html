@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zf</li><ul>
+    <li>(143)zg</li><ul>
+    <li>Database:Fix: a failed or incomplete backup file made before the utf8mb4 conversion (for example an empty 0-byte .sql) is now deleted automatically instead of being left in ~/.config/cqrlog/utf8mb4_backup/.</li>
+    </ul>    <li>(143)zf</li><ul>
     <li>Database:Fix: the automatic backup before the utf8mb4 conversion failed with "1130 Host '127.0.0.1' is not allowed" on servers where the log user exists only as user@localhost (skip-name-resolve, MariaDB 11 mysqldump): with Server name "localhost" mysqldump switched to TCP as soon as the port was given. For "localhost" the backup now uses --protocol=socket (the same way the program itself connects); other host names still use host and port.</li>
     </ul>    <li>(143)ze</li><ul>
     <li>Database:Fix: UTF-8 with 4-byte characters (emoji, rare kanji such as U+20BB7) could not be saved: the connections used utf8mb3 and the databases/tables were created as utf8/utf8_bin (= utf8mb3_bin). All connections now use UTF8mb4 (same as upstream 7ed271e) and new logs, cqrlog_common and the tables added by upgrades are created as utf8mb4 / utf8mb4_bin (same binary, case and accent sensitive comparison as before). The app-managed MariaDB config template and the generated mysqldump backup scripts use utf8mb4 too</li>

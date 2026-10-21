@@ -893,6 +893,8 @@ begin
       if not BackupDbBeforeConversion(db, bkFile, err) then
       begin
         Result := False;
+        if (bkFile <> '') and FileExists(bkFile) then
+          DeleteFile(bkFile);   //do not leave an empty/incomplete backup behind
         Application.MessageBox(PChar('The backup of ' + db + ' failed, so it was NOT converted:' + LineEnding + err),
                                'Database character set update', mb_ok + mb_IconError);
         exit
