@@ -15738,7 +15738,7 @@ object frmContest: TfrmContest
     AnchorSideTop.Side = asrCenter
     Left = 159
     Height = 33
-    Hint = 'When using common log for all contests set date of '#10'dupe check begin (I.E. contest start date)'
+    Hint = 'When using common log for all contests set date of '#10'dupe check begin (I.E. contest start date).'#10'The log stores QSO dates in UTC, so use the UTC date'#10'of the first QSO of the contest.'
     Top = 187
     Width = 90
     AutoSize = True

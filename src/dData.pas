@@ -194,7 +194,6 @@ type
     FIsCallWorkedInContestCache : TIsCallInLogRCache; // same String->Boolean shape, reused for the Band Map contest-worked check
 
     procedure ClearRbnMonCache;
-    procedure ClearContestWorkedCache;
     function  FindLib(const Path,LibName : String) : String;
     function  GetMysqldPath : String;
     function  TableExists(TableName : String) : Boolean;
@@ -294,6 +293,7 @@ type
     function  SendQSL(call,mode,freq : String; adif : Word) : String;
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
+    procedure ClearContestWorkedCache;   //public: the contest window calls it after fixing "Dupe check from"
     function  OpenConnections(host,port,user,pass : String) : Boolean;
     function  EnsureUtf8mb4(const db : String) : Boolean;
     function  BackupDbBeforeConversion(const db : String; out backupFile, err : String) : Boolean;

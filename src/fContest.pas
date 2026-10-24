@@ -196,6 +196,8 @@ type
       QsoRate60    : integer;
       CQcount      : integer;
 
+    procedure WarnIfDupeFromTooLate;
+    procedure AsyncWarnDupeFrom(Data : PtrInt);
     procedure SetActualReportForModeFromRadio;
     procedure InitInput;
     procedure ChkSerialNrUpd(IncNr: boolean);
@@ -264,6 +266,7 @@ var
 
   WasContestName:string;
   WasContestNameChange:String;
+  LastDupeFromWarn : String = '';
 
 implementation
 
@@ -580,8 +583,76 @@ begin
       DupeFromDate:=FormatDateTime( 'yyyy-mm-dd',cdDupeDate.Date );
       cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
       btDupChkStart.Caption:=DupeFromDate;
+      WarnIfDupeFromTooLate
     end
 
+end;
+
+// WkdCall compares "Dupe check from" with the QSO date stored in the log, which is UTC. A date typed as the local
+// (e.g. JST) contest start date is later than every QSO made before 00:00 UTC, so those QSOs never count as dupes
+// (no red call, no "*" in the Band Map). Warn once per contest name + date, and offer to fix it.
+procedure TfrmContest.WarnIfDupeFromTooLate;
+var
+  utcToday, firstDate, key, msg : String;
+  cnt : Integer;
+begin
+  if rbIgnoreDupes.Checked then
+    exit;
+  utcToday := FormatDateTime('yyyy-mm-dd', dmUtils.GetDateTime(0));
+  cnt := 0;
+  firstDate := '';
+  if cmbContestName.Text <> '' then
+  begin
+    try
+      if dmData.trCQ.Active then dmData.trCQ.Rollback;
+      dmData.CQ.Close;
+      dmData.CQ.SQL.Text := 'SELECT COUNT(*), MIN(qsodate) FROM cqrlog_main WHERE contestname=' +
+                            QuotedSqlStr(cmbContestName.Text) + ' AND qsodate < ' + QuotedStr(DupeFromDate);
+      if dmData.DebugLevel >= 1 then
+        Writeln(dmData.CQ.SQL.Text);
+      dmData.CQ.Open;
+      cnt := dmData.CQ.Fields[0].AsInteger;
+      if (cnt > 0) and (not dmData.CQ.Fields[1].IsNull) then
+        firstDate := FormatDateTime('yyyy-mm-dd', dmData.CQ.Fields[1].AsDateTime)
+    finally
+      dmData.CQ.Close;
+      if dmData.trCQ.Active then dmData.trCQ.Rollback
+    end
+  end;
+  if (cnt = 0) and (DupeFromDate <= utcToday) then
+    exit;
+  key := cmbContestName.Text + '|' + DupeFromDate;
+  if key = LastDupeFromWarn then
+    exit;
+  LastDupeFromWarn := key;
+  if (cnt > 0) and (firstDate <> '') then
+  begin
+    msg := '"Dupe check from" is ' + DupeFromDate + ', but ' + IntToStr(cnt) + ' QSO(s) of this contest are dated earlier ' +
+           '(first: ' + firstDate + ').' + LineEnding +
+           'QSO dates are stored in UTC, so those QSOs are NOT counted as dupes (no red call, no * in Band Map).' + LineEnding + LineEnding +
+           'Set "Dupe check from" to ' + firstDate + ' now?';
+    if Application.MessageBox(PChar(msg), 'Dupe check from', mb_YesNo + mb_IconQuestion) = idYes then
+    begin
+      DupeFromDate := firstDate;
+      cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
+      btDupChkStart.Caption := DupeFromDate;
+      dmData.ClearContestWorkedCache
+    end
+  end
+  else
+  begin
+    msg := '"Dupe check from" is ' + DupeFromDate + ', but the UTC date now is ' + utcToday + '.' + LineEnding +
+           'QSO dates are stored in UTC, so QSOs made before 00:00 UTC will NOT be counted as dupes ' +
+           '(no red call, no * in Band Map).' + LineEnding +
+           'Use the UTC date of the first QSO of the contest.';
+    Application.MessageBox(PChar(msg), 'Dupe check from', mb_OK + mb_IconWarning)
+  end
+end;
+
+procedure TfrmContest.AsyncWarnDupeFrom(Data : PtrInt);
+begin
+  if Showing then
+    WarnIfDupeFromTooLate
 end;
 
 procedure TfrmContest.btnCQstartClick(Sender: TObject);
@@ -850,6 +921,7 @@ begin
        end;
 
     gbStatus.Visible:=True;
+    WarnIfDupeFromTooLate;
 
     //this happen when Contest window is opened with saved value of SetFilter and ContestName
     if  chkSetFilter.Checked and (not dmData.IsFilter) and ContestReady then
@@ -1390,7 +1462,7 @@ begin
   rbDupeCheck.Checked       := cqrini.ReadBool('frmContest', 'DupeCheck', True);
   rbNoMode4Dupe.Checked     := cqrini.ReadBool('frmContest', 'NoMode4Dupe', False);
   rbIgnoreDupes.Checked     := cqrini.ReadBool('frmContest', 'IgnoreDupes', False);
-  DupeFromDate              := cqrini.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',now() ));
+  DupeFromDate              := cqrini.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',dmUtils.GetDateTime(0) )); //QSO dates in the log are UTC
   chkMarkDupe.Checked       := cqrini.ReadBool('frmContest', 'MarkDupe', True);
   chkSpace.Checked          := cqrini.ReadBool('frmContest', 'SpaceIsTab', False);
   chkTrueRST.Checked        := cqrini.ReadBool('frmContest', 'TrueRST', False);
@@ -1466,6 +1538,7 @@ begin
   // 一度も生成されない不具合があった。ここで明示的に呼び出して解消する。
   UpdateALLJAMultButtonState;
   ContestReady:=True; //indicates that all values are loaded and ready to go
+  Application.QueueAsyncCall(@AsyncWarnDupeFrom, 0) //after the window is up, not inside FormShow
 end;
 
 procedure TfrmContest.MsgIsPopChk(nr:integer);
