@@ -12,7 +12,11 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zh</li><ul>
+    <li>(143)zj</li><ul>
+    <li>Database:Fix: same connection/transaction wiring order fixed for the (currently unused) RBN monitor "worked before" query, so it cannot read inside a never-ended transaction either. The other queries on separate connections (contest score/status, worked grids, state check) were checked and start/end their own transactions, so they are unchanged.</li>
+    </ul>    <li>(143)zi</li><ul>
+    <li>BandMap:Fix: the contest "*" marker missed every station worked after the first Band Map check of the session (JS1PDC, JE7LYL, ...): the Band Map check query ran inside one never-ended REPEATABLE READ transaction on its own database connection, so QSOs saved later stayed invisible to it. The query now uses its own transaction (START/ROLLBACK per check) and sees the QSOs immediately.</li>
+    </ul>    <li>(143)zh</li><ul>
     <li>Contest:Fix: "Dupe check from" is compared with the QSO date stored in the log, which is UTC. A date typed as the local contest start date (e.g. JST) was later than every QSO made before 00:00 UTC, so those QSOs were never counted as dupes (no red call, no * in the Band Map). The contest window now warns once per contest name and date when the date is later than QSOs of that contest (or later than the UTC date) and offers to set it to the date of the first QSO; the default date is the UTC date, and the button hint says that the date is UTC.</li>
     </ul>    <li>(143)zg</li><ul>
     <li>Database:Fix: a failed or incomplete backup file made before the utf8mb4 conversion (for example an empty 0-byte .sql) is now deleted automatically instead of being left in ~/.config/cqrlog/utf8mb4_backup/.</li>

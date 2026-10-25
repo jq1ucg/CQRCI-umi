@@ -1544,15 +1544,21 @@ begin
   qBandMapFil.Transaction   := trBandMapFil;
   qBandMapFil.DataBase      := BandMapCon;
   trBandMapFil.DataBase     := BandMapCon;
-  QCallInLogB.DataBase      := BandMapCon;
+  // The transaction must get its connection BEFORE the query does, and the query's Transaction is set explicitly:
+  // assigning QCallInLogB.DataBase while trQCallInLogB still belonged to MainCon dropped the query's Transaction and
+  // fell back to BandMapCon's default (trBandMapFil), which is never ended. IsCallWorkedInContest/IsCallInLogB then
+  // read inside one endless REPEATABLE READ transaction: QSOs saved after the first Band Map check were invisible.
   trQCallInLogB.DataBase    := BandMapCon;
+  QCallInLogB.DataBase      := BandMapCon;
+  QCallInLogB.Transaction   := trQCallInLogB;
 
   RbnMonCon.Transaction    := trRbnMon;
   qRbnMon.Transaction      := trRbnMon;
   qRbnMon.DataBase         := RbnMonCon;
   trRbnMon.DataBase        := RbnMonCon;
+  trQCallInLogR.DataBase   := RbnMonCon;   //transaction first, then the query + explicit Transaction (see QCallInLogB above)
   QCallInLogR.DataBase     := RbnMonCon;
-  trQCallInLogR.DataBase   := RbnMonCon;
+  QCallInLogR.Transaction  := trQCallInLogR;
 
   WGMWCon.Transaction      := trW;
   W.Transaction            := trW;
