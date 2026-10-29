@@ -1026,6 +1026,7 @@ var
   l : TStringList;
   i_title: Integer;
   S_title: String;
+  NeedIgnoreLog : Boolean;
 begin
   //Must run BEFORE cqrini is freed: the confirmation dialog lets the event loop (timers of other forms) run.
   //Makes sure the shared and the opened log database can store all of UTF-8 (utf8mb4_bin); asks and backs up first.
@@ -1123,6 +1124,35 @@ begin
   finally
     Q.Close();
     trQ.Rollback
+  end;
+
+  // Logs created from the dData.lfm script before build (143)zk have no log_changes.ignorelog (the script lacked it
+  // while new logs get db_version = cDB_MAIN_VER, so the "< 21" upgrade step never ran for them): add it when missing.
+  try
+    trQ.StartTransaction;
+    try
+      Q.SQL.Text := 'select count(*) from information_schema.columns where table_schema='+QuotedStr(fDBName)+
+                    ' and table_name=''log_changes'' and column_name=''ignorelog''';
+      Q.Open;
+      NeedIgnoreLog := Q.Fields[0].AsInteger = 0;
+      Q.Close
+    finally
+      trQ.Rollback
+    end;
+    if NeedIgnoreLog then
+    begin
+      trQ.StartTransaction;
+      Q.SQL.Text := 'alter table log_changes add column if not exists ignorelog int(1) default 0';
+      if fDebugLevel>=1 then Writeln(Q.SQL.Text);
+      Q.ExecSQL;
+      trQ.Commit
+    end
+  except
+    on E : Exception do
+    begin
+      if trQ.Active then trQ.Rollback;
+      Writeln('Could not check/add log_changes.ignorelog: ',E.Message)
+    end
   end;
 
   trQ.StartTransaction;

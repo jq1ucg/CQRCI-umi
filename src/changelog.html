@@ -12,7 +12,15 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zj</li><ul>
+    <li>(143)zm</li><ul>
+    <li>Log database:Fix: logs created by earlier builds without the log_changes.ignorelog column get it automatically when the log is opened.</li>
+    </ul>    <li>(143)zl</li><ul>
+    <li>Contest:Fix: the "Dupe check from" check (143zh) queried the log on every 5 s score update; it now runs once per contest name and date.</li>
+    </ul>    <li>(143)zk</li><ul>
+    <li>New log, create:Fix: the log_changes table creation script lacked the ignorelog column, so every NEW log missed it (online log upload settings read/write it) (upstream 65f06c1/23bbb1a).</li>
+    <li>Callbook:Database update:Fix: the locator found from the callbook is now also stored to the QSO when the QSO has none (upstream dc5738a).</li>
+    <li>LoTW Upload:Add: checkbox to upload automatically when Export&amp;Sign was successful; eQSL upload: "Nothing to export" is shown in the status box (upstream 8a9ee4f/23bbb1a/1e0665a).</li>
+    </ul>    <li>(143)zj</li><ul>
     <li>Database:Fix: same connection/transaction wiring order fixed for the (currently unused) RBN monitor "worked before" query, so it cannot read inside a never-ended transaction either. The other queries on separate connections (contest score/status, worked grids, state check) were checked and start/end their own transactions, so they are unchanged.</li>
     </ul>    <li>(143)zi</li><ul>
     <li>BandMap:Fix: the contest "*" marker missed every station worked after the first Band Map check of the session (JS1PDC, JE7LYL, ...): the Band Map check query ran inside one never-ended REPEATABLE READ transaction on its own database connection, so QSOs saved later stayed invisible to it. The query now uses its own transaction (START/ROLLBACK per check) and sees the QSOs immediately.</li>

@@ -598,6 +598,12 @@ var
 begin
   if rbIgnoreDupes.Checked then
     exit;
+  //checked once per contest name + date: cmbContestNameExit also runs on every tmrScore tick (5 s) and the query
+  //below is a full table scan, so it must not run again for the same name and date
+  key := cmbContestName.Text + '|' + DupeFromDate;
+  if key = LastDupeFromWarn then
+    exit;
+  LastDupeFromWarn := key;
   utcToday := FormatDateTime('yyyy-mm-dd', dmUtils.GetDateTime(0));
   cnt := 0;
   firstDate := '';
@@ -621,10 +627,6 @@ begin
   end;
   if (cnt = 0) and (DupeFromDate <= utcToday) then
     exit;
-  key := cmbContestName.Text + '|' + DupeFromDate;
-  if key = LastDupeFromWarn then
-    exit;
-  LastDupeFromWarn := key;
   if (cnt > 0) and (firstDate <> '') then
   begin
     msg := '"Dupe check from" is ' + DupeFromDate + ', but ' + IntToStr(cnt) + ' QSO(s) of this contest are dated earlier ' +

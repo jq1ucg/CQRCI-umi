@@ -269,6 +269,7 @@ var
     tmp:='';
     if   dbName      <>'' then tmp:='name='+QuotedSqlStr(dbName);
     if   dbQTH       <>'' then tmp:=tmp+',qth='+ QuotedSqlStr(dbQTH);
+    if   dbGrid      <>'' then tmp:=tmp+',loc='+ QuotedSqlStr(dbGrid);
     if   dbQSLVia    <>'' then tmp:=tmp+',qsl_via='+ QuotedSqlStr(dbQSLVia);
     if   dbCounty    <>'' then tmp:=tmp+',county='+ QuotedSqlStr(dbCounty);
     if   dbAward     <>'' then tmp:=tmp+',award='+ QuotedSqlStr(dbAward);
