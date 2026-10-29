@@ -130,8 +130,8 @@ end;
 
 procedure TfrmAbout.FormShow(Sender: TObject);
 begin
-  lblUpVer.Caption := cVERSION +'  '+ cBUILD_DATE;
-  lblAbVer.Caption := cVERSION +'  '+ cBUILD_DATE;
+  lblUpVer.Caption := cVERSION +'  '+ BuildTag +'  '+ cBUILD_DATE;
+  lblAbVer.Caption := cVERSION +'  '+ BuildTag +'  '+ cBUILD_DATE;
   Case frmNewQso.ImprovedVer of
        0:   lblAbState.Caption:='Version state:  Unknown';
        1:   lblAbState.Caption:='Version state:  Latest';

@@ -1526,8 +1526,8 @@ begin
   sbNewQSO.Panels[0].Width := 180;
   sbNewQSO.Panels[1].Width := 200;
   sbNewQSO.Panels[2].Width := 200;
-  sbNewQSO.Panels[3].Text  := 'Ver. '+ dmData.VersionString;
-  sbNewQSO.Panels[3].Width := 150;
+  sbNewQSO.Panels[3].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
+  sbNewQSO.Panels[3].Width := 290;
   sbNewQSO.Panels[4].Width :=  50;
 
   dmUtils.LoadWindowPos(Self);

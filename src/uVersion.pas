@@ -3,6 +3,8 @@ unit uVersion;
 {$mode objfpc}
 interface
 
+uses SysUtils;
+
 const
 
   cVersionBase     ='CI_(143)_KN_';
@@ -23,10 +25,18 @@ const
   cMAJOR      = 2;
   cMINOR      = 6;
   cRELEAS     = 0;
-  cBUILD      = 40;
+  cBUILD      = 41;
   cBUILD_DATE = '2026-10-29';
+  cBUILD_SUFFIX = 'zq';   //the letters of the changelog entry "(143)zq": keep in step with cBUILD and changelog.html
+
+function BuildTag : String;   //'#41/zq Build:41'
 
 implementation
+
+function BuildTag : String;
+begin
+  Result := '#' + IntToStr(cBUILD) + '/' + cBUILD_SUFFIX + ' Build:' + IntToStr(cBUILD)
+end;
 
 end.
 

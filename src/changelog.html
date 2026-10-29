@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zp</li><ul>
+    <li>(143)zq</li><ul>
+    <li>Version:Add: the build is shown as "#build/suffix Build:build" (e.g. #41/zq Build:41) in the New QSO status bar and in Help -> About (Version).</li>
+    </ul>    <li>(143)zp</li><ul>
     <li>Callbook:Fix: "Callbook -> Database update" no longer crashes (access violation) while it runs or when it is canceled. The update thread used the main database connection (qCallBook, Q, Q1) at the same time as the main thread, which is not allowed for a libmysql connection; it now reads and writes through its own connection. After "Cancel" the thread stops at once instead of continuing on the closed window.</li>
     </ul>    <li>(143)zo</li><ul>
     <li>Database:Fix: 14 queries of the main data module (log list, SQL console, QSL manager, callbook update, QTH profiles, IOTA list, memory/frequency grid, new-QSO statistic, DXCC statistic, Q2, ...) and 3 of the contest/worked-before connection (W1, CQ, Qstate) did not run on their own transaction but on a shared one, so an unrelated commit/rollback closed their data and their own Start/Commit never took effect. Transactions are now attached to the connection before the queries (ok2cqr 98a0e5b); the SQL console keeps the shared transaction because it commits right after opening its result. Guards were added where a transaction could already be active (QSL manager lookup, IOTA import, DXCC statistic, callbook update, ALL JA status).</li>
