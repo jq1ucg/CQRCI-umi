@@ -21,7 +21,7 @@ uses
   dynlibs, lcltype, ExtCtrls, sqlscript, process, mysql51dyn, ssl_openssl_lib,
   mysql55dyn, mysql55conn, CustApp, mysql56dyn, mysql56conn, grids, LazFileUtils,
   mysql57dyn, mysql57conn, mysql80dyn, mysql80conn, uMyFindFile, Graphics, LazUTF8, LCLVersion,
-  Generics.Collections;
+  Generics.Collections, uRbnLink;
 
 const
   cDB_LIMIT = 500;
@@ -195,9 +195,13 @@ type
 
     FIsCallInLogRCache : TIsCallInLogRCache;
     FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
+    FRbnWorked      : TRbnWorkedIndex;   //per entity/band/mode summary of the log, see LoadRbnWorked
+    FRbnWorkedValid : Boolean;
+    FRbnBatch       : Boolean;           //RbnBatchBegin..End: the RBN monitor's queries share one transaction
     FIsCallWorkedInContestCache : TIsCallInLogRCache; // same String->Boolean shape, reused for the Band Map contest-worked check
 
-    procedure ClearRbnMonCache;
+    function  LoadRbnWorked : Boolean;
+    function  RbnMonDXCCInfoOneQuery(adif : Word; band, mode : String; DxccWithLoTW : Boolean) : Integer;
     function  FindLib(const Path,LibName : String) : String;
     function  GetMysqldPath : String;
     function  TableExists(TableName : String) : Boolean;
@@ -297,6 +301,7 @@ type
     function  SendQSL(call,mode,freq : String; adif : Word) : String;
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
+    procedure ClearRbnMonCache;          //public: QSO saved/edited/deleted, import, log switch
     procedure ClearContestWorkedCache;   //public: the contest window calls it after fixing "Dupe check from"
     function  OpenConnections(host,port,user,pass : String) : Boolean;
     function  EnsureUtf8mb4(const db : String) : Boolean;
@@ -317,6 +322,8 @@ type
     function  IsCallWorkedInContest(callsign,band,mode : String; ModeSpecific : Boolean) : Boolean;
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
+    procedure RbnBatchBegin;   //the RBN monitor processes a batch of spots: no START/ROLLBACK per look-up
+    procedure RbnBatchEnd;
     function  getNewMySQLConnectionObject : TMySQL80Connection;
     //own connection (same server, user and log database as MainCon) for a worker thread: sqldb/libmysql connections must
     //not be used by two threads at once. The caller frees it.
@@ -359,6 +366,7 @@ type
     procedure PrepareProfileExport;
     procedure CloseProfileExport;
     procedure LoadLoTWCalls;
+    procedure SortLoTWCalls;
     procedure LoadeQSLCalls;
     procedure LoadMasterSCP;
     procedure RepairTables(nr : Word);
@@ -1281,6 +1289,7 @@ procedure TdmData.CloseDatabases;
 var
   i : Integer;
 begin
+  ClearRbnMonCache;       //the RBN monitor's answers belong to the log that is closing
   SaveConfigFile;
   for i := 0 to ComponentCount-1 do
   begin
@@ -1561,6 +1570,7 @@ begin
 
   FIsCallInLogRCache   := TIsCallInLogRCache.Create;
   FRbnMonDXCCInfoCache := TRbnMonDXCCInfoCache.Create;
+  FRbnWorked           := TRbnWorkedIndex.Create;
   FIsCallWorkedInContestCache := TIsCallInLogRCache.Create;
 
   fDebugLevel := GetDebugLevel;
@@ -1700,6 +1710,7 @@ begin
   FreeAndNil(FIsCallInLogRCache);
   FreeAndNil(FIsCallWorkedInContestCache);
   FreeAndNil(FRbnMonDXCCInfoCache);
+  FreeAndNil(FRbnWorked);
   DeleteOldConfigFiles;
   if dmData.DebugLevel>=1 then Writeln('Closing dData');
   qCQRLOG.Close;
@@ -2110,6 +2121,7 @@ end;
 
 procedure TdmData.DoAfterImport;
 begin
+  ClearRbnMonCache;
   if dmData.trQ.Active then
     dmData.trQ.Rollback;
   dmData.trQ.StartTransaction;
@@ -2848,6 +2860,7 @@ begin
     CloseFile(f)
   end;
   SetLength(CallArray, i); //Shrink the array
+  SortLoTWCalls
 end;
 
 procedure TdmData.LoadMasterSCP;
@@ -2906,36 +2919,64 @@ begin
 end;
 
 
-function TdmData.UsesLotw(call : String) : Boolean;
+function CompareLoTWCalls(List : TStringList; Index1, Index2 : Integer) : Integer;
+begin
+  Result := CompareStr(List[Index1], List[Index2])
+end;
+
+//UsesLotw does a binary search: lotw1.txt is sorted as the ARRL file is, but a hand made or damaged file must not
+//silently give wrong answers, so check and sort when needed (plain byte order, the order of the = and < used there)
+procedure TdmData.SortLoTWCalls;
 var
   i : Integer;
-  h : Integer;
+  Sorted : Boolean = True;
+  List : TStringList;
+begin
+  for i := 1 to High(CallArray) do
+    if CallArray[i-1] > CallArray[i] then
+    begin
+      Sorted := False;
+      Break
+    end;
+  if Sorted then
+    exit;
+  if fDebugLevel >= 1 then Writeln('lotw1.txt is not sorted, sorting ',Length(CallArray),' entries');
+  List := TStringList.Create;
+  try
+    for i := 0 to High(CallArray) do
+      List.Add(CallArray[i]);
+    List.CustomSort(@CompareLoTWCalls);
+    for i := 0 to List.Count - 1 do
+      CallArray[i] := List[i]
+  finally
+    List.Free
+  end
+end;
+
+function TdmData.UsesLotw(call : String) : Boolean;
+var
+  l, r, m : Integer;
 begin
   Result := False;
   if call = '' then
     exit;
   call := dmUtils.GetIDCall(UpperCase(call));
-  for i:=0 to High(CallArray) do
+  //CallArray is sorted (LoadLoTWCalls makes sure): binary search instead of a scan from the top of 130 000 entries,
+  //which was a quarter of the RBN monitor's CPU time on a cache miss
+  l := 0;
+  r := High(CallArray);
+  while l <= r do
   begin
-    if CallArray[i] = '' then
-      Break;
-    h := Ord(CallArray[i][1]);
-    if h = Ord(Call[1]) then
+    m := (l + r) shr 1;
+    if CallArray[m] = call then
     begin
-      if CallArray[i] = call then
-      begin
-        if fDebugLevel>=1 then Writeln('Found - ' + CallArray[i]);
-        Result := True;
-        Break
-      end
-    end
-    else begin
-      if h > Ord(Call[1]) then
-      begin
-        if fDebugLevel>=1 then Writeln('NOT found - ' + CallArray[i]);
-        Break
-      end
-    end
+      Result := True;
+      exit
+    end;
+    if CallArray[m] < call then
+      l := m + 1
+    else
+      r := m - 1
   end
 end;
 
@@ -4587,6 +4628,9 @@ begin
     FIsCallInLogRCache.Clear;
   if Assigned(FRbnMonDXCCInfoCache) then
     FRbnMonDXCCInfoCache.Clear;
+  if Assigned(FRbnWorked) then
+    FRbnWorked.Clear;
+  FRbnWorkedValid := False;   //filled again by the next look-up (one query)
 end;
 
 procedure TdmData.ClearContestWorkedCache;
@@ -4597,15 +4641,119 @@ begin
     FIsCallWorkedInContestCache.Clear;
 end;
 
+//the text of an index of RbnMonDXCCInfo
+function RbnDxccText(index : Integer) : String;
+begin
+  case index of
+    0 : Result := 'Confirmed country!!';
+    1 : Result := 'New country!!';
+    2 : Result := 'New band country!!';
+    3 : Result := 'New mode country!!';
+    4 : Result := 'QSL needed !!';
+    else Result := 'Unknown country'
+  end
+end;
+
+//One GROUP BY query gives everything the old chain of four "... LIMIT 1" queries asked for every entity/band/mode
+//separately: (adif, band, mode) with "any QSL received" and "any LoTW confirmation". The index lives in memory until a
+//QSO is saved/edited/deleted/imported or the log is switched (ClearRbnMonCache).
+function TdmData.LoadRbnWorked : Boolean;
+begin
+  Result := False;
+  FRbnWorked.Clear;
+  if trRbnMon.Active then
+    trRbnMon.Rollback;
+  try try
+    qRbnMon.Close;
+    qRbnMon.SQL.Text := 'SELECT adif, band, mode, MAX(qsl_r="Q"), MAX(lotw_qslr="L") FROM '+dmData.DBName+
+                        '.cqrlog_main WHERE adif<>0 GROUP BY adif, band, mode';
+    trRbnMon.StartTransaction;
+    qRbnMon.Open;
+    while not qRbnMon.EOF do
+    begin
+      FRbnWorked.Add(qRbnMon.Fields[0].AsInteger, qRbnMon.Fields[1].AsString, qRbnMon.Fields[2].AsString,
+                     qRbnMon.Fields[3].AsInteger <> 0, qRbnMon.Fields[4].AsInteger <> 0);
+      qRbnMon.Next
+    end;
+    Result := True
+  except
+    on E : Exception do
+    begin
+      Writeln('RBN monitor: reading the worked summary failed: ',E.Message);
+      FRbnWorked.Clear
+    end
+  end
+  finally
+    qRbnMon.Close;
+    if trRbnMon.Active then
+      trRbnMon.Rollback
+  end
+end;
+
+//The old way, kept as the fallback: the four questions in ONE round trip (UNION ALL of the four LIMIT 1 queries, the
+//lowest level that answers wins). Returns the index of RbnMonDXCCInfo.
+function TdmData.RbnMonDXCCInfoOneQuery(adif : Word; band, mode : String; DxccWithLoTW : Boolean) : Integer;
+var
+  sAdif, tbl, cfm : String;
+  lvl : Integer;
+
+  function Rank(l : Integer) : Integer;
+  begin
+    case l of
+      0 : Result := 0;
+      4 : Result := 1;
+      3 : Result := 2;
+      2 : Result := 3;
+      else Result := 4
+    end
+  end;
+
+begin
+  Result := 1;
+  sAdif := IntToStr(adif);
+  tbl   := dmData.DBName+'.cqrlog_main WHERE adif='+sAdif;
+  if DxccWithLoTW then
+    cfm := '((qsl_r="Q") OR (lotw_qslr="L"))'
+  else
+    cfm := '(qsl_r="Q")';
+  if trRbnMon.Active then
+    trRbnMon.Rollback;
+  try try
+    qRbnMon.Close;
+    qRbnMon.SQL.Text :=
+      '(SELECT 0 FROM '+tbl+' AND band='+QuotedStr(band)+' AND '+cfm+' AND mode='+QuotedStr(mode)+' LIMIT 1) UNION ALL '+
+      '(SELECT 4 FROM '+tbl+' AND band='+QuotedStr(band)+' AND mode='+QuotedStr(mode)+' LIMIT 1) UNION ALL '+
+      '(SELECT 3 FROM '+tbl+' AND band='+QuotedStr(band)+' LIMIT 1) UNION ALL '+
+      '(SELECT 2 FROM '+tbl+' LIMIT 1)';
+    trRbnMon.StartTransaction;
+    qRbnMon.Open;
+    while not qRbnMon.EOF do
+    begin
+      lvl := qRbnMon.Fields[0].AsInteger;
+      //0 confirmed beats 4 QSL needed beats 3 new mode beats 2 new band; no row at all = new country (1)
+      if Rank(lvl) < Rank(Result) then
+        Result := lvl;
+      qRbnMon.Next
+    end
+  except
+    on E : Exception do
+      Writeln(E.Message)
+  end
+  finally
+    qRbnMon.Close;
+    if trRbnMon.Active then
+      trRbnMon.Rollback
+  end
+end;
+
 function TdmData.RbnMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean; var index : integer) : String;
 var
-  sAdif    : String = '';
   cacheKey : String;
   cached   : String;
   sepPos   : Integer;
 begin
 
-  // index : 0 - unknown country, no qsl needed
+  // index : 0 - unknown country, no qsl needed   (0 is also "Confirmed country!!")
   // index : 1 - New country
   // index : 2 - New band country
   // index : 3 - New mode country
@@ -4626,73 +4774,28 @@ begin
     exit
   end;
 
-  index := 1;
-  sAdif := IntToStr(adif);
-
-  if trRbnMon.Active then
-    trRbnMon.Rollback;
-
-  try try
-    if DxccWithLoTW then
-      qRbnMon.SQL.Text := 'SELECT id_cqrlog_main FROM '+dmData.DBName+'.cqrlog_main WHERE adif='+sAdif+
-                          ' AND band='+QuotedStr(band)+' AND ((qsl_r="Q") OR (lotw_qslr="L")) AND mode='+QuotedStr(mode)+' LIMIT 1'
-    else
-      qRbnMon.SQL.Text := 'SELECT id_cqrlog_main FROM '+dmData.DBName+'.cqrlog_main WHERE adif='+sAdif+
-                          ' AND band='+QuotedStr(band)+' AND qsl_r="Q" AND mode='+QuotedStr(mode)+' LIMIT 1';
-    trRbnMon.StartTransaction;
-    qRbnMon.Open;
-    if qRbnMon.Fields[0].AsInteger > 0 then
-    begin
-      Result := 'Confirmed country!!';
-      index  := 0
-    end
-    else begin
-      qRbnMon.Close;
-      qRbnMon.SQL.Text := 'SELECT id_cqrlog_main FROM '+dmData.DBName+'.cqrlog_main WHERE adif='+sAdif+
-                          ' AND band='+QuotedStr(band)+' AND mode='+QuotedStr(mode)+' LIMIT 1';
-      qRbnMon.Open;
-      if qRbnMon.Fields[0].AsInteger > 0 then
-      begin
-        Result := 'QSL needed !!';
-        index := 4
-      end
-      else begin
-        qRbnMon.Close;
-        qRbnMon.SQL.Text := 'SELECT id_cqrlog_main FROM '+dmData.DBName+'.cqrlog_main WHERE adif='+sAdif+
-                            ' AND band='+QuotedStr(band)+' LIMIT 1';
-        qRbnMon.Open;
-        if qRbnMon.Fields[0].AsInteger > 0 then
-        begin
-          Result := 'New mode country!!';
-          index  := 3
-        end
-        else begin
-          qRbnMon.Close;
-          qRbnMon.SQL.Text := 'SELECT id_cqrlog_main FROM '+dmData.DBName+'.cqrlog_main WHERE adif='+sAdif+' LIMIT 1';
-          qRbnMon.Open;
-          if qRbnMon.Fields[0].AsInteger>0 then
-          begin
-            Result := 'New band country!!';
-            index  := 2
-          end
-          else begin
-            Result := 'New country!!';
-            index  := 1
-          end
-        end
-      end
-    end
-  except
-    on E : Exception do
-      Writeln(E.Message)
-  end
-  finally
-    qRbnMon.Close;
-    trRbnMon.Rollback
-  end;
+  if (not FRbnWorkedValid) and LoadRbnWorked then
+    FRbnWorkedValid := True;
+  if FRbnWorkedValid then
+    index := FRbnWorked.Level(adif, band, mode, DxccWithLoTW)
+  else
+    index := RbnMonDXCCInfoOneQuery(adif, band, mode, DxccWithLoTW);   //no summary: ask the server
+  Result := RbnDxccText(index);
 
   if Assigned(FRbnMonDXCCInfoCache) then
     FRbnMonDXCCInfoCache.AddOrSetValue(cacheKey, Result+'|'+IntToStr(index));
+end;
+
+procedure TdmData.RbnBatchBegin;
+begin
+  FRbnBatch := True
+end;
+
+procedure TdmData.RbnBatchEnd;
+begin
+  FRbnBatch := False;
+  if trQCallInLogR.Active then
+    trQCallInLogR.Rollback
 end;
 function TdmData.WsjtMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean; var index : integer) : String;
 var
@@ -4876,7 +4979,8 @@ begin
  //     FIsDBVersionChecked := True;
  //   end;
 
-    if trQCallInLogR.Active then trQCallInLogR.Rollback;
+    //inside a batch (RbnBatchBegin..End) the first Open starts the transaction and the next look-ups reuse it
+    if (not FRbnBatch) and trQCallInLogR.Active then trQCallInLogR.Rollback;
     QCallInLogR.Close;
 
     //this ugly query is because I made a stupid mistake when stored qsodate and time_on as Varchar(), now it's probably
@@ -4892,7 +4996,8 @@ begin
     if fDebugLevel>=1 then
                       writeln ('IsInLog from RBNmonitor call:',callsign,' Band:',band, ' mode:',mode,' LDate:',Lastdate,' Ltime:',LastTime,' ',Result);
     QCallInLogR.Close;
-    trQCallInLogR.RollBack;
+    if not FRbnBatch then
+      trQCallInLogR.RollBack;
 
     if Assigned(FIsCallInLogRCache) then
       FIsCallInLogRCache.AddOrSetValue(cacheKey, Result);

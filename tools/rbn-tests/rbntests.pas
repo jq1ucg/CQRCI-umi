@@ -110,8 +110,37 @@ begin
   TestSpot('DX de', '', '', '', '', '', False)
 end;
 
+procedure TestWorked;
+var
+  w : TRbnWorkedIndex;
+begin
+  w := TRbnWorkedIndex.Create;
+  try
+    Check(w.Level(339, '40M', 'CW', False) = 1, 'empty log: new country');
+    w.Add(339, '20M', 'SSB', False, False);
+    Check(w.Level(339, '40M', 'CW', False) = 2, 'country worked, other band: new band country');
+    Check(w.Level(291, '20M', 'SSB', False) = 1, 'other country still new');
+    w.Add(339, '40M', 'SSB', False, False);
+    Check(w.Level(339, '40M', 'CW', False) = 3, 'band worked, other mode: new mode country');
+    w.Add(339, '40M', 'CW', False, False);
+    Check(w.Level(339, '40M', 'CW', False) = 4, 'worked, no QSL: QSL needed');
+    Check(w.Level(339, '40M', 'CW', True) = 4, 'worked, no QSL, with LoTW: QSL needed');
+    w.Add(339, '40M', 'CW', False, True);
+    Check(w.Level(339, '40M', 'CW', False) = 4, 'LoTW only, LoTW not counted: QSL needed');
+    Check(w.Level(339, '40M', 'CW', True) = 0, 'LoTW only, LoTW counted: confirmed');
+    w.Add(339, '15M', 'CW', True, False);
+    Check(w.Level(339, '15M', 'CW', False) = 0, 'QSL received: confirmed');
+    Check(w.Level(339, '40M', 'CW', False) = 4, 'flags of another band are not mixed in');
+    w.Clear;
+    Check(w.Level(339, '15M', 'CW', False) = 1, 'Clear forgets everything')
+  finally
+    w.Free
+  end
+end;
+
 begin
   Fails := 0; Count := 0;
+  TestWorked;
   TestFramer;
   TestLogin;
   TestReconnect;

@@ -989,6 +989,7 @@ object dmData: TdmData
     Transaction = trRbnMon
     Params = <>
     Macros = <>
+    ParseSQL = False
     Left = 304
     Top = 704
   end

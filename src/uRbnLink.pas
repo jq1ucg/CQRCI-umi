@@ -13,7 +13,7 @@ unit uRbnLink;
 interface
 
 uses
-  Classes, SysUtils;
+  Classes, SysUtils, Generics.Collections;
 
 const
   //a spot is about 80 characters; anything this long without a line end is not an RBN server
@@ -57,6 +57,24 @@ type
     function  Wanted : Boolean;
     function  NextDelaySec : Integer;         //delay to wait now; the one after it is twice as long, capped
     procedure Reset;                          //a connection that delivered data: start from the short delay again
+  end;
+
+  { TRbnWorkedIndex }
+  //What the current log says about every DXCC entity, kept in memory so the RBN monitor needs no SQL per spot: one
+  //GROUP BY query fills it (adif, band, mode, any QSL received, any LoTW confirmation), Level() answers like the four
+  //"... LIMIT 1" queries RbnMonDXCCInfo used to run one after the other.
+  TRbnWorkedIndex = class
+  private
+    FCountry : specialize TDictionary<String, Byte>;   //adif            -> 1
+    FBand    : specialize TDictionary<String, Byte>;   //adif|band       -> 1
+    FMode    : specialize TDictionary<String, Byte>;   //adif|band|mode  -> bit 1 worked, 2 QSL received, 4 LoTW
+  public
+    constructor Create;
+    destructor  Destroy; override;
+    procedure Clear;
+    procedure Add(Adif : Integer; const Band, Mode : String; Qsl, Lotw : Boolean);
+    //0 confirmed, 1 new country, 2 new band country, 3 new mode country, 4 QSL needed (the numbers of RbnMonDXCCInfo)
+    function  Level(Adif : Integer; const Band, Mode : String; WithLoTW : Boolean) : Integer;
   end;
 
 //False when Line is not a spot. Spotter has the skimmer suffix cut (DK9IP-#, W3LPL-2-# -> DK9IP, W3LPL)
@@ -154,6 +172,68 @@ end;
 procedure TRbnReconnect.Reset;
 begin
   FDelay := RBN_RECONNECT_FIRST_SEC
+end;
+
+{ TRbnWorkedIndex }
+
+constructor TRbnWorkedIndex.Create;
+begin
+  FCountry := specialize TDictionary<String, Byte>.Create;
+  FBand    := specialize TDictionary<String, Byte>.Create;
+  FMode    := specialize TDictionary<String, Byte>.Create
+end;
+
+destructor TRbnWorkedIndex.Destroy;
+begin
+  FCountry.Free;
+  FBand.Free;
+  FMode.Free;
+  inherited Destroy
+end;
+
+procedure TRbnWorkedIndex.Clear;
+begin
+  FCountry.Clear;
+  FBand.Clear;
+  FMode.Clear
+end;
+
+procedure TRbnWorkedIndex.Add(Adif : Integer; const Band, Mode : String; Qsl, Lotw : Boolean);
+var
+  a, k : String;
+  f, o : Byte;
+begin
+  a := IntToStr(Adif);
+  FCountry.AddOrSetValue(a, 1);
+  FBand.AddOrSetValue(a + '|' + Band, 1);
+  k := a + '|' + Band + '|' + Mode;
+  f := 1;
+  if Qsl then f := f or 2;
+  if Lotw then f := f or 4;
+  if FMode.TryGetValue(k, o) then
+    f := f or o;
+  FMode.AddOrSetValue(k, f)
+end;
+
+function TRbnWorkedIndex.Level(Adif : Integer; const Band, Mode : String; WithLoTW : Boolean) : Integer;
+var
+  a : String;
+  f : Byte;
+begin
+  a := IntToStr(Adif);
+  if FMode.TryGetValue(a + '|' + Band + '|' + Mode, f) then
+  begin
+    if ((f and 2) <> 0) or (WithLoTW and ((f and 4) <> 0)) then
+      Result := 0
+    else
+      Result := 4
+  end
+  else if FBand.ContainsKey(a + '|' + Band) then
+    Result := 3
+  else if FCountry.ContainsKey(a) then
+    Result := 2
+  else
+    Result := 1
 end;
 
 { RbnParseSpotLine }

@@ -18,6 +18,9 @@ const
                          // batch trim, turning an O(rows) DeleteRow shift on every spot into an
                          // amortized/intermittent cost.
 
+const
+  C_MAX_SPOT_QUEUE = 5000;   // spots waiting between the socket and the grid; above it the oldest tenth is dropped
+
 type
     TCounter = record
     total    : longint;
@@ -118,7 +121,9 @@ type
     //SpotCount      : TCounter;
     FSpotCount : TCounter; // グローバルから移動 20260506-nakajimak
     FRbnOp     : String;   // fNewQSO.pasの Op 20260506-nakajimak
-    FSpotQueue     : specialize TList<TQueuedSpot>; // 20260803-nakajimak: 受信キュー(パース済み)
+    FSpotQueue     : array of TQueuedSpot;  // 20260803-nakajimak: 受信キュー(パース済み). Fixed size, never
+                                            // reallocated, so ProcessQueue can hand out its elements by reference
+    FQueueCount    : Integer;
     FFramer        : TRbnLineFramer;   // telnet bytes -> complete lines (a cut spot waits for its rest)
     FLines         : TStringList;
     FLogin         : TRbnLogin;        // the call is sent once per connection
@@ -195,10 +200,10 @@ type
     procedure ClearAllCounters;
     procedure ClearCounters;
     procedure ParseSpots(spot:String; var InSpot:TRBNSpot);
-    procedure SpotChecksAndShow(const tmp:String;CSpot:TRBNSpot);
+    procedure SpotChecksAndShow(const tmp:String; var CSpot:TRBNSpot);
     procedure ScheduleReconnect;
     procedure tmrReconnectTimer(Sender : TObject);
-    procedure QueueSpot(const qSpot : TQueuedSpot);
+    procedure QueueSpot(const ARaw : String; const ASpot : TRbnSpot);
     procedure SendLogin;
     procedure lError(const msg: AnsiString; aSocket: TLSocket);
     procedure LoadConfig;
@@ -406,17 +411,22 @@ begin
     lTelnet.SendMessage(UserName + #13 + #10)
 end;
 
-procedure TfrmRbnMonitor.QueueSpot(const qSpot : TQueuedSpot);
-const
-  C_MAX_SPOT_QUEUE = 5000;
+procedure TfrmRbnMonitor.QueueSpot(const ARaw : String; const ASpot : TRbnSpot);
+var
+  k, d : Integer;
 begin
   //bounded: when it is full the OLDEST tenth goes, the newest spots are the ones worth showing
-  if FSpotQueue.Count >= C_MAX_SPOT_QUEUE then
+  if FQueueCount >= C_MAX_SPOT_QUEUE then
   begin
-    FSpotQueue.DeleteRange(0, C_MAX_SPOT_QUEUE div 10);
-    inc(FSpotCount.drop, C_MAX_SPOT_QUEUE div 10)
+    d := C_MAX_SPOT_QUEUE div 10;
+    for k := 0 to FQueueCount - d - 1 do
+      FSpotQueue[k] := FSpotQueue[k + d];
+    dec(FQueueCount, d);
+    inc(FSpotCount.drop, d)
   end;
-  FSpotQueue.Add(qSpot)
+  FSpotQueue[FQueueCount].RawText := ARaw;     //written in place: one copy of the spot
+  FSpotQueue[FQueueCount].Spot    := ASpot;
+  inc(FQueueCount)
 end;
 
 procedure TfrmRbnMonitor.lReceive(aSocket: TLSocket);
@@ -426,7 +436,6 @@ var
   s             : String;
   dupStr        : String;
   i, k, idx     : Integer; // idx: 二分探索用
-  qSpot         : TQueuedSpot; // 20260803-nakajimak
 begin
   if lTelnet.GetMessage(buffer) = 0 then exit;
 
@@ -462,18 +471,14 @@ begin
           begin
             slDupeCheck.Add(dupStr);
             if slDupeCheck.Count >= C_MAX_DUPE_LIST then slDupeCheck.Delete(0);
-            qSpot.RawText := tmp;
-            qSpot.Spot    := TheSpot;
-            QueueSpot(qSpot);
+            QueueSpot(tmp, TheSpot);
             inc(FSpotCount.pass);
           end
           else inc(FSpotCount.dupe);
         end
         else
         begin
-          qSpot.RawText := tmp;
-          qSpot.Spot    := TheSpot;
-          QueueSpot(qSpot);
+          QueueSpot(tmp, TheSpot);
           inc(FSpotCount.pass);
         end;
       end
@@ -498,8 +503,7 @@ end;
 
 procedure TfrmRbnMonitor.ProcessQueue;
 var
-  i: Integer;
-  qSpot: TQueuedSpot;
+  i, n, k: Integer;
 begin
   // 20260803-nakajimak: キュー内の項目はlReceiveで既にParseSpots/OkSource/
   // FSpotCount.minuteカウント済み。ここでの再パース・再判定は二重処理(バグ+性能劣化)
@@ -513,14 +517,17 @@ begin
     // TCustomGrid.BeginUpdate/EndUpdateは更新カウンタ方式でネスト対応済みなので、
     // SpotChecksAndShow内側のBeginUpdate/EndUpdateはそのままで安全に外側から囲める。
     sgRbn.BeginUpdate;
+    dmData.RbnBatchBegin;   // the log look-ups of this batch share one transaction instead of START/ROLLBACK each
     try
-      for i := 0 to FSpotQueue.Count - 1 do
-      begin
-        qSpot := FSpotQueue[i];
-        SpotChecksAndShow(qSpot.RawText, qSpot.Spot);
-      end;
-      FSpotQueue.Clear;
+      n := FQueueCount;
+      for i := 0 to n - 1 do
+        SpotChecksAndShow(FSpotQueue[i].RawText, FSpotQueue[i].Spot);   // by reference: no copy of the record
+      //spots that arrived while the batch was running (ProcessMessages inside) stay for the next round
+      for k := 0 to FQueueCount - n - 1 do
+        FSpotQueue[k] := FSpotQueue[n + k];
+      FQueueCount := FQueueCount - n;
     finally
+      dmData.RbnBatchEnd;
       sgRbn.EndUpdate;
     end;
   finally
@@ -588,6 +595,8 @@ procedure TfrmRbnMonitor.acDisconnectExecute(Sender: TObject);
 begin
   FReconn.SetWanted(False);   //the user's own disconnect (or the window is closing): no reconnect
   tmrReconnect.Enabled := False;
+  if sbRbn.Panels.Count > 1 then
+    sbRbn.Panels[1].Text := '';   //a pending "Reconnecting in n s" is void now
   if lTelnet.Connected then
   begin
     lTelnet.Disconnect;
@@ -681,7 +690,8 @@ begin
   SrcCalls    := TStringList.Create;
   
   // 受信キューの初期化（ポーリング撤廃用、パース済みスポットを保持）
-  FSpotQueue  := specialize TList<TQueuedSpot>.Create;
+  SetLength(FSpotQueue, C_MAX_SPOT_QUEUE);
+  FQueueCount := 0;
   FFramer     := TRbnLineFramer.Create;
   FLines      := TStringList.Create;
   FLogin.Reset;
@@ -711,7 +721,7 @@ begin
   FreeAndNil(lTelnet);
   FreeAndNil(SrcCalls);
   FreeAndNil(slDupeCheck);
-  FreeAndNil(FSpotQueue); // ★破棄
+  SetLength(FSpotQueue, 0); // ★破棄
   FreeAndNil(FFramer);
   FreeAndNil(FLines);
   FreeAndNil(FSpotRatePopup); // 20260803-nakajimak: 安全網
@@ -1215,7 +1225,7 @@ var
   g_RbnFmt: TFormatSettings;
   g_RbnFmtInited: Boolean = False;
 
-procedure TfrmRbnMonitor.SpotChecksAndShow(const tmp:String; CSpot:TRBNSpot);
+procedure TfrmRbnMonitor.SpotChecksAndShow(const tmp:String; var CSpot:TRBNSpot);
 var
   i,
   bkCOlor,

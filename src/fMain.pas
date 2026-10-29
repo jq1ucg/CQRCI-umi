@@ -754,7 +754,8 @@ var
                                   WriteLn(dmData.Q.SQL.Text);
     dmData.trQ.StartTransaction;
     dmData.Q.ExecSQL;
-    dmData.trQ.Commit
+    dmData.trQ.Commit;
+    dmData.ClearRbnMonCache     //the RBN monitor's "worked" answers
   end;
 
 begin
