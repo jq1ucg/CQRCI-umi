@@ -1049,6 +1049,7 @@ begin
         aid[i] := dmData.qCQRLOG.FieldByName('id_cqrlog_main').AsInteger;
         if dmData.DebugLevel >= 1 then Writeln('Selected id: ',dmData.qCQRLOG.FieldByName('id_cqrlog_main').AsInteger)
       end;
+      dmData.qCallBook.Close;   //it has its own transaction now: the commit of an unrelated one no longer closes it
       dmData.qCallBook.SQL.Text:= 'SELECT * FROM view_cqrlog_main_by_qsodate where id_cqrlog_main in (';
       for i:=0 to Length(aid)-1 do
        Begin
@@ -1090,6 +1091,7 @@ begin
     frmDatabaseUpdate.NameFromLog := prenames;
     if not Selected then
       Begin
+       dmData.QCallBook.Close;
        dmData.QCallBook.SQL.Clear;
        dmData.QCallBook.SQL.Text     := dmData.qCQRLOG.SQL.Text;
       end;

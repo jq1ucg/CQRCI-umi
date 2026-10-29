@@ -95,13 +95,13 @@ begin
   InitCriticalSection(csLogUpload);
 
   dmData.LogUploadCon.KeepConnection := True;  //OH1KH 2025-01 that is set at connection creation already -> TdmData.getNewMySQLConnectionObject!!
+  //transactions first, queries second (see TdmData.DataModuleCreate); Q2 used to end up on the connection default
   for i:=0 to ComponentCount-1 do
-  begin
-    if Components[i] is TSQLQuery then
-      (Components[i] as TSQLQuery).DataBase := dmData.LogUploadCon;
     if Components[i] is TSQLTransaction then
-      (Components[i] as TSQLTransaction).DataBase := dmData.LogUploadCon
-  end
+      (Components[i] as TSQLTransaction).DataBase := dmData.LogUploadCon;
+  for i:=0 to ComponentCount-1 do
+    if Components[i] is TSQLQuery then
+      (Components[i] as TSQLQuery).DataBase := dmData.LogUploadCon
 end;
 
 procedure TdmLogUpload.DataModuleDestroy(Sender: TObject);

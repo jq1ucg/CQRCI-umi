@@ -143,7 +143,7 @@ begin
 
     if edtCall.Text <> '' then
       url := url+'&qso_owncall='+edtCall.Text;
-    if dmData.DebugLevel>=1 then Writeln(url);
+    if dmData.DebugLevel>=1 then Writeln(dmUtils.MaskURLPassword(url));
     http.MimeType := 'text/xml';
     http.Protocol := '1.1';
     if http.HTTPMethod('GET',url) then

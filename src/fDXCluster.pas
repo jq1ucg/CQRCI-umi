@@ -136,6 +136,11 @@ type
     FirstShow  : Boolean;
     ConOnShow  : Boolean;
     lTelnet    : TLTelnetClientComponent;
+    //the user wants the telnet link up: set by ConnectToTelnet, cleared by StopAllConnections. The watchdog
+    //reconnects while it is set (ok2cqr 9212dbc)
+    FTelWanted : Boolean;
+    FTelLastRx : TDateTime;     //last byte from the cluster
+    tmrTelWatchdog : TTimer;
     csDXCPref  : TRTLCriticalSection;
     ReloadDXCPref : Boolean;
     FirstWebGet : Boolean;
@@ -188,6 +193,8 @@ type
     procedure SynChat;
     procedure lConnect(aSocket: TLSocket);
     procedure lDisconnect(aSocket: TLSocket);
+    procedure lError(const msg : String; aSocket : TLSocket);
+    procedure tmrTelWatchdogTimer(Sender : TObject);
     procedure lReceive(aSocket: TLSocket);
     procedure ChangeCallAlertCaption;
 
@@ -285,6 +292,7 @@ begin
     ConTelnet := False;
     exit
   end;
+  FTelWanted := True;
   try
     lTelnet.Host    := telAddr;
     lTelnet.Port    := StrToInt(telPort);
@@ -534,6 +542,16 @@ begin
   lTelnet.OnConnect    := @lConnect;
   lTelnet.OnDisconnect := @lDisconnect;
   lTelnet.OnReceive    := @lReceive;
+  //without a handler lNet writes the error text into the receive buffer, where it shows up as one more line
+  //between the spots and nothing acts on it
+  lTelnet.OnError      := @lError;
+
+  FTelWanted := False;
+  FTelLastRx := Now;
+  tmrTelWatchdog := TTimer.Create(self);
+  tmrTelWatchdog.Interval := 30000;
+  tmrTelWatchdog.OnTimer  := @tmrTelWatchdogTimer;
+  tmrTelWatchdog.Enabled  := True;
 
   WebSpots             := TColorMemo.Create(pnlWeb);
   WebSpots.parent      := pnlWeb;
@@ -861,8 +879,50 @@ end;
 
 procedure TfrmDXCluster.lConnect(aSocket: TLSocket);
 begin
+  FTelLastRx := Now;
   btnTelConnect.Caption := 'Disconnect';
   ConTelnet := True;
+end;
+
+procedure TfrmDXCluster.lError(const msg : String; aSocket : TLSocket);
+begin
+  if dmData.DebugLevel>=1 then
+    Writeln('DXCluster telnet socket error: ',msg);
+  TelSpots.AddLine(msg,clWindowText,clWindow,0)
+end;
+
+//After a network drop the socket can come back as Connected and then nothing arrives, with no error and no
+//disconnect: it cannot tell a dead session from a quiet one, the traffic can -- a cluster is never silent for five
+//minutes. The same tick brings the link back after a disconnect the user did not ask for (ok2cqr 9212dbc).
+procedure TfrmDXCluster.tmrTelWatchdogTimer(Sender : TObject);
+const
+  SILENCE_SEC = 300;
+begin
+  if not FTelWanted then
+    exit;
+  if ConTelnet and lTelnet.Connected then
+  begin
+    if (Now - FTelLastRx) * SecsPerDay < SILENCE_SEC then
+      exit;
+    if dmData.DebugLevel>=1 then
+      Writeln('DXCluster telnet: no data for ',SILENCE_SEC,' s while connected, reconnecting');
+    lTelnet.Disconnect;
+    ConTelnet := False;
+    SentStartCmd := False
+  end;
+  //not connected while the user wants to be: lost, or dropped just above
+  if dmData.DebugLevel>=1 then
+    Writeln('DXCluster telnet: reconnecting to ',telAddr,':',telPort);
+  try
+    lTelnet.Host := telAddr;
+    lTelnet.Port := StrToInt(telPort);
+    lTelnet.Connect;
+    lTelnet.CallAction
+  except
+    on E : Exception do
+      if dmData.DebugLevel>=1 then
+        Writeln('DXCluster telnet: reconnect failed: ',E.Message)
+  end
 end;
 
 procedure TfrmDXCluster.lDisconnect(aSocket: TLSocket);
@@ -886,6 +946,7 @@ var
 begin
   if lTelnet.GetMessage(buffer) = 0 then
     exit;
+  FTelLastRx := Now;
   sStart := 1;
   sStop := Pos(CR, Buffer);
   if sStop = 0 then
@@ -1127,6 +1188,7 @@ procedure TfrmDXCluster.StopAllConnections;
 begin
   if ConWeb then
     tmrSpots.Enabled := False;
+  FTelWanted := False;
   if ConTelnet then
   begin
     if lTelnet.Connected then

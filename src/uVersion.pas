@@ -23,7 +23,7 @@ const
   cMAJOR      = 2;
   cMINOR      = 6;
   cRELEAS     = 0;
-  cBUILD      = 37;
+  cBUILD      = 40;
   cBUILD_DATE = '2026-10-29';
 
 implementation

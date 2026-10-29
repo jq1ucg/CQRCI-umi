@@ -314,6 +314,11 @@ type
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
     function  getNewMySQLConnectionObject : TMySQL80Connection;
+    //own connection (same server, user and log database as MainCon) for a worker thread: sqldb/libmysql connections must
+    //not be used by two threads at once. The caller frees it.
+    function  NewThreadConnection : TMySQL80Connection;
+    //FindCounty1..3 with the caller's own query and transaction (n = 1..3)
+    function  FindCountyOwnQ(n : Integer; qth,pfx : String; var StoreTo : String; AQ : TSQLQuery; ATr : TSQLTransaction) : String;
 
     procedure SaveQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                       rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
@@ -1026,7 +1031,7 @@ var
   l : TStringList;
   i_title: Integer;
   S_title: String;
-  NeedIgnoreLog : Boolean;
+  NeedIgnoreLog, NeedIdxCsb : Boolean;
 begin
   //Must run BEFORE cqrini is freed: the confirmation dialog lets the event loop (timers of other forms) run.
   //Makes sure the shared and the opened log database can store all of UTF-8 (utf8mb4_bin); asks and backs up first.
@@ -1036,9 +1041,6 @@ begin
     EnsureUtf8mb4('cqrlog_common')
   end;
   EnsureUtf8mb4(GetProperDBName(nr));
-
-  DeleteFile(cqrini.IniFileName);
-  FreeAndNil(cqrini);
 
   fDBName := GetProperDBName(nr);
 
@@ -1093,13 +1095,23 @@ begin
   Q.SQL.Text := 'SELECT * FROM cqrlog_config';
   trQ.StartTransaction;
   l := TStringList.Create;
-  Q.Open;
   try
+    Q.Open;
     l.Text := Q.Fields[1].AsString;
+    Q.Close;
+    trQ.Rollback;
+
+    //the old ini is dropped only once the new log answered (ok2cqr 1d2018c): a log that fails above (missing
+    //database, ...) used to leave cqrini nil and every later open, even of a healthy log, ended in an access violation
+    if Assigned(cqrini) then
+    begin
+      DeleteFile(cqrini.IniFileName);
+      FreeAndNil(cqrini)
+    end;
     l.SaveToFile(fHomeDir+IntToStr(nr)+'cqrlog.cfg')
   finally
     Q.Close;
-    trQ.Rollback;
+    if trQ.Active then trQ.Rollback;
     l.Free
   end;
 
@@ -1152,6 +1164,35 @@ begin
     begin
       if trQ.Active then trQ.Rollback;
       Writeln('Could not check/add log_changes.ignorelog: ',E.Message)
+    end
+  end;
+
+  // Composite index for the callsign + date + band look-ups (IsCallWorkedInContest, worked-before probes); same name as in
+  // ok2cqr 3.x, added idempotently here instead of through a db_version step so the numbering of both lines stays apart.
+  try
+    trQ.StartTransaction;
+    try
+      Q.SQL.Text := 'select count(*) from information_schema.statistics where table_schema='+QuotedStr(fDBName)+
+                    ' and table_name=''cqrlog_main'' and index_name=''callsign_qsodate_band''';
+      Q.Open;
+      NeedIdxCsb := Q.Fields[0].AsInteger = 0;
+      Q.Close
+    finally
+      trQ.Rollback
+    end;
+    if NeedIdxCsb then
+    begin
+      trQ.StartTransaction;
+      Q.SQL.Text := 'CREATE INDEX IF NOT EXISTS callsign_qsodate_band ON cqrlog_main(callsign,qsodate,band)';
+      if fDebugLevel>=1 then Writeln(Q.SQL.Text);
+      Q.ExecSQL;
+      trQ.Commit
+    end
+  except
+    on E : Exception do
+    begin
+      if trQ.Active then trQ.Rollback;
+      Writeln('Could not check/add index callsign_qsodate_band: ',E.Message)
     end
   end;
 
@@ -1557,17 +1598,16 @@ begin
   MainCon.KeepConnection := True;  //OH1KH 2025-01 that is set at connection creation already -> TdmData.getNewMySQLConnectionObject!!
   MainCon.Transaction := trmQ;
 
+  //Transactions first, queries second (ok2cqr 98a0e5b). SetDatabase of a query whose own transaction is not on MainCon
+  //yet replaces that transaction by MainCon.Transaction (trmQ): every query declared in dData.lfm before its transaction
+  //ran on the shared trmQ, so an unrelated trmQ commit/rollback closed it (CreateViews on each upgrade closed
+  //qLogList, then File -> Open failed with "index out of bounds") and its own Start/Commit never took effect
   for i:=0 to ComponentCount-1 do
-  begin
-    if Components[i] is TSQLQuery then
-     Begin
-      (Components[i] as TSQLQuery).DataBase := MainCon;
-     end;
     if Components[i] is TSQLTransaction then
-     begin
       (Components[i] as TSQLTransaction).DataBase := MainCon;
-     end;
-  end;
+  for i:=0 to ComponentCount-1 do
+    if Components[i] is TSQLQuery then
+      (Components[i] as TSQLQuery).DataBase := MainCon;
 
   //special connections for thread
   BandMapCon.Transaction    := trBandMapFil;
@@ -1590,16 +1630,21 @@ begin
   QCallInLogR.DataBase     := RbnMonCon;
   QCallInLogR.Transaction  := trQCallInLogR;
 
+  //same order as above: each transaction gets WGMWCon first, then its query + explicit Transaction (W1, Qstate and CQ
+  //used to fall back to WGMWCon's default trW here)
   WGMWCon.Transaction      := trW;
-  W.Transaction            := trW;
-  W.DataBase               := WGMWCon;
   trW.DataBase             := WGMWCon;
-  W1.DataBase              := WGMWCon;
+  W.DataBase               := WGMWCon;
+  W.Transaction            := trW;
   trW1.DataBase            := WGMWCon;
-  Qstate.DataBase          := WGMWCon;
+  W1.DataBase              := WGMWCon;
+  W1.Transaction           := trW1;
   trQstate.DataBase        := WGMWCon;
-  CQ.DataBase              := WGMWCon;
+  Qstate.DataBase          := WGMWCon;
+  Qstate.Transaction       := trQstate;
   trCQ.DataBase            := WGMWCon;
+  CQ.DataBase              := WGMWCon;
+  CQ.Transaction           := trCQ;
 
   UpStatCon.Transaction    := trUpStat;
   UpStat.Transaction       := trUpStat;
@@ -2042,6 +2087,8 @@ begin
   dmData.Q.ExecSQL;
   dmData.Q.SQL.Text := 'DROP INDEX band ON cqrlog_main';
   dmData.Q.ExecSQL;
+  dmData.Q.SQL.Text := 'DROP INDEX IF EXISTS callsign_qsodate_band ON cqrlog_main';
+  dmData.Q.ExecSQL;
   {
   dmData.Q.SQL.Text := 'DROP INDEX club_nr1 ON cqrlog_main';
   dmData.Q.ExecSQL;
@@ -2075,6 +2122,8 @@ begin
   dmData.Q.SQL.Text := 'CREATE INDEX idcall ON cqrlog_main(idcall);';
   dmData.Q.ExecSQL;
   dmData.Q.SQL.Text := 'CREATE INDEX band ON cqrlog_main(band);';
+  dmData.Q.ExecSQL;
+  dmData.Q.SQL.Text := 'CREATE INDEX IF NOT EXISTS callsign_qsodate_band ON cqrlog_main(callsign,qsodate,band);';
   dmData.Q.ExecSQL;
   {
   dmData.Q.SQL.Text := 'CREATE INDEX club_nr1 ON cqrlog_main(club_nr1);';
@@ -2392,6 +2441,8 @@ begin
    end;
 
   qsl_via := '';
+  if trQSLMgr.Active then
+    trQSLMgr.Rollback;
   trQSLMgr.StartTransaction;
   qQSLMgr.SQL.Text := 'select * from cqrlog_common.qslmgr where (callsign = '+QuotedStr(call)+
                       ') and (fromDate <= '+QuotedStr(date)+') order by fromDate';
@@ -5214,6 +5265,54 @@ begin
   Connection.CharSet := 'UTF8mb4';   //4-byte UTF-8 (emoji, rare kanji); DB/tables are utf8mb4_bin
 //  mysql_options(Connection.Handle, MYSQL_OPT_RECONNECT, 'true');   //compiles, but causes crash at start. Why?
   result := Connection
+end;
+
+function TdmData.NewThreadConnection : TMySQL80Connection;
+begin
+  Result := TMySQL80Connection.Create(nil);
+  try
+    Result.SkipLibraryVersionCheck := True;
+    Result.CharSet      := 'UTF8mb4';
+    Result.HostName     := MainCon.HostName;
+    Result.Params.Text  := MainCon.Params.Text;
+    Result.UserName     := MainCon.UserName;
+    Result.Password     := MainCon.Password;
+    Result.DatabaseName := 'information_schema';
+    Result.Transaction  := TSQLTransaction.Create(Result);   //default one, ExecuteDirect needs it
+    Result.Transaction.DataBase := Result;
+    Result.Connected    := True;
+    Result.ExecuteDirect('SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode,'+QuotedStr('ONLY_FULL_GROUP_BY')+','+QuotedStr('')+'));');
+    Result.ExecuteDirect('use '+fDBName+';')
+  except
+    Result.Free;
+    raise
+  end
+end;
+
+function TdmData.FindCountyOwnQ(n : Integer; qth,pfx : String; var StoreTo : String; AQ : TSQLQuery; ATr : TSQLTransaction) : String;
+var
+  Z       : TZipCode;
+  ZipCode : String;
+begin
+  Result := '';
+  case n of
+    1 : Z := Zip1;
+    2 : Z := Zip2;
+    else Z := Zip3
+  end;
+  if (Z.StoreField <> '') and (Z.Name<>'') and (Pos(pfx+';',Z.DXCC) > 0) then
+  begin
+    ZipCode := dmUtils.ExtractZipCode(qth,Z.ZipPos);
+    if ATr.Active then ATr.Rollback;
+    AQ.Close;
+    AQ.SQL.Text := 'SELECT county from zipcode'+IntToStr(n)+' where zip = '+QuotedStr(ZipCode);
+    ATr.StartTransaction;
+    AQ.Open();
+    Result  := Trim(AQ.Fields[0].AsString);
+    StoreTo := Z.StoreField;
+    ATr.RollBack;
+    AQ.Close
+  end
 end;
 
 procedure TdmData.GetLogEvent(Sender: TSQLConnection;

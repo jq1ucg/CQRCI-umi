@@ -12,7 +12,18 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zm</li><ul>
+    <li>(143)zp</li><ul>
+    <li>Callbook:Fix: "Callbook -> Database update" no longer crashes (access violation) while it runs or when it is canceled. The update thread used the main database connection (qCallBook, Q, Q1) at the same time as the main thread, which is not allowed for a libmysql connection; it now reads and writes through its own connection. After "Cancel" the thread stops at once instead of continuing on the closed window.</li>
+    </ul>    <li>(143)zo</li><ul>
+    <li>Database:Fix: 14 queries of the main data module (log list, SQL console, QSL manager, callbook update, QTH profiles, IOTA list, memory/frequency grid, new-QSO statistic, DXCC statistic, Q2, ...) and 3 of the contest/worked-before connection (W1, CQ, Qstate) did not run on their own transaction but on a shared one, so an unrelated commit/rollback closed their data and their own Start/Commit never took effect. Transactions are now attached to the connection before the queries (ok2cqr 98a0e5b); the SQL console keeps the shared transaction because it commits right after opening its result. Guards were added where a transaction could already be active (QSL manager lookup, IOTA import, DXCC statistic, callbook update, ALL JA status).</li>
+    </ul>    <li>(143)zn</li><ul>
+    <li>Database:Fix: the log list (File -> Open) could be empty or fail with "index out of bounds" after a database upgrade, because any commit of the shared transaction closed it; it now has its own transaction (upstream ok2cqr 98a0e5b, first step).</li>
+    <li>Database:Fix: opening a log that fails (missing database, ...) no longer leaves the program without its settings (access violation on every later open); the old settings are dropped only after the new log answered (ok2cqr 1d2018c).</li>
+    <li>Database:Add: composite index callsign_qsodate_band (callsign,qsodate,band) is added to logs that have none (speeds up the worked-before and contest-worked look-ups); ADIF import drops and rebuilds it with the other indexes.</li>
+    <li>DXCluster:Fix: telnet link watchdog - reconnects when the cluster has been silent for 5 minutes while "connected" and when the link was lost while the user wants it up; socket errors are shown in the telnet window instead of being written into the receive buffer (ok2cqr 9212dbc).</li>
+    <li>RigControl:Fix: when the rig is switched off during operation the last frequency is no longer kept forever, so a frequency can be entered by hand (ok2cqr 599ddc3).</li>
+    <li>Debug:Fix: debug output masks the password in the LoTW upload/download and eQSL download URLs (ok2cqr 87b69d2). Config storage: the band map sections were listed twice (ok2cqr d68653a).</li>
+    </ul>    <li>(143)zm</li><ul>
     <li>Log database:Fix: logs created by earlier builds without the log_changes.ignorelog column get it automatically when the log is opened.</li>
     </ul>    <li>(143)zl</li><ul>
     <li>Contest:Fix: the "Dupe check from" check (143zh) queried the log on every 5 s score update; it now runs once per contest name and date.</li>

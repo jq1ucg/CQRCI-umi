@@ -680,6 +680,7 @@ begin
 
   dmData.QDXCCStat.Close;
   dmData.trQDXCCStat.Rollback;
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   try
     if ShowDel then
@@ -823,6 +824,8 @@ begin
                              'left join dxcc_id d on c.adif = d.adif where (d.dxcc_ref<>'+QuotedStr('')+') and d.dxcc_ref<>'+QuotedStr('!')+
                              ' and (d.dxcc_ref not like '+QuotedStr('%*')+') group by d.dxcc_ref,c.band,c.mode,'+
                              'c.qsl_r,c.lotw_qslr,c.eqsl_qsl_rcvd order by d.dxcc_ref,c.band,c.mode,c.qsl_r,c.lotw_qslr,c.eqsl_qsl_rcvd';
+
+      if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
 
       dmData.trQDXCCStat.StartTransaction;
       dmData.QDXCCStat.Open;
@@ -1188,6 +1191,7 @@ begin
     tmp := tmp + ' and (dxcc_id.dxcc_ref not like '+QuotedStr('%*')+')';
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and '+tmp+') as foo';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1236,6 +1240,7 @@ begin
          ') or (mode='+QuotedStr('FM')+'))';
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE  cqrlog_main.adif <> 0 and '+tmp+') as foo';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1254,6 +1259,7 @@ begin
     tmp := tmp + ' and (dxcc_id.dxcc_ref not like '+QuotedStr('%*')+')';
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and  '+tmp+') as foo';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1273,6 +1279,7 @@ begin
   tmp := tmp + ' and ((mode='+QuotedStr('CW')+') or (mode = '+QuotedStr('CWR')+'))';
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and  '+tmp+') as foo';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1298,6 +1305,8 @@ begin
 
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and  '+tmp+') as foo';
+
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
 
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
@@ -1325,6 +1334,8 @@ begin
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and  '+tmp+') as foo';
 
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
+
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1348,6 +1359,7 @@ begin
     tmp := tmp + ' and (dxcc_id.dxcc_ref not like '+QuotedStr('%*')+')';
   dmData.QDXCCStat.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
                        'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif <> 0 and  '+tmp+') as foo';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   Result := dmData.QDXCCStat.Fields[0].AsInteger;
@@ -1432,6 +1444,7 @@ Begin
 
   dmData.QDXCCStat.Close;
   dmData.QDXCCStat.SQL.Text := 'select pref,name from cqrlog_common.dxcc_ref where deleted=0;';
+  if dmData.trQDXCCStat.Active then dmData.trQDXCCStat.Rollback;
   dmData.trQDXCCStat.StartTransaction;
   dmData.QDXCCStat.Open();
   dmData.QDXCCStat.Last;

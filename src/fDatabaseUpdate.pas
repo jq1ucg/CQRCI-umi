@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, ComCtrls,
-  ExtCtrls, StdCtrls, httpsend, inifiles, process, lcltype, LazUTF8;
+  ExtCtrls, StdCtrls, httpsend, inifiles, process, lcltype, LazUTF8, sqldb, mysql80conn;
 
 type
 
@@ -32,7 +32,12 @@ type
   end;
 
 type
+  //The thread works on its own database connection: it used to share MainCon (qCallBook, Q, Q1) with the main thread,
+  //whose timers and QSO list refresh use it at the same time -> access violation in libmysql.
   TQRZThread = class(TThread)
+  public
+    SQLText : String;    //the QSOs to go through (same text as dmData.qCallBook)
+    StartId : Int64;     //resume point of a canceled update, -1 = from the first record
   protected
     procedure Execute; override;
   end;
@@ -91,23 +96,32 @@ var
   County    : String;
   tmp       : String;
   CallCount : integer;
+  Con       : TMySQL80Connection = nil;
+  trIter : TSQLTransaction = nil;
+  trQ    : TSQLTransaction = nil;
+  trQ1   : TSQLTransaction = nil;
+  qIter  : TSQLQuery = nil;
+  qW     : TSQLQuery = nil;
+  qU     : TSQLQuery = nil;
+  Stopped      : Boolean = False;   //canceled: the window is closing, the thread must not touch it any more
+  NameFromLogL : Boolean = False;   //copy of frmDatabaseUpdate.NameFromLog taken before the window can go away
 
 //------------------------------------------------------
   procedure DoUpgrade;
   begin
-    dbCall   := dmData.qCallBook.FieldByName('callsign').AsString;
-    dbName   := dmData.qCallBook.FieldByName('name').AsString;
-    dbQTH    := dmData.qCallBook.FieldByName('qth').AsString;
-    dbQSLVia := dmData.qCallBook.FieldByName('qsl_via').AsString;
-    dbCounty := dmData.qCallBook.FieldByName('county').AsString;
-    dbAward  := dmData.qCallBook.FieldByName('award').AsString;
-    dbId     := dmData.qCallBook.FieldByName('id_cqrlog_main').AsInteger;
-    dbState  := dmData.qCallBook.FieldByName('state').AsString;
-    dbRemQSO := dmData.qCallBook.FieldByName('remarks').AsString;
-    dbGrid   := dmData.qCallBook.FieldByName('loc').AsString;
-    dbIota   := dmData.qCallBook.FieldByName('iota').AsString;
-    dbWAZ    := dmData.qCallbook.FieldByName('waz').AsString;
-    dbITU    := dmdata.qCallbook.FieldByName('itu').AsString;
+    dbCall   := qIter.FieldByName('callsign').AsString;
+    dbName   := qIter.FieldByName('name').AsString;
+    dbQTH    := qIter.FieldByName('qth').AsString;
+    dbQSLVia := qIter.FieldByName('qsl_via').AsString;
+    dbCounty := qIter.FieldByName('county').AsString;
+    dbAward  := qIter.FieldByName('award').AsString;
+    dbId     := qIter.FieldByName('id_cqrlog_main').AsInteger;
+    dbState  := qIter.FieldByName('state').AsString;
+    dbRemQSO := qIter.FieldByName('remarks').AsString;
+    dbGrid   := qIter.FieldByName('loc').AsString;
+    dbIota   := qIter.FieldByName('iota').AsString;
+    dbWAZ    := qIter.FieldByName('waz').AsString;
+    dbITU    := qIter.FieldByName('itu').AsString;
 
     c_nick    := '';
     c_qth     := '';
@@ -122,16 +136,16 @@ var
     c_dok     := '';
     c_ErrMsg  := '';
 
-    if frmDatabaseUpdate.NameFromLog then
+    if NameFromLogL then
     begin
-      dmData.Q.Close;
-      dmData.Q.SQL.Text := 'select max(id_cqrlog_main),callsign,name from cqrlog_main where name <> '+QuotedStr('')+
+      qW.Close;
+      qW.SQL.Text := 'select max(id_cqrlog_main),callsign,name from cqrlog_main where name <> '+QuotedStr('')+
                            ' and callsign = '+QuotedStr(dbCall)+' group by callsign,name';
-      if dmData.DebugLevel>=1 then Writeln(dmData.Q.SQL.Text);
-      dmData.trQ.StartTransaction;
-      dmData.Q.Open();
-      dbName := dmData.Q.Fields[2].AsString;
-      dmData.trQ.RollBack
+      if dmData.DebugLevel>=1 then Writeln(qW.SQL.Text);
+      trQ.StartTransaction;
+      qW.Open();
+      dbName := qW.Fields[2].AsString;
+      trQ.RollBack
     end;
 
     if dmData.DebugLevel >= 1 then
@@ -155,7 +169,9 @@ var
     begin
       cqrini.WriteInteger('CallBook', 'LastId', dbId);
       CloseW := True;
+      Stopped := True;
       Synchronize(@frmDatabaseUpdate.SynCallBook);
+      exit      //the window is closed and freed after this: no more updates, no more access to it
     end;
 
     c_ErrMsg   := '';
@@ -190,7 +206,7 @@ var
 
     if c_zip <> '' then
     begin
-      County := dmData.FindCounty1(c_zip, dbDXCC, StoreTo);
+      County := dmData.FindCountyOwnQ(1, c_zip, dbDXCC, StoreTo, qW, trQ);
       if County <> '' then
       begin
         if (StoreTo = 'county') and (dbCounty = '') then
@@ -203,7 +219,7 @@ var
           dbState := County;
       end;
 
-      County := dmData.FindCounty2(c_zip, dbDXCC, StoreTo);
+      County := dmData.FindCountyOwnQ(2, c_zip, dbDXCC, StoreTo, qW, trQ);
       if County <> '' then
       begin
         if (StoreTo = 'county') and (dbCounty = '') then
@@ -216,7 +232,7 @@ var
           dbState := County;
       end;
 
-      County := dmData.FindCounty3(c_zip, dbDXCC, StoreTo);
+      County := dmData.FindCountyOwnQ(3, c_zip, dbDXCC, StoreTo, qW, trQ);
       if County <> '' then
       begin
         if (StoreTo = 'county') and (dbCounty = '') then
@@ -284,15 +300,15 @@ var
      Begin
         if tmp[1]=',' then tmp:=UTF8copy(tmp,2,length(tmp));  //starts always without comma
         try
-          dmData.Q1.SQL.Text := 'update cqrlog_main set '
+          qU.SQL.Text := 'update cqrlog_main set '
           +tmp
           +' where id_cqrlog_main = ' + IntToStr(dbId);
-          dmData.trQ1.StartTransaction;
+          trQ1.StartTransaction;
           if dmData.DebugLevel >= 1 then
-              Writeln(dmData.Q1.SQL.Text);
-          dmData.Q1.ExecSQL;
-          dmData.trQ1.Commit;
-          dmData.trQ1.Rollback;
+              Writeln(qU.SQL.Text);
+          qU.ExecSQL;
+          trQ1.Commit;
+          trQ1.Rollback;
         except
           on E: Exception do
             ShowMessage( 'Error: '+ E.ClassName + #13#10 + E.Message );
@@ -308,7 +324,9 @@ begin
   if(Terminated=TRUE) then exit;
   c_running := True;
   CallCount:=0;
+  NameFromLogL := frmDatabaseUpdate.NameFromLog;
   try
+   try
     c_nick     := '';
     c_qth      := '';
     c_address  := '';
@@ -322,18 +340,56 @@ begin
     MvToRem    := cqrini.ReadBool('NewQSO', 'MvToRem', True);
     c_SyncText := 'Working ...';
     Synchronize(@frmDatabaseUpdate.SynCallBook);
+    Con    := dmData.NewThreadConnection;
+    trIter := TSQLTransaction.Create(nil);
+    trQ    := TSQLTransaction.Create(nil);
+    trQ1   := TSQLTransaction.Create(nil);
+    trIter.DataBase := Con;
+    trQ.DataBase    := Con;
+    trQ1.DataBase   := Con;
+    qIter := TSQLQuery.Create(nil);
+    qW    := TSQLQuery.Create(nil);
+    qU    := TSQLQuery.Create(nil);
+    qIter.DataBase := Con; qIter.Transaction := trIter;
+    qW.DataBase    := Con; qW.Transaction    := trQ;
+    qU.DataBase    := Con; qU.Transaction    := trQ1;
+    qIter.SQL.Text := SQLText;
+    qIter.Open;
+    if StartId > -1 then   //resume a canceled update (the main thread has checked that the record exists)
+      while (not qIter.EOF) and (qIter.FieldByName('id_cqrlog_main').AsInteger <> StartId) do
+        qIter.Next;
     sleep(5100);
-    while not dmData.qCallBook.EOF do
+    while (not qIter.EOF) and (not Stopped) do
     begin
       inc(CallCount);
       DoUpgrade;
+      if Stopped then
+        break;
       Sleep(1000);
-      dmData.qCallBook.Next
+      qIter.Next
     end;
-    CloseW := True;
-    c_SyncText := 'Done!';
-    Synchronize(@frmDatabaseUpdate.SynCallBook)
+    if not Stopped then
+    begin
+      CloseW := True;
+      c_SyncText := 'Done!';
+      Synchronize(@frmDatabaseUpdate.SynCallBook)
+    end
+  except
+    on E : Exception do
+    begin
+      Writeln('Callbook update stopped: ',E.Message);
+      if not Stopped then
+      begin
+        CloseW := True;
+        c_SyncText := 'Error: '+E.Message;
+        Synchronize(@frmDatabaseUpdate.SynCallBook)
+      end
+    end
+   end
   finally
+    qIter.Free; qW.Free; qU.Free;
+    trIter.Free; trQ.Free; trQ1.Free;
+    Con.Free;
     c_running := False
   end
 end;
@@ -347,6 +403,8 @@ end;
 procedure TfrmDatabaseUpdate.FormDestroy(Sender: TObject);
 begin
   dmData.qCallBook.Close;
+  if dmData.trCallBook.Active then
+    dmData.trCallBook.Rollback;
   dmData.qCallBook.SQL.Clear;
 end;
 
@@ -464,6 +522,12 @@ begin
 
     found:=true;      //if id_cqrlog_main has been -1 make here true
     QRZ := TQRZThread.Create(True);
+    QRZ.SQLText := dmData.qCallBook.SQL.Text;
+    QRZ.StartId := id_cqrlog_main;
+    //the thread reads the QSOs through its own connection; release this (main thread) cursor
+    dmData.qCallBook.Close;
+    if dmData.trCallBook.Active then
+      dmData.trCallBook.Rollback;
     QRZ.Start;
   end
 end;

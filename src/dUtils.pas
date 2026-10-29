@@ -249,6 +249,7 @@ type
         function  IsFreqOK(freq : String) : boolean;
         function  IsHeDx(call:String; CqDir:String = ''):boolean;
         function  IsIOTAOK(iota : String) : Boolean;
+        function  MaskURLPassword(url : String) : String;
         function  IsItIOTA(spot : String) : Boolean;
         function  IsLoc46(Loc: string): boolean;
         function  IsLocOK(loc : String) : Boolean;
@@ -2603,6 +2604,12 @@ begin
   G := Max(0, integer(G) + AQuantity);
   B := Max(0, integer(B) + AQuantity);
   Result := RGBToColor(R, G, B);
+end;
+
+function TdmUtils.MaskURLPassword(url: String): String;
+begin
+  //for debug output: users paste it to forums and bug reports (ok2cqr 87b69d2)
+  Result := ReplaceRegExpr('(?i)(password=)[^&;]*', url, '$1***', True)
 end;
 
 function TdmUtils.IsItIOTA(spot: string): boolean;

@@ -33,6 +33,8 @@ type TRigControl = class
     fRunRigCtld    : Boolean;
     fMode          : TRigMode;
     fFreq          : Double;
+    fFreqPending   : Boolean;   //get_freq reply started, its RPRT not received yet (ok2cqr 599ddc3)
+    fFreqOkTick    : QWord;     //GetTickCount64 of the last frequency read from the rig
     fSFreq         : Double;
     fRigPoll       : Word;
     fRigCtldPort   : Word;
@@ -238,6 +240,9 @@ public
 end;
 
 implementation
+
+const
+  C_FREQ_HOLD_POLLS = 3; //poll intervals without a frequency before a get_freq failure clears it
 
 constructor TRigControl.Create;
 begin
@@ -829,9 +834,13 @@ begin
 
           if ( not Hit ) then
            Begin
+           if b[0]='GET_FREQ:' then
+             fFreqPending := true;
            case b[0] of
 
             'FREQUENCY:'         : Begin
+                                     fFreqPending := false;
+                                     fFreqOkTick  := GetTickCount64;
                                      if TryStrToFloat(b[1],f) then
                                        Begin
                                          fFReq := f;
@@ -923,6 +932,14 @@ begin
                                          //既存コメントからも、応答分割は実際に起こりうることが分かっている)。
                                          //送信済みコマンド数(fPollReplyPending)を数え、全部のRPRTが揃うまでは
                                          //待機状態を維持する。
+                                           //get_freq failed (rig switched off: -20, or timed out: -5): do not keep the last
+                                           //frequency, or it cannot be entered by hand. Only when there was none for a few
+                                           //polls, so a single lost reply does not blank it. Time, not a count: with a
+                                           //switched off rig one timeout can take seconds (ok2cqr 599ddc3)
+                                           if fFreqPending and (b[1]<>'0') and
+                                              (GetTickCount64 - fFreqOkTick >= C_FREQ_HOLD_POLLS * fRigPoll) then
+                                             fFreq := 0;
+                                           fFreqPending := false;
                                            HamlibErrors(b[1]);
                                            if fPollReplyPending>0 then
                                               dec(fPollReplyPending);

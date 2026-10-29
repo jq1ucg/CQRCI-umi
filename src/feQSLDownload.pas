@@ -150,7 +150,7 @@ begin
            '&QTHNickname='+dmUtils.EncodeURLData(edtQTH.Text)+
            '&RcvdSince='+StringReplace(edtDateFrom.Text,'-','',[rfReplaceAll, rfIgnoreCase]);
     if dmData.DebugLevel>=1 then
-                                Writeln(url);
+                                Writeln(dmUtils.MaskURLPassword(url));
     http.MimeType := 'text/xml';
     http.Protocol := '1.1';
     http.Sock.OnStatus := @SockCallBack;

@@ -315,6 +315,7 @@ begin
     Application.ProcessMessages;
     dmData.qIOTAList.Close();
     dmData.qIOTAList.SQL.Text := 'DELETE FROM cqrlog_common.iota_list';
+    if dmData.trIOTAList.Active then dmData.trIOTAList.Rollback;
     dmData.trIOTAList.StartTransaction;
     dmData.qIOTAList.ExecSQL;
     dmData.trIOTAList.Commit;
@@ -350,6 +351,8 @@ begin
     dmData.trIOTAList.Commit;
 
   finally
+    //an error between Start and Commit leaves qIOTAList's own transaction open
+    if dmData.trIOTAList.Active then dmData.trIOTAList.Rollback;
     //dmDXCC.trDXCCRef.StartTransaction;
     dmDXCC.qDXCCRef.SQL.Text := 'SELECT * FROM cqrlog_common.dxcc_ref ORDER BY adif';
     dmDXCC.qDXCCRef.Open;

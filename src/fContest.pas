@@ -2616,7 +2616,7 @@ begin
 
     cName := QuotedStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
 
-    dmData.trCQ.StartTransaction;
+    if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
     try
       mStatus.Lines.BeginUpdate;
       mStatus.Clear;
