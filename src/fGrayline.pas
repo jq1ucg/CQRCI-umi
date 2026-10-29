@@ -7,7 +7,7 @@ interface
 uses
   Classes,SysUtils,LResources,Forms,Controls,Graphics,Dialogs,gline2,
   ExtCtrls,Buttons,inifiles,FileUtil,Menus,ActnList,ComCtrls,lNetComponents,
-  lnet, lclType, LazFileUtils, StrUtils, DateUtils, Math;
+  lnet, lclType, LazFileUtils, StrUtils, DateUtils, Math, uRbnLink;
 
 type
   TRBNList = record
@@ -71,6 +71,11 @@ type
     procedure tmrSpotDotsTimer(Sender: TObject);
   private
     lTelnet    : TLTelnetClientComponent;
+    FFramer    : TRbnLineFramer;   // telnet bytes -> complete lines (a cut spot waits for its rest)
+    FLines     : TStringList;
+    FLogin     : TRbnLogin;        // the call is sent once per connection
+    FReconn    : TRbnReconnect;    // the user wants the connection: retry after a loss
+    tmrReconnect : TTimer;
     csRBN : TRTLCriticalSection;
     login      : String;
     delAfter : integer;
@@ -81,6 +86,10 @@ type
     procedure lConnect(aSocket: TLSocket);
     procedure lDisconnect(aSocket: TLSocket);
     procedure lReceive(aSocket: TLSocket);
+    procedure lError(const msg: AnsiString; aSocket: TLSocket);
+    procedure ScheduleReconnect;
+    procedure tmrReconnectTimer(Sender : TObject);
+    procedure SendLogin;
 
     function  ConnectToRBN : Boolean;
     procedure SetRbnLink(Linked : Boolean);
@@ -114,58 +123,83 @@ uses dUtils, dData, uMyIni, dDXCluster, fNewQSO, fRotControl;
 
 procedure TfrmGrayline.lConnect(aSocket: TLSocket);
 begin
+  FFramer.Clear;
+  FLogin.Reset;
   rbn_status := 'Connected';
 end;
 
 procedure TfrmGrayline.lDisconnect(aSocket: TLSocket);
 begin
   rbn_status := 'Disconnected';
+  ScheduleReconnect          //only when the user still wants the link
+end;
+
+//Timer driven, never blocks the GUI. The delay grows 5, 10, 20 ... 300 s and starts again after a connection that
+//delivered spots. Nothing is scheduled after the user's own Disconnect or when the window is closed.
+procedure TfrmGrayline.ScheduleReconnect;
+var
+  secs : Integer;
+begin
+  if (not FReconn.Wanted) or tmrReconnect.Enabled then
+    exit;
+  secs := FReconn.NextDelaySec;
+  tmrReconnect.Interval := secs * 1000;
+  tmrReconnect.Enabled  := True;
+  rbn_status := 'Reconnecting in ' + IntToStr(secs) + ' s'
+end;
+
+procedure TfrmGrayline.tmrReconnectTimer(Sender : TObject);
+begin
+  tmrReconnect.Enabled := False;
+  if FReconn.Wanted and (not lTelnet.Connected) then
+    ConnectToRBN
+end;
+
+procedure TfrmGrayline.lError(const msg: AnsiString; aSocket: TLSocket);
+begin
+  if LocalDbg then Writeln('Connect RBN FAILED: ', msg);
+  if not lTelnet.Connected then
+    ScheduleReconnect
+end;
+
+procedure TfrmGrayline.SendLogin;
+begin
+  if cqrini.ReadString('RBN','login','') <> '' then
+    lTelnet.SendMessage(cqrini.ReadString('RBN','login','')+#13+#10)
 end;
 
 procedure TfrmGrayline.lReceive(aSocket: TLSocket);
-const
-  CR = #13;
-  LF = #10;
 var
-  sStart, sStop: Integer;
-  tmp : String;
-  itmp : Integer;
-  buffer : String;
+  tmp, buffer : String;
+  k : Integer;
   f : Double;
 begin
   if lTelnet.GetMessage(buffer) = 0 then
     exit;
-  sStart := 1;
-  sStop := Pos(CR, Buffer);
-  if sStop = 0 then
-    sStop := Length(Buffer) + 1;
-  while sStart <= Length(Buffer) do
+
+  //a read can end in the middle of a spot: the unfinished tail waits in the framer for the next read
+  FLines.Clear;
+  FFramer.Feed(buffer, FLines);
+  for k := 0 to FLines.Count - 1 do
   begin
-    tmp  := Copy(Buffer, sStart, sStop - sStart);
-    tmp  := trim(tmp);
+    tmp := Trim(FLines[k]);
+    if tmp = '' then
+      continue;
     if LocalDbg then Writeln('Rcvd:',tmp);
-    itmp := Pos('DX DE',UpperCase(tmp));
-    if (itmp > 0) or TryStrToFloat(copy(tmp,1,Pos(' ',tmp)-1),f)  then
+    if (Pos('DX DE',UpperCase(tmp)) > 0) or TryStrToFloat(copy(tmp,1,Pos(' ',tmp)-1),f) then
     begin
-     if LocalDbg then Writeln('  RBN:',tmp);
-      AddSpotToList(tmp);
+      if LocalDbg then Writeln('  RBN:',tmp);
+      FReconn.Reset;       //this connection delivers: the next loss starts with the short delay again
+      AddSpotToList(tmp)
     end
-    else begin
-      if (Pos('LOGIN',UpperCase(tmp)) > 0) and (cqrini.ReadString('RBN','login','') <> '') then
-        lTelnet.SendMessage(cqrini.ReadString('RBN','login','')+#13+#10);
-      if (Pos('please enter your call',LowerCase(tmp)) > 0) and (cqrini.ReadString('RBN','login','') <> '') then
-        lTelnet.SendMessage(cqrini.ReadString('RBN','login','')+#13+#10);
-      if LocalDbg then Writeln('RBN:',tmp)
-    end;
-    sStart := sStop + 1;
-    if sStart > Length(Buffer) then
-      Break;
-    if Buffer[sStart] = LF then
-      sStart := sStart + 1;
-    sStop := sStart;
-    while (Buffer[sStop] <> CR) and (sStop <= Length(Buffer)) do
-      sStop := sStop + 1
+    else
+      if FLogin.WantsAnswer(tmp) then
+        SendLogin
   end;
+
+  //"login:" / "Please enter your call:" do not end with a line end: they sit in the framer
+  if (FFramer.Pending <> '') and FLogin.WantsAnswer(FFramer.Pending) then
+    SendLogin;
   lTelnet.CallAction
 end;
 
@@ -206,7 +240,6 @@ var
   tmp    : String;
 begin
   Result := True;
-  lTelnet := TLTelnetClientComponent.Create(nil);
   try
     tmp    := cqrini.ReadString('RBN','Server','telnet.reversebeacon.net:7000');
     server := copy(tmp,1,Pos(':',tmp)-1);
@@ -216,9 +249,6 @@ begin
 
     if LocalDbg then Writeln('Server:',server,' Port:',port);
 
-    lTelnet.OnConnect    := @lConnect;
-    lTelnet.OnDisconnect := @lDisconnect;
-    lTelnet.OnReceive    := @lReceive;
     lTelnet.Host := server;
     lTelnet.Port := port;
     lTelnet.Connect;
@@ -227,7 +257,8 @@ begin
     on E : Exception do
     begin
       Result := False;
-      if LocalDbg then Writeln('Can not connect to RBN! ',E.Message)
+      if LocalDbg then Writeln('Can not connect to RBN! ',E.Message);
+      ScheduleReconnect
     end
   end
 end;
@@ -253,14 +284,19 @@ begin
   else begin
     if acConnect.Caption = 'Disconnect' then
     begin
+      FReconn.SetWanted(False);   //the user's own disconnect: no reconnect
+      tmrReconnect.Enabled := False;
       if Assigned(ltelnet) then
        Begin
          if lTelnet.Connected then
-            lTelnet.Disconnect;
+            lTelnet.Disconnect(true);   //do not wait for the server to close its side
+         rbn_status := 'Disconnected';  //OnDisconnect does not come until the server has closed too
        end;
     end
     else begin
       acLinkToRbnMonitor.Checked :=false;
+      FReconn.SetWanted(True);
+      tmrReconnect.Enabled := False;
       ConnectToRBN;
     end
   end
@@ -278,7 +314,11 @@ begin
     acLinkToRbnMonitor.Checked := Linked;
     pumConnect.Enabled:=not Linked;
     if Linked then
-     rbn_status := 'Linked to RBNMonitor'
+     begin
+      FReconn.SetWanted(False);
+      tmrReconnect.Enabled := False;
+      rbn_status := 'Linked to RBNMonitor'
+     end
     else
      rbn_status := 'Disconnected';
 end;
@@ -294,6 +334,14 @@ begin
     lTelnet.OnConnect    := @lConnect;
     lTelnet.OnDisconnect := @lDisconnect;
     lTelnet.OnReceive    := @lReceive;
+    lTelnet.OnError      := @lError;
+  FFramer := TRbnLineFramer.Create;
+  FLines  := TStringList.Create;
+  FLogin.Reset;
+  FReconn.Init;
+  tmrReconnect := TTimer.Create(Self);
+  tmrReconnect.Enabled := False;
+  tmrReconnect.OnTimer := @tmrReconnectTimer;
   for i:=1 to MAX_ITEMS do
    begin
     RBNSpotList[i].band    := '';
@@ -343,6 +391,8 @@ begin
   tmrGrayLine.Enabled := False;
   tmrAutoConnect.Enabled:=False;
   tmrSpotDots.Enabled:=False;
+  FReconn.SetWanted(False);
+  tmrReconnect.Enabled := False;
   if Assigned(lTelnet) then
    if lTelnet.Connected then
     lTelnet.Disconnect(true);
@@ -360,6 +410,8 @@ begin
   if LocalDbg then Writeln('Closing GrayLine window');
   if Assigned(lTelnet) then
      FreeAndNil(lTelnet);
+  FreeAndNil(FFramer);
+  FreeAndNil(FLines);
   dispose(ob,done);
   DoneCriticalsection(csRBN)
 end;
@@ -459,7 +511,7 @@ end;
 procedure TfrmGrayline.tmrAutoConnectTimer(Sender : TObject);
 begin
     tmrAutoConnect.Enabled:=False; //runs once, FormShow starts it again
-    if (rbn_status='Connected') or (rbn_status='Linked to RBNMonitor' ) then
+    if (rbn_status='Connected') or (rbn_status='Linked to RBNMonitor' ) or FReconn.Wanted then
                                                                             exit;
     //set, not toggled: the action keeps its Checked state while the window is closed, so toggling here switched the
     //link off on the second FormShow and stored AutoLink=False (ok2cqr 41d0af4). Also follows a change in Preferences
@@ -489,7 +541,8 @@ begin
      end;
     
   sbGrayLine.SimpleText := rbn_status;
-  if rbn_status='Connected' then
+  //"Disconnect" also while a reconnect is pending: it is the way to cancel it
+  if (rbn_status='Connected') or FReconn.Wanted then
    Begin
     acConnect.Caption := 'Disconnect';
     pumLinkToRBNMonitor.Enabled:=false;
@@ -834,7 +887,18 @@ procedure TfrmGrayline.AddSpotToList(spot : String);
   procedure ParseSpot(spot : String; var spotter, dxstn, freq, mode, stren : String);
   var
      i: integer;
+     sp, fr, dx, md, st : String;
   begin
+    //an RBN line: the shared parser also reads the six digit VHF frequency that has no space after the colon
+    if RbnParseSpotLine(spot, sp, fr, dx, md, st) then
+    begin
+      spotter := sp;
+      dxstn   := dx;
+      freq    := fr;
+      mode    := md;
+      stren   := st;
+      exit
+    end;
     spotter := ExtractWord(3,spot,[' ']);
      i := pos('-', spotter);
     if i > 0 then

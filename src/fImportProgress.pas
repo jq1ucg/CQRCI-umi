@@ -444,6 +444,7 @@ begin
   end;
   dmData.trQ.Commit
   finally
+    dmData.ClearRbnMonCache;   //adif of the QSOs changed: the RBN monitor's DXCC status
     dmData.Q1.Close;
     dmData.trQ1.Rollback;
     dmData.qCQRLOG.Close;
@@ -968,6 +969,7 @@ begin
         frmAdifImport.OpenInTextEditor(FileName)
     end
   finally
+    dmData.ClearRbnMonCache;   //lotw_qslr changed: the RBN monitor's "confirmed" answers
     dmData.Q.Close();
     if dmData.trQ.Active then
       dmData.trQ.Rollback;

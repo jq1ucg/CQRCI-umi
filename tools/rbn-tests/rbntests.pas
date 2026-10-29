@@ -138,8 +138,20 @@ begin
   end
 end;
 
+procedure TestStamp;
+begin
+  Check(RbnIsMinuteStamp('2026-10-29 09:05'), 'normal stamp');
+  Check(not RbnIsMinuteStamp('2026-10-29 9:05'), 'one digit hour: not exact');
+  Check(not RbnIsMinuteStamp('2026-10-29 '), 'empty time');
+  Check(not RbnIsMinuteStamp('29.10.2026 09:05'), 'other date format');
+  Check(not RbnIsMinuteStamp(''), 'empty');
+  Check('2026-10-29 10:00' > '2026-10-29 09:59', 'stamps compare like times');
+  Check('2026-11-01 00:00' > '2026-10-31 23:59', 'also across days')
+end;
+
 begin
   Fails := 0; Count := 0;
+  TestStamp;
   TestWorked;
   TestFramer;
   TestLogin;

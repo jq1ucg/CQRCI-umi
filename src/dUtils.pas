@@ -2209,6 +2209,42 @@ begin
       else begin
         (aForm.Components[i] as TStringGrid).TitleFont.Style := []
       end
+    end;
+
+    //the RBN monitor's spot list is a TDrawGrid (it was a TStringGrid): the same grid settings as for the string grids
+    if (aForm.Components[i] is TDrawGrid)
+    then
+    begin
+      (aForm.Components[i] as TDrawGrid).Font.Name := fGrids;
+      (aForm.Components[i] as TDrawGrid).Font.Size := fgSize;
+      if cqrini.ReadBool('Fonts', 'GridGreenBar', False) = True then
+      begin
+        (aForm.Components[i] as TDrawGrid).AlternateColor := $00E7FFEB;
+        (aForm.Components[i] as TDrawGrid).Options :=
+          [goRowSelect, goRangeSelect, goSmoothScroll, goVertLine, goFixedVertLine]
+      end
+      else begin
+        (aForm.Components[i] as TDrawGrid).AlternateColor := clWindow;
+        (aForm.Components[i] as TDrawGrid).Options :=
+          [goRangeSelect, goSmoothScroll, goVertLine, goFixedVertLine, goFixedHorzLine, goHorzline]
+      end;
+      if cqrini.ReadBool('Fonts', 'GridSmallRows', False) = True then
+      begin
+        if fgSize > 0 then
+          (aForm.Components[i] as TDrawGrid).DefaultRowHeight := fgSize + 8
+        else
+          (aForm.Components[i] as TDrawGrid).DefaultRowHeight := 20
+      end
+      else begin
+        (aForm.Components[i] as TDrawGrid).DefaultRowHeight := 25
+      end;
+      if cqrini.ReadBool('Fonts', 'GridBoldTitle', False) = True then
+      begin
+        (aForm.Components[i] as TDrawGrid).TitleFont.Style := [fsBold];
+      end
+      else begin
+        (aForm.Components[i] as TDrawGrid).TitleFont.Style := []
+      end
     end
   end
 end;

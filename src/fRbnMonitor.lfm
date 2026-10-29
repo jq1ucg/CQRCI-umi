@@ -15125,7 +15125,7 @@ object frmRbnMonitor: TfrmRbnMonitor
       ShowHint = True
     end
   end
-  object sgRbn: TStringGrid
+  object sgRbn: TDrawGrid
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = pnlTools
     AnchorSideTop.Side = asrBottom
@@ -15156,51 +15156,6 @@ object frmRbnMonitor: TfrmRbnMonitor
       22
       24
       20
-    )
-    Cells = (
-      14
-      0
-      0
-      'Source'
-      0
-      1
-      'OK2CQR'
-      1
-      0
-      'Freq'
-      1
-      1
-      '14025.3'
-      2
-      0
-      'DX'
-      2
-      1
-      'WL7E'
-      3
-      0
-      'Mode'
-      3
-      1
-      'CW'
-      4
-      0
-      'Q'
-      4
-      1
-      'LE'
-      5
-      0
-      'dB'
-      5
-      1
-      '40'
-      6
-      0
-      'D'
-      6
-      1
-      'N'
     )
   end
   object acRbnMonitor: TActionList

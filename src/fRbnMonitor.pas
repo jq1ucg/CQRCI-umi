@@ -7,10 +7,10 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   ComCtrls, ActnList, StdCtrls, Grids, lNetComponents, lNet, lclType, ExtCtrls,
-  RegExpr, StrUtils, Generics.Collections, uRbnLink;
+  RegExpr, StrUtils, Math, Generics.Collections, uRbnLink;
 
 const
-  C_MAX_ROWS = 1250;     //max lines in the list of RBN spots (800 rows + 200 rows overhead for pausing)
+  C_MAX_ROWS = 1500;     //max lines in the list of RBN spots = size of the ring buffer (about 1200 rows shown when scrolling, up to 1500 while paused)
   C_MAX_DUPE_LIST = 300; //max spots for dupe check. Should be enough to filter same spot from different spotters
   C_TRIM_BATCH = 100;    // 20260820-nakajimak: once the grid crosses the trim threshold, remove
                          // this many extra rows in one go instead of trimming a single row every
@@ -48,6 +48,13 @@ type
   end;
 
 type
+  //one line of the spot list. The grid is a TDrawGrid that draws these (no TStringGrid cell objects, and the row count
+  //is set once per batch of spots, not once per spot)
+  TRbnRow = record
+    Spotter, Time, Freq, Dx, Mode, Stren, Qsl, Dxcc : String;
+  end;
+
+type
   // 20260803-nakajimak: lReceiveで既にParseSpots/OkSource済みのスポットを
   // そのままキューに積むための型。ProcessQueue側での再パース・再判定を廃止する。
   TQueuedSpot = record
@@ -76,7 +83,7 @@ type
     lblRate: TLabel;
     pnlTools: TPanel;
     sbRbn: TStatusBar;
-    sgRbn: TStringGrid;
+    sgRbn: TDrawGrid;
     tbtnClear: TToolButton;
     tbtnConnect: TToolButton;
     tbtnFilter: TToolButton;
@@ -124,6 +131,9 @@ type
     FSpotQueue     : array of TQueuedSpot;  // 20260803-nakajimak: 受信キュー(パース済み). Fixed size, never
                                             // reallocated, so ProcessQueue can hand out its elements by reference
     FQueueCount    : Integer;
+    FRows          : array of TRbnRow;   // ring buffer of the shown spots, oldest first from FRowHead
+    FRowHead       : Integer;
+    FRowCount      : Integer;
     FFramer        : TRbnLineFramer;   // telnet bytes -> complete lines (a cut spot waits for its rest)
     FLines         : TStringList;
     FLogin         : TRbnLogin;        // the call is sent once per connection
@@ -204,6 +214,12 @@ type
     procedure ScheduleReconnect;
     procedure tmrReconnectTimer(Sender : TObject);
     procedure QueueSpot(const ARaw : String; const ASpot : TRbnSpot);
+    function  RbnCell(ACol, ARow : Integer) : String;       // text of a grid cell, row 0 = header
+    procedure AddRbnRow(const ASpotter, ATime, AFreq, ADx, AMode, AStren, AQsl, ADxcc : String);
+    procedure DropOldestRows(N : Integer);
+    procedure ClearRbnRows;
+    procedure ApplyRowHeight;                                // the TStringGrid's row height rule: at least 25, more for a big font
+    procedure SyncGridRows;                                  // grid row count follows FRowCount, once per batch
     procedure SendLogin;
     procedure lError(const msg: AnsiString; aSocket: TLSocket);
     procedure LoadConfig;
@@ -411,6 +427,87 @@ begin
     lTelnet.SendMessage(UserName + #13 + #10)
 end;
 
+const
+  C_RBN_HEADERS : array[0..7] of String = ('Source','Time','Freq','DX','Mode','dB','Qsl','DXCC');
+
+function TfrmRbnMonitor.RbnCell(ACol, ARow : Integer) : String;
+var
+  i : Integer;
+begin
+  Result := '';
+  if (ACol < 0) or (ACol > 7) then
+    exit;
+  if ARow = 0 then
+  begin
+    Result := C_RBN_HEADERS[ACol];
+    exit
+  end;
+  if (ARow < 1) or (ARow > FRowCount) then
+    exit;
+  i := (FRowHead + ARow - 1) mod Length(FRows);
+  with FRows[i] do
+    case ACol of
+      0 : Result := Spotter;
+      1 : Result := Time;
+      2 : Result := Freq;
+      3 : Result := Dx;
+      4 : Result := Mode;
+      5 : Result := Stren;
+      6 : Result := Qsl;
+      7 : Result := Dxcc
+    end
+end;
+
+procedure TfrmRbnMonitor.AddRbnRow(const ASpotter, ATime, AFreq, ADx, AMode, AStren, AQsl, ADxcc : String);
+var
+  i : Integer;
+begin
+  if FRowCount >= Length(FRows) then
+    DropOldestRows(1);
+  i := (FRowHead + FRowCount) mod Length(FRows);
+  with FRows[i] do
+  begin
+    Spotter := ASpotter; Time := ATime; Freq := AFreq; Dx := ADx;
+    Mode := AMode; Stren := AStren; Qsl := AQsl; Dxcc := ADxcc
+  end;
+  inc(FRowCount)
+end;
+
+procedure TfrmRbnMonitor.DropOldestRows(N : Integer);
+var
+  k : Integer;
+begin
+  if N > FRowCount then
+    N := FRowCount;
+  for k := 1 to N do
+  begin
+    FRows[FRowHead] := Default(TRbnRow);       // let go of the strings
+    FRowHead := (FRowHead + 1) mod Length(FRows)
+  end;
+  dec(FRowCount, N)
+end;
+
+procedure TfrmRbnMonitor.ClearRbnRows;
+begin
+  DropOldestRows(FRowCount);
+  FRowHead := 0
+end;
+
+procedure TfrmRbnMonitor.ApplyRowHeight;
+begin
+  sgRbn.Canvas.Font := sgRbn.Font;
+  sgRbn.DefaultRowHeight := Max(25, sgRbn.Canvas.TextHeight('Wg') + 6)   // 25 = what the TStringGrid had
+end;
+
+procedure TfrmRbnMonitor.SyncGridRows;
+begin
+  if sgRbn.RowCount <> FRowCount + 1 then
+    sgRbn.RowCount := FRowCount + 1;
+  if (not NoScroll) and (sgRbn.RowCount > sgRbn.FixedRows) then
+    sgRbn.Row := sgRbn.RowCount - 1;
+  sgRbn.Invalidate
+end;
+
 procedure TfrmRbnMonitor.QueueSpot(const ARaw : String; const ASpot : TRbnSpot);
 var
   k, d : Integer;
@@ -526,6 +623,7 @@ begin
       for k := 0 to FQueueCount - n - 1 do
         FSpotQueue[k] := FSpotQueue[n + k];
       FQueueCount := FQueueCount - n;
+      SyncGridRows;   // the grid learns the new row count once per batch
     finally
       dmData.RbnBatchEnd;
       sgRbn.EndUpdate;
@@ -572,20 +670,13 @@ end;
 procedure TfrmRbnMonitor.acClearExecute(Sender: TObject);
 begin
   WaitMe:=true;
-  sgRbn.Clear;
+  ClearRbnRows;
   slDupeCheck.Clear;
   
-  // 行数を1（タイトル行のみ）に設定し、固定行0にヘッダーを定義
+  // 行数を1（タイトル行のみ）に設定。ヘッダーはDrawCellがC_RBN_HEADERSから描く
   sgRbn.RowCount := 1;
-  sgRbn.Cells[0,0] := 'Source';
-  sgRbn.Cells[1,0] := 'Time';   
-  sgRbn.Cells[2,0] := 'Freq';
-  sgRbn.Cells[3,0] := 'DX';
-  sgRbn.Cells[4,0] := 'Mode';
-  sgRbn.Cells[5,0] := 'dB';
-  sgRbn.Cells[6,0] := 'Qsl';
-  sgRbn.Cells[7,0] := 'DXCC';
-  
+  sgRbn.Invalidate;
+
   WaitMe:=false;
   frmRbnMonitor.Caption:= 'RBN Monitor';
   NoScroll:=false;
@@ -626,7 +717,10 @@ begin
   begin
     cqrini.WriteString('RBNMonitor','Font',dlgFont.Font.Name);
     cqrini.WriteInteger('RBNMonitor','FontSize',dlgFont.Font.Size);
-    sgRbn.Font := dlgFont.Font
+    begin
+      sgRbn.Font := dlgFont.Font;
+      ApplyRowHeight
+    end
   end;
   btnEatFocus.SetFocus
 end;
@@ -657,7 +751,8 @@ procedure TfrmRbnMonitor.acScrollDownExecute(Sender : TObject);
 begin
   frmRbnMonitor.Caption:= 'RBN Monitor';
   NoScroll:=false;
-  sgRbn.Row := sgRbn.RowCount;
+  if sgRbn.RowCount > sgRbn.FixedRows then
+    sgRbn.Row := sgRbn.RowCount - 1;
   btnEatFocus.SetFocus
 end;
 
@@ -679,6 +774,9 @@ end;
 procedure TfrmRbnMonitor.FormCreate(Sender: TObject);
 begin
   sgRbn.RowCount := 1;
+  SetLength(FRows, C_MAX_ROWS + 2);
+  FRowHead := 0;
+  FRowCount := 0;
   tmrSpotRate.Enabled := False;
 
   // 重複調査ロジックを最適化 (二分探索用設定)
@@ -722,6 +820,7 @@ begin
   FreeAndNil(SrcCalls);
   FreeAndNil(slDupeCheck);
   SetLength(FSpotQueue, 0); // ★破棄
+  SetLength(FRows, 0);
   FreeAndNil(FFramer);
   FreeAndNil(FLines);
   FreeAndNil(FSpotRatePopup); // 20260803-nakajimak: 安全網
@@ -750,16 +849,7 @@ begin
   sgRbn.Options   := sgRbn.Options + [goColSizing] - [goRowSelect, goRangeSelect];
   sgRbn.Font.Name := cqrini.ReadString('RBNMonitor','Font','DejaVu Sans Mono');
   sgRbn.Font.Size := cqrini.ReadInteger('RBNMonitor','FontSize',10);
-
-  sgRbn.Cells[0,0] := 'Source';
-  sgRbn.Cells[1,0] := 'Time';   // 20260520-Fix: 列1にTimeを定義
-  sgRbn.Cells[2,0] := 'Freq';
-  sgRbn.Cells[3,0] := 'DX';
-  sgRbn.Cells[4,0] := 'Mode';
-  sgRbn.Cells[5,0] := 'dB';
-  sgRbn.Cells[6,0] := 'Qsl';
-  sgRbn.Cells[7,0] := 'DXCC';
-
+  ApplyRowHeight;
 
   if ( cqrini.ReadBool('RBN','AutoConnectM',False)) then
      acConnectExecute(nil);
@@ -778,12 +868,12 @@ begin
 //  if TryStrToFloat( sgRbn.Cells[1,sgRbn.Row],i,f) then
 //    frmNewQSO.NewQSOFromSpot(sgRbn.Cells[2,sgRbn.Row],sgRbn.Cells[1,sgRbn.Row],sgRbn.Cells[3,sgRbn.Row],True);
 
-  sFreq := Trim(sgRbn.Cells[2, sgRbn.Row]); // Freq列 = 2
+  sFreq := Trim(RbnCell(2, sgRbn.Row)); // Freq列 = 2
   if (sgRbn.Row >= sgRbn.FixedRows) and TryStrToFloat(sFreq, i, f) then
   begin
     // ★変化点：StringGridのセルバッファから、ローカルの AnsiString 変数へ明示的に文字をコピー
-    sSafeCall := AnsiString(Trim(sgRbn.Cells[3, sgRbn.Row]));  // DXコールサイン列 = 3
-    sSafeMode := AnsiString(Trim(sgRbn.Cells[4, sgRbn.Row]));  // Mode列 = 4
+    sSafeCall := AnsiString(Trim(RbnCell(3, sgRbn.Row)));  // DXコールサイン列 = 3
+    sSafeMode := AnsiString(Trim(RbnCell(4, sgRbn.Row)));  // Mode列 = 4
 
     // ★変化点：参照カウンタを切り離し、メモリ空間を完全に物理隔離・一意化する
     UniqueString(sSafeCall);
@@ -819,17 +909,18 @@ end;
 
 procedure TfrmRbnMonitor.sgRbnDrawCell(Sender: TObject; aCol, aRow: Integer;
   aRect: TRect; aState: TGridDrawState);
+var
+  txt  : String;
+  clip : TRect;
 begin
-  {
-  if (aRow>0) then
-   begin
-     if (Arow mod 2 > 0) then
-       sgRbn.Canvas.Brush.Color:= clwhite
-     else
-       sgRbn.Canvas.Brush.Color:= $00E7FFEB;
-     sgRbn.Canvas.FillRect(aRect);
-     sgRbn.Canvas.TextOut(aRect.Left, aRect.top + 4, sgRbn.Cells[ACol, ARow])
-   end }
+  //TDrawGrid has painted the background (fixed header colour, selection) before this event
+  txt := RbnCell(aCol, aRow);
+  if txt = '' then
+    exit;
+  sgRbn.Canvas.Brush.Style := bsClear;      //colours and font of the cell state are already set by the grid
+  clip := aRect;
+  Dec(clip.Right, 3);                        //a too long text ends 3 px before the border, as in the TStringGrid
+  sgRbn.Canvas.TextRect(clip, aRect.Left + 3, aRect.Top + (aRect.Bottom - aRect.Top - sgRbn.Canvas.TextHeight(txt)) div 2, txt)
 end;
 
 procedure TfrmRbnMonitor.sgRbnHeaderSized(Sender: TObject; IsColumn: Boolean;
@@ -1314,30 +1405,19 @@ begin
 
         if ShowInRbnGrid then
         begin
-          if (sgRbn.RowCount>=C_MAX_ROWS) and NoScroll then
-            sgRbn.DeleteRow(1);
+          //FRowCount rows + the header row = the old sgRbn.RowCount
+          if (FRowCount + 1 >= C_MAX_ROWS) and NoScroll then
+            DropOldestRows(1);
 
-          i := sgRbn.RowCount;
-          sgRbn.RowCount := i+1;
-
-          sgRbn.Cells[0,i] := spotter;
-          sgRbn.Cells[1,i] := rbnTime;
-          sgRbn.Cells[2,i] := freq;
-          sgRbn.Cells[3,i] := dxstn;
-          sgRbn.Cells[4,i] := mode;
-          sgRbn.Cells[5,i] := stren;
-          sgRbn.Cells[6,i] := LoTW+eQSL;
-          sgRbn.Cells[7,i] := dxinfo;
+          AddRbnRow(spotter, rbnTime, freq, dxstn, mode, stren, LoTW+eQSL, dxinfo);
           inc(FSpotCount.spot);
 
           // 20260820-nakajimak: バッチトリム化。閾値到達の都度1行だけ削除するのではなく、
           // 一度に(C_TRIM_BATCH分の余白を残して)まとめて削除し、以後は再び閾値へ
           // 到達するまで(≒C_TRIM_BATCH件のスポットぶん)トリムを行わない。
-          // 表示順(古い行が先頭から消える)はDeleteRow(1)の繰り返しのままなので維持される。
-          if (i>=C_MAX_ROWS-200) and (not NoScroll) then
-            repeat
-              sgRbn.DeleteRow(1);
-            until (sgRbn.RowCount< C_MAX_ROWS-200-C_TRIM_BATCH);
+          // 表示順(古い行が先頭から消える)は従来どおり維持される。
+          if (FRowCount >= C_MAX_ROWS-200) and (not NoScroll) then
+            DropOldestRows(FRowCount + 1 - (C_MAX_ROWS-200-C_TRIM_BATCH - 1));
 
           if frmGrayline.acLinkToRbnMonitor.Checked and frmGrayline.Showing then
             Begin
@@ -1345,10 +1425,6 @@ begin
               inc(FSpotCount.xplanet);
             end;
 
-          if not NoScroll then
-          begin
-            sgRbn.Row := sgRbn.RowCount;
-          end;
         end;
 
         // 20260803-nakajimak: BandMapへの転送はfil_NewDXCOnlyの影響を受けない。

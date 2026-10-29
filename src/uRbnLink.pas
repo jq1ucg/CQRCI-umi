@@ -77,6 +77,9 @@ type
     function  Level(Adif : Integer; const Band, Mode : String; WithLoTW : Boolean) : Integer;
   end;
 
+//True for "yyyy-mm-dd hh:nn" written exactly like that (digits only): such strings compare like the times they stand for
+function RbnIsMinuteStamp(const S : String) : Boolean;
+
 //False when Line is not a spot. Spotter has the skimmer suffix cut (DK9IP-#, W3LPL-2-# -> DK9IP, W3LPL)
 function RbnParseSpotLine(const Line : String; out Spotter, Freq, Dx, Mode, Stren : String) : Boolean;
 
@@ -234,6 +237,25 @@ begin
     Result := 2
   else
     Result := 1
+end;
+
+{ RbnIsMinuteStamp }
+
+function RbnIsMinuteStamp(const S : String) : Boolean;
+var
+  i : Integer;
+begin
+  Result := False;
+  if Length(S) <> 16 then
+    exit;
+  for i := 1 to 16 do
+    case i of
+      5, 8  : if S[i] <> '-' then exit;
+      11    : if S[i] <> ' ' then exit;
+      14    : if S[i] <> ':' then exit;
+      else    if not (S[i] in ['0'..'9']) then exit
+    end;
+  Result := True
 end;
 
 { RbnParseSpotLine }

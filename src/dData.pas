@@ -58,6 +58,7 @@ type
 type
   // 20260820: caches for RBN monitor spot checks (avoid a DB round-trip per spot)
   TIsCallInLogRCache = specialize TDictionary<String,Boolean>;
+  TLastQsoCache      = specialize TDictionary<String,String>;   // call|band|mode -> time of the latest QSO, 'yyyy-mm-dd hh:nn' or ''
   TRbnMonDXCCInfoCache = specialize TDictionary<String,String>; // value packs Result+'|'+index
 
   { TdmData }
@@ -193,7 +194,7 @@ type
     DebugThis     : boolean;
 	FIsDBVersionChecked : Boolean; // 20260504nakajimak
 
-    FIsCallInLogRCache : TIsCallInLogRCache;
+    FIsCallInLogRCache : TLastQsoCache;
     FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
     FRbnWorked      : TRbnWorkedIndex;   //per entity/band/mode summary of the log, see LoadRbnWorked
     FRbnWorkedValid : Boolean;
@@ -1568,7 +1569,7 @@ begin
   fDLLUtilName := '';
   MySqlLocalRunning :=false;
 
-  FIsCallInLogRCache   := TIsCallInLogRCache.Create;
+  FIsCallInLogRCache   := TLastQsoCache.Create;
   FRbnMonDXCCInfoCache := TRbnMonDXCCInfoCache.Create;
   FRbnWorked           := TRbnWorkedIndex.Create;
   FIsCallWorkedInContestCache := TIsCallInLogRCache.Create;
@@ -4958,49 +4959,66 @@ begin
       FIsCallWorkedInContestCache.AddOrSetValue(cacheKey, Result);
 end;
 
+//Is there a QSO with this call on this band and mode later than LastDate LastTime? The answer used to be cached together
+//with LastDate/LastTime, and that window moves every minute ("ignore worked in the last XX hours"), so every call was asked
+//again every minute. Now the TIME OF THE LATEST QSO of call|band|mode is cached (one query per call, until a QSO is
+//saved/edited/deleted/imported or the log is switched) and compared in memory.
 function TdmData.IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;    //IsCallInLog RBNmonitor
 var
   sql : String;
   cacheKey : String;
-  cached   : Boolean;
+  latest   : String;
+  lastStr  : String;
+  Exact    : Boolean;
 begin
     Result := False;
 
-    cacheKey := UpperCase(callsign)+'|'+band+'|'+mode+'|'+LastDate+'|'+LastTime;
-    if Assigned(FIsCallInLogRCache) and FIsCallInLogRCache.TryGetValue(cacheKey, cached) then
+    lastStr := LastDate+' '+LastTime;
+    Exact   := RbnIsMinuteStamp(lastStr);   //a free form value ("9:05") is left to the server's own date parser
+
+    cacheKey := UpperCase(callsign)+'|'+band+'|'+mode;
+    if Exact and Assigned(FIsCallInLogRCache) and FIsCallInLogRCache.TryGetValue(cacheKey, latest) then
     begin
-      Result := cached;
+      Result := (latest <> '') and (latest > lastStr);
       exit
     end;
-
- //   if not FIsDBVersionChecked then // フラグチェックを追加
- //   begin
- //     GetDBVersion;
- //     FIsDBVersionChecked := True;
- //   end;
 
     //inside a batch (RbnBatchBegin..End) the first Open starts the transaction and the next look-ups reuse it
     if (not FRbnBatch) and trQCallInLogR.Active then trQCallInLogR.Rollback;
     QCallInLogR.Close;
 
-    //this ugly query is because I made a stupid mistake when stored qsodate and time_on as Varchar(), now it's probably
-    //too late to rewrite it (Petr, OK2CQR)
-    sql := 'select id_cqrlog_main from cqrlog_main where (callsign= '+QuotedStr(callsign)+') and (band = '+QuotedStr(band)+') '+
-           'and (mode = '+QuotedStr(mode)+') and (str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+
-           QuotedStr('%Y-%m-%d %H:%i')+')) > str_to_date('+QuotedStr(LastDate+' '+LastTime)+', '+QuotedStr('%Y-%m-%d %H:%i')+')';
+    //the qsodate/time_on columns are Varchar() (a mistake of the original author, Petr OK2CQR), hence str_to_date
+    if Exact then
+      sql := 'select date_format(max(str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+QuotedStr('%Y-%m-%d %H:%i')+
+             ')), '+QuotedStr('%Y-%m-%d %H:%i')+') from cqrlog_main where (callsign= '+QuotedStr(callsign)+') and (band = '+
+             QuotedStr(band)+') and (mode = '+QuotedStr(mode)+')'
+    else
+      sql := 'select id_cqrlog_main from cqrlog_main where (callsign= '+QuotedStr(callsign)+') and (band = '+QuotedStr(band)+') '+
+             'and (mode = '+QuotedStr(mode)+') and (str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+
+             QuotedStr('%Y-%m-%d %H:%i')+')) > str_to_date('+QuotedStr(LastDate+' '+LastTime)+', '+QuotedStr('%Y-%m-%d %H:%i')+')';
     QCallInLogR.SQL.Text := sql;
     if fDebugLevel>=1 then
                       Writeln(QCallInLogR.SQL.Text);
     QCallInLogR.Open;
-    Result := QCallInLogR.RecordCount > 0 ;
+    if Exact then
+    begin
+      latest := QCallInLogR.Fields[0].AsString;     //'' when there is no QSO (NULL)
+      Result := (latest <> '') and (latest > lastStr)
+    end
+    else
+      Result := QCallInLogR.RecordCount > 0;
     if fDebugLevel>=1 then
                       writeln ('IsInLog from RBNmonitor call:',callsign,' Band:',band, ' mode:',mode,' LDate:',Lastdate,' Ltime:',LastTime,' ',Result);
     QCallInLogR.Close;
     if not FRbnBatch then
       trQCallInLogR.RollBack;
 
-    if Assigned(FIsCallInLogRCache) then
-      FIsCallInLogRCache.AddOrSetValue(cacheKey, Result);
+    if Exact and Assigned(FIsCallInLogRCache) then
+    begin
+      if FIsCallInLogRCache.Count >= 200000 then
+        FIsCallInLogRCache.Clear;
+      FIsCallInLogRCache.AddOrSetValue(cacheKey, latest)
+    end
 end;
 procedure TdmData.StoreFreqMemories(grid : TStringGrid);
 const

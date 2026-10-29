@@ -135,6 +135,7 @@ begin
   dmData.trQ.StartTransaction;
   dmData.Q.ExecSQL;
   dmData.trQ.Commit;
+  dmData.ClearRbnMonCache;   //QSL fields may have changed: the RBN monitor's answers
   ModalResult := mrOK
 end;
 

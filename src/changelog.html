@@ -12,7 +12,17 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zs</li><ul>
+    <li>(143)zv</li><ul>
+    <li>RBN monitor:Fix: Preferences -> Fonts (grid font, green bar, small rows, bold title) applies to the spot list again; it stopped after the spot list became a TDrawGrid (build zt). A too long cell text ends 3 px before the border as before.</li>
+    <li>RBN monitor/Band map:Fix: the DXCC status of the RBN spots is refreshed after QSL received is marked in the QSO list, after Group edit, after Edit QSO details, after an LoTW ADIF import and after "regenerate DXCC statistics" (before, only a saved/edited/deleted QSO and an ADIF import did it, so the new-country/band/mode and QSL-needed marks could stay stale).</li>
+    <li>Grayline:Fix: RBN spots that arrive cut in two reads are put together (before: wrong or empty frequency/spotter, dots lost), a VHF spot (DX de HA1VHF-#:144433.50) is read correctly, the callsign is sent once per login prompt (before it was sent again after the greeting), and a "login:" prompt without line end no longer reads outside the buffer.</li>
+    <li>Grayline:Fix: after the RBN link is lost it reconnects by itself (5, 10, 20 ... 300 s, status line "Reconnecting in n s", Disconnect cancels it, never after your own Disconnect or when the window is closed); every "Connect to RBN" created a new telnet component that was never freed, the one of the window is reused now; connection errors are handled; Disconnect shows "Disconnected" at once.</li>
+    </ul>    <li>(143)zu</li><ul>
+    <li>RBN monitor: the spot list keeps up to 1500 lines (was 1250): about 1200 are kept while it scrolls, up to 1500 while it is paused.</li>
+    </ul>    <li>(143)zt</li><ul>
+    <li>RBN monitor:Speed: the "station already in the log / worked after ..." check (ignore worked in the last XX hours) asks the log once per call, band and mode for the time of the latest QSO and compares in memory; before, every call was asked again every minute because the time window moves (in a 5 minute run with 3000 stations: 12 369 -> 2 354 SELECTs, CPU -10%). Free form times ("9:05") still go to the server.</li>
+    <li>RBN monitor:Speed: the spot list is drawn from a ring buffer by a TDrawGrid instead of a TStringGrid with 8 cell objects per spot, and its row count is set once per batch of spots (about 10% less CPU); look, row height, double click, pause, clear and font setting are unchanged.</li>
+    </ul>    <li>(143)zs</li><ul>
     <li>RBN monitor:Speed: about 30% less CPU with a realistic spot stream (3000 stations, 300 spots/s) and about 65% less when every station is new, measured with a 150 000 QSO log; the SQL statements dropped by half. LoTW users are found by binary search instead of a scan of 130 000 entries (lotw1.txt is checked at start and sorted when it is not sorted); the DXCC status (new country / band / mode, QSL needed) of a spot comes from a summary of the log that one GROUP BY query reads once and that is rebuilt after a QSO is saved, edited, deleted, imported or the log is switched (the four queries per entity/band/mode are gone; if the summary cannot be read one UNION query is used); the RBN queries no longer fetch the table's index definition (SHOW INDEX) before every query; the look-ups of one batch of spots share one transaction; spots are processed in the queue without copying the record.</li>
     <li>RBN monitor:Fix: the status line no longer keeps "Reconnecting in n s" after a connect or your own Disconnect.</li>
     </ul>    <li>(143)zr</li><ul>
