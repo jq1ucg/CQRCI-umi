@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   ComCtrls, ActnList, StdCtrls, Grids, lNetComponents, lNet, lclType, ExtCtrls,
-  RegExpr, StrUtils, Generics.Collections;
+  RegExpr, StrUtils, Generics.Collections, uRbnLink;
 
 const
   C_MAX_ROWS = 1250;     //max lines in the list of RBN spots (800 rows + 200 rows overhead for pausing)
@@ -28,6 +28,7 @@ type
     BandMap  : integer;
     xplanet  : integer;
     fail     : integer;   // 20260506-nakajimak
+    drop     : integer;   // spots thrown away because the queue was full (overload)
     end;
 
 type
@@ -118,6 +119,11 @@ type
     FSpotCount : TCounter; // グローバルから移動 20260506-nakajimak
     FRbnOp     : String;   // fNewQSO.pasの Op 20260506-nakajimak
     FSpotQueue     : specialize TList<TQueuedSpot>; // 20260803-nakajimak: 受信キュー(パース済み)
+    FFramer        : TRbnLineFramer;   // telnet bytes -> complete lines (a cut spot waits for its rest)
+    FLines         : TStringList;
+    FLogin         : TRbnLogin;        // the call is sent once per connection
+    FReconn        : TRbnReconnect;    // 5, 10, 20 ... 300 s, never after the user's own disconnect
+    tmrReconnect   : TTimer;
     slDupeCheck    : TStringlist;
     DupeFiltUsed   : boolean;
     DupeResolution : integer;
@@ -190,7 +196,10 @@ type
     procedure ClearCounters;
     procedure ParseSpots(spot:String; var InSpot:TRBNSpot);
     procedure SpotChecksAndShow(const tmp:String;CSpot:TRBNSpot);
-    procedure Reconnect;
+    procedure ScheduleReconnect;
+    procedure tmrReconnectTimer(Sender : TObject);
+    procedure QueueSpot(const qSpot : TQueuedSpot);
+    procedure SendLogin;
     procedure lError(const msg: AnsiString; aSocket: TLSocket);
     procedure LoadConfig;
     procedure lblRateClick(Sender: TObject);       // 20260803-nakajimak
@@ -249,6 +258,7 @@ begin
   FSpotCount.BandMap  := 0;   // passed to BandMap
   FSpotCount.xplanet  := 0;   // passed to xplanet
   FSpotCount.fail     := 0;   // ★累積失敗数をリセット
+  FSpotCount.drop     := 0;   // dropped because of a full queue
   
   // ステータスバー表示のリセット(Panels[0]の接続状態表示はlConnect/lDisconnect側の管轄のため、
   // ここでは触らない。20260803-nakajimak: 以前はここで毎回''にクリアしており、
@@ -325,6 +335,9 @@ end;
 
 procedure TfrmRbnMonitor.lConnect(aSocket: TLSocket);
 begin
+  FFramer.Clear;
+  FLogin.Reset;
+  sbRbn.Panels[1].Text := '';    //"Reconnecting in n s" of the attempt that has just succeeded
   tbtnConnect.Action   := acDisconnect;
   sbRbn.Panels[0].Text := 'Connected to RBN';
   ClearAllCounters;
@@ -349,110 +362,136 @@ begin
   lblRate.Hint:='';
   lblRate.Caption:= '';
   lblRate.Repaint;
+  ScheduleReconnect          //only when the user still wants the link
 end;
 
-procedure TfrmRbnMonitor.Reconnect;
-var i:integer;
-Begin
-  acDisconnectExecute(nil);
-  sbRbn.Panels[1].Text :=  'Reconneting in 20secs';
-  for i:=1 to 200 do
-   Begin
-    sleep(100);
-    Application.ProcessMessages;
-   end;
-  sbRbn.Panels[1].Text :=  '';
-  acConnectExecute(nil);
+//Timer driven, never blocks the GUI. The delay grows 5, 10, 20 ... 300 s and starts again after a connection that
+//delivered spots. Nothing is scheduled after the user's own Disconnect or when the window is closed.
+procedure TfrmRbnMonitor.ScheduleReconnect;
+var
+  d : Integer;
+begin
+  if (not FReconn.Wanted) or tmrReconnect.Enabled then
+    exit;
+  d := FReconn.NextDelaySec;
+  tmrReconnect.Interval := d * 1000;
+  tmrReconnect.Enabled  := True;
+  sbRbn.Panels[1].Text  := 'Reconnecting in ' + IntToStr(d) + ' s'
+end;
+
+procedure TfrmRbnMonitor.tmrReconnectTimer(Sender : TObject);
+begin
+  tmrReconnect.Enabled := False;
+  if FReconn.Wanted and (not lTelnet.Connected) then
+  begin
+    sbRbn.Panels[1].Text := '';
+    acConnectExecute(nil)
+  end
 end;
 
 procedure TfrmRbnMonitor.lError(const msg: AnsiString; aSocket: TLSocket);
 begin
   //if dmData.DebugLevel >=1  then
      Writeln('Connect RBN FAILED: '+msg);
+  if not lTelnet.Connected then
+    ScheduleReconnect
+end;
+
+procedure TfrmRbnMonitor.SendLogin;
+var
+  UserName : String;
+begin
+  UserName := cqrini.ReadString('RBNMonitor', 'UserName', cqrini.ReadString('Station', 'Call', ''));
+  if UserName <> '' then
+    lTelnet.SendMessage(UserName + #13 + #10)
+end;
+
+procedure TfrmRbnMonitor.QueueSpot(const qSpot : TQueuedSpot);
+const
+  C_MAX_SPOT_QUEUE = 5000;
+begin
+  //bounded: when it is full the OLDEST tenth goes, the newest spots are the ones worth showing
+  if FSpotQueue.Count >= C_MAX_SPOT_QUEUE then
+  begin
+    FSpotQueue.DeleteRange(0, C_MAX_SPOT_QUEUE div 10);
+    inc(FSpotCount.drop, C_MAX_SPOT_QUEUE div 10)
+  end;
+  FSpotQueue.Add(qSpot)
 end;
 
 procedure TfrmRbnMonitor.lReceive(aSocket: TLSocket);
-const
-  CR = #13; LF = #10;
 var
   TheSpot       : TRbnSpot;
-  sStart, sStop : Integer;
   tmp, buffer   : String;
-  UserName, s   : String;
+  s             : String;
   dupStr        : String;
-  i, idx        : Integer; // idx: 二分探索用
-  localBuf      : String;
+  i, k, idx     : Integer; // idx: 二分探索用
   qSpot         : TQueuedSpot; // 20260803-nakajimak
 begin
   if lTelnet.GetMessage(buffer) = 0 then exit;
 
-  SetLength(localBuf, Length(buffer));
-  if Length(buffer) > 0 then Move(buffer[1], localBuf[1], Length(buffer));
+  //a read can end in the middle of a spot: the unfinished tail waits in the framer for the next read
+  FLines.Clear;
+  FFramer.Feed(buffer, FLines);
 
-  sStart := 1;
-  while sStart <= Length(localBuf) do
+  for k := 0 to FLines.Count - 1 do
   begin
-    sStop := PosEx(CR, localBuf, sStart);
-    if sStop = 0 then sStop := Length(localBuf) + 1;
+    tmp := Trim(FLines[k]);
+    if tmp = '' then
+      continue;
 
-    tmp := Trim(Copy(localBuf, sStart, sStop - sStart));
-    if tmp <> '' then
+    if (Pos('RATE', UpperCase(tmp)) > 0) then sbRbn.Panels[1].Text := tmp;
+
+    if (Pos('DX DE', UpperCase(tmp)) > 0) then
     begin
-      if (Pos('RATE', UpperCase(tmp)) > 0) then sbRbn.Panels[1].Text := tmp;
+      inc(FSpotCount.minute);
+      ParseSpots(tmp, TheSpot);
 
-      if (Pos('DX DE', UpperCase(tmp)) > 0) then
+      if (TheSpot.dxstn <> '') and OkSource(TheSpot) then
       begin
-        inc(FSpotCount.minute);
-        ParseSpots(tmp, TheSpot);
-
-        if (TheSpot.dxstn <> '') and OkSource(TheSpot) then
+        FReconn.Reset;       //this connection delivers: the next loss starts with the short delay again
+        if DupeFiltUsed then
         begin
-          if DupeFiltUsed then
-          begin
-            i := Pos('.', TheSpot.freq);
-            if i > 0 then s := Trim(Copy(TheSpot.freq, 1, i - DupeResolution))
-            else s := Trim(Copy(TheSpot.freq, 1, Length(TheSpot.freq) - (DupeResolution - 1)));
-            dupStr := TheSpot.dxstn + s + TheSpot.mode;
+          i := Pos('.', TheSpot.freq);
+          if i > 0 then s := Trim(Copy(TheSpot.freq, 1, i - DupeResolution))
+          else s := Trim(Copy(TheSpot.freq, 1, Length(TheSpot.freq) - (DupeResolution - 1)));
+          dupStr := TheSpot.dxstn + s + TheSpot.mode;
 
-            // 二分探索で高速チェック
-            if not slDupeCheck.Find(dupStr, idx) then
-            begin
-              slDupeCheck.Add(dupStr);
-              if slDupeCheck.Count >= C_MAX_DUPE_LIST then slDupeCheck.Delete(0);
-              qSpot.RawText := tmp;
-              qSpot.Spot    := TheSpot;
-              FSpotQueue.Add(qSpot);
-              inc(FSpotCount.pass);
-            end
-            else inc(FSpotCount.dupe);
-          end
-          else
+          // 二分探索で高速チェック
+          if not slDupeCheck.Find(dupStr, idx) then
           begin
+            slDupeCheck.Add(dupStr);
+            if slDupeCheck.Count >= C_MAX_DUPE_LIST then slDupeCheck.Delete(0);
             qSpot.RawText := tmp;
             qSpot.Spot    := TheSpot;
-            FSpotQueue.Add(qSpot);
+            QueueSpot(qSpot);
             inc(FSpotCount.pass);
-          end;
+          end
+          else inc(FSpotCount.dupe);
         end
-        else if (TheSpot.dxstn = '') then
+        else
         begin
-          inc(FSpotCount.fail);
-          if sbRbn.Panels.Count > 2 then sbRbn.Panels[2].Text := 'Fail: ' + IntToStr(FSpotCount.fail);
+          qSpot.RawText := tmp;
+          qSpot.Spot    := TheSpot;
+          QueueSpot(qSpot);
+          inc(FSpotCount.pass);
         end;
       end
-      else // システムメッセージ等
+      else if (TheSpot.dxstn = '') then
       begin
-        s := LowerCase(tmp);
-        if (Pos('login', s) > 0) or (Pos('please enter your call', s) > 0) then
-        begin
-          UserName := cqrini.ReadString('RBNMonitor', 'UserName', cqrini.ReadString('Station', 'Call', ''));
-          if UserName <> '' then lTelnet.SendMessage(UserName + #13 + #10);
-        end;
+        inc(FSpotCount.fail);
+        if sbRbn.Panels.Count > 2 then sbRbn.Panels[2].Text := 'Fail: ' + IntToStr(FSpotCount.fail);
       end;
-    end;
-    sStart := sStop + 1;
-    if (sStart <= Length(localBuf)) and (localBuf[sStart] = LF) then Inc(sStart);
+    end
+    else // システムメッセージ等
+      if FLogin.WantsAnswer(tmp) then
+        SendLogin;
   end;
+
+  //"login:" / "Please enter your call:" do not end with a line end: they sit in the framer
+  if (FFramer.Pending <> '') and FLogin.WantsAnswer(FFramer.Pending) then
+    SendLogin;
+
   ProcessQueue; // キュー処理をトリガー
   lTelnet.CallAction;
 end;
@@ -497,6 +536,7 @@ var
 begin
   if lTelnet.Connected then exit;
 
+  FReconn.SetWanted(True);   //from now on a lost link is brought back (until the user disconnects)
   ClearAllCounters;
   slDupeCheck.Clear;
 
@@ -546,6 +586,8 @@ end;
 
 procedure TfrmRbnMonitor.acDisconnectExecute(Sender: TObject);
 begin
+  FReconn.SetWanted(False);   //the user's own disconnect (or the window is closing): no reconnect
+  tmrReconnect.Enabled := False;
   if lTelnet.Connected then
   begin
     lTelnet.Disconnect;
@@ -640,6 +682,13 @@ begin
   
   // 受信キューの初期化（ポーリング撤廃用、パース済みスポットを保持）
   FSpotQueue  := specialize TList<TQueuedSpot>.Create;
+  FFramer     := TRbnLineFramer.Create;
+  FLines      := TStringList.Create;
+  FLogin.Reset;
+  FReconn.Init;
+  tmrReconnect := TTimer.Create(Self);
+  tmrReconnect.Enabled := False;
+  tmrReconnect.OnTimer := @tmrReconnectTimer;
 
   lTelnet     := TLTelnetClientComponent.Create(nil);
   lTelnet.OnConnect    := @lConnect;
@@ -663,6 +712,8 @@ begin
   FreeAndNil(SrcCalls);
   FreeAndNil(slDupeCheck);
   FreeAndNil(FSpotQueue); // ★破棄
+  FreeAndNil(FFramer);
+  FreeAndNil(FLines);
   FreeAndNil(FSpotRatePopup); // 20260803-nakajimak: 安全網
 end;
 
@@ -799,6 +850,7 @@ begin
   lblRate.Hint:='Spot rate during last minute:'+LineEnding+
                  ' Spots received: '+IntToStr(FSpotCount.minute)+LineEnding+
                  ' Duplicates: '+IntToStr(FSpotCount.dupe)+LineEnding+
+                 ' Dropped (overload): '+IntToStr(FSpotCount.drop)+LineEnding+
                  ' Passed to RBN filter: '+IntToStr(FSpotCount.pass)+LineEnding+
                  ' Passed by RBN filter settings: '+IntToStr(FSpotCount.spot)+LineEnding+
                  ' From RBNmonitor to xplanet: '+IntToStr(FSpotCount.xplanet)+LineEnding+
@@ -819,7 +871,10 @@ begin
   // (接続断時はlDisconnectで、再接続シーケンスではReconnectで別途クリアされる)
 
   if (FSpotCount.minute=0) and NoSpotsRcvd then  //takes two minutes(rounds) to initiate reconnect when zero spots received.
-                                          Reconnect;
+  begin
+    lTelnet.Disconnect;      //lDisconnect schedules the reconnect (the link is still wanted)
+    ScheduleReconnect
+  end;
   NoSpotsRcvd:=(FSpotCount.minute=0);
   ClearCounters;
 end;
@@ -923,44 +978,19 @@ begin
 
 procedure TfrmRbnMonitor.ParseSpots(spot : String; var InSpot : TRBNSpot);
 var
-  i, Len, p : Integer;
-  wStart, wLen : array[0..10] of Integer;
-  tStr : String; 
+  sp, fr, dx, md, st : String;
 begin
   // 構造体の初期化
   FillChar(InSpot, SizeOf(InSpot), 0);
-  Len := Length(spot);
-  if Len < 10 then Exit;
-
-  p := 0;
-  i := 1;
-  // ポインタによるシングルパススキャン（超高速）
-  while (i <= Len) and (p < 10) do
+  //single pass scan in uRbnLink (also reads the six digit VHF frequency that has no space after the colon)
+  if RbnParseSpotLine(spot, sp, fr, dx, md, st) then
   begin
-    while (i <= Len) and (spot[i] <= ' ') do Inc(i);
-    if i > Len then Break;
-    
-    wStart[p] := i;
-    while (i <= Len) and (spot[i] > ' ') do Inc(i);
-    wLen[p] := i - wStart[p];
-    Inc(p);
-  end;
-
-  // カラムの抽出
-  if p >= 6 then
-  begin
-    // Spotter (b[2])
-    tStr := Copy(spot, wStart[2], wLen[2]);
-    i := Pos('-', tStr);
-    if i > 0 then InSpot.spotter := Copy(tStr, 1, i - 1)
-             else InSpot.spotter := tStr;
-    
-    // 他のフィールドを ShortString へ転送（代入によりメモリが固定される）
-    InSpot.freq  := Copy(spot, wStart[3], wLen[3]);
-    InSpot.dxstn := Copy(spot, wStart[4], wLen[4]);
-    InSpot.mode  := Copy(spot, wStart[5], wLen[5]);
-    InSpot.stren := Copy(spot, wStart[6], wLen[6]);
-  end;
+    InSpot.spotter := sp;
+    InSpot.freq    := fr;
+    InSpot.dxstn   := dx;
+    InSpot.mode    := md;
+    InSpot.stren   := st
+  end
 end;
 
 function TfrmRbnMonitor.OkSource(var ASpot:TRBNSpot) : Boolean;

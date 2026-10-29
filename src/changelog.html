@@ -12,7 +12,13 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zq</li><ul>
+    <li>(143)zr</li><ul>
+    <li>RBN monitor:Fix: a spot that arrives cut in two reads is put together again (before, both halves were lost or garbled: wrong rows, a "Fail" count and a wrong time); VHF spots whose six digit frequency has no space after the colon (DX de HA1VHF-#:144433.50) are read correctly; the callsign is sent once per login prompt instead of again after the greeting; the spot queue is bounded (the oldest are dropped on overload, counted in the rate hint) (ok2cqr 3.3.0 uRbnLineFramer/uRbnSpotParser/uRbnLogin/uRbnSpotQueue, new unit uRbnLink with tests in tools/rbn-tests).</li>
+    <li>RBN monitor:Fix: the reconnect no longer blocks the window for 20 s: it is timer driven, 5, 10, 20 ... 300 s, starts again after a connection that delivered spots, and never happens after your own Disconnect or when the window is closed (uRbnReconnect).</li>
+    <li>RBN monitor/Band map:Fix: switching the log clears the RBN monitor and the band map, their spots were filtered against the old log (ok2cqr 85f3d9e).</li>
+    <li>Grayline:Fix: "Link to RBN monitor" was switched off by the second opening of the window (ok2cqr 41d0af4).</li>
+    <li>Database:Fix: every connection sets lock_wait_timeout=30, so a metadata lock held by a dead client gives an error after 30 s instead of hanging DDL for a year (ok2cqr 9212dbc).</li>
+    </ul>    <li>(143)zq</li><ul>
     <li>Version:Add: the build is shown as "#build/suffix Build:build" (e.g. #41/zq Build:41) in the New QSO status bar and in Help -> About (Version).</li>
     </ul>    <li>(143)zp</li><ul>
     <li>Callbook:Fix: "Callbook -> Database update" no longer crashes (access violation) while it runs or when it is canceled. The update thread used the main database connection (qCallBook, Q, Q1) at the same time as the main thread, which is not allowed for a libmysql connection; it now reads and writes through its own connection. After "Cancel" the thread stops at once instead of continuing on the closed window.</li>

@@ -5235,6 +5235,12 @@ begin
 
       frmDXCluster.StopAllConnections;
       CloseAllWindows;         //fixes issue #163
+      //the windows are only hidden, their content would come back in the new log. The spots were filtered (worked
+      //before, new DXCC ...) against the old log, so they have to go (ok2cqr 85f3d9e)
+      if Assigned(frmRbnMonitor) then
+        frmRbnMonitor.acClear.Execute;
+      if Assigned(frmBandMap) then
+        frmBandMap.acClear.Execute;
       SaveSettings;
       dmData.CloseDatabases;
 

@@ -26,6 +26,10 @@ uses
 const
   cDB_LIMIT = 500;
   cDB_MAIN_VER = 22;
+  //per-session setup of every connection. lock_wait_timeout: a metadata lock held by a stale connection (a client that
+  //died without closing its TCP session) would block any DDL for a year, the server default, and the program would
+  //hang; an error after 30 s at least says why (ok2cqr 9212dbc)
+  cDBSessionSetupSql = 'SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode,''ONLY_FULL_GROUP_BY'','''')), lock_wait_timeout=30;';
   cDB_COMN_VER = 8;
   cDB_PING_INT = 300;  //ping interval for database connection in seconds
                        //program crashed after long time of inactivity
@@ -684,7 +688,7 @@ begin
 
 	FIsDBVersionChecked := False; // 20260504nakajimak
 
-    sql := 'SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode,'+QuotedStr('ONLY_FULL_GROUP_BY')+','+QuotedStr('')+'));';
+    sql := cDBSessionSetupSql;
 
     MainCon.ExecuteDirect(sql);
     dbDXC.ExecuteDirect(sql);
@@ -5281,7 +5285,7 @@ begin
     Result.Transaction  := TSQLTransaction.Create(Result);   //default one, ExecuteDirect needs it
     Result.Transaction.DataBase := Result;
     Result.Connected    := True;
-    Result.ExecuteDirect('SET SESSION sql_mode=(SELECT REPLACE(@@sql_mode,'+QuotedStr('ONLY_FULL_GROUP_BY')+','+QuotedStr('')+'));');
+    Result.ExecuteDirect(cDBSessionSetupSql);
     Result.ExecuteDirect('use '+fDBName+';')
   except
     Result.Free;

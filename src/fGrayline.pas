@@ -83,6 +83,7 @@ type
     procedure lReceive(aSocket: TLSocket);
 
     function  ConnectToRBN : Boolean;
+    procedure SetRbnLink(Linked : Boolean);
     procedure CalculateBearing(lat0, long0, lat1, long1: extended; var bearing: extended);
   public
     RBNSpotList : array[1..MAX_ITEMS] of TRBNList;
@@ -267,10 +268,16 @@ end;
 
 procedure TfrmGrayline.acLinkToRbnMonitorExecute(Sender: TObject);
 begin
-    acLinkToRbnMonitor.Checked := not acLinkToRbnMonitor.Checked;
-    cqrini.WriteBool('RBN','AutoLink',acLinkToRbnMonitor.Checked);
-    pumConnect.Enabled:=not acLinkToRbnMonitor.Checked;
-    if acLinkToRbnMonitor.Checked then
+    //only the user toggles and stores the link, see tmrAutoConnectTimer
+    SetRbnLink(not acLinkToRbnMonitor.Checked);
+    cqrini.WriteBool('RBN','AutoLink',acLinkToRbnMonitor.Checked)
+end;
+
+procedure TfrmGrayline.SetRbnLink(Linked : Boolean);
+begin
+    acLinkToRbnMonitor.Checked := Linked;
+    pumConnect.Enabled:=not Linked;
+    if Linked then
      rbn_status := 'Linked to RBNMonitor'
     else
      rbn_status := 'Disconnected';
@@ -451,19 +458,18 @@ end;
 
 procedure TfrmGrayline.tmrAutoConnectTimer(Sender : TObject);
 begin
+    tmrAutoConnect.Enabled:=False; //runs once, FormShow starts it again
     if (rbn_status='Connected') or (rbn_status='Linked to RBNMonitor' ) then
                                                                             exit;
-    if cqrini.ReadBool('RBN','AutoLink',false) then
-        Begin
-         acLinkToRbnMonitorExecute(nil);
-         exit;
-        end;
+    //set, not toggled: the action keeps its Checked state while the window is closed, so toggling here switched the
+    //link off on the second FormShow and stored AutoLink=False (ok2cqr 41d0af4). Also follows a change in Preferences
+    SetRbnLink(cqrini.ReadBool('RBN','AutoLink',false));
+    if acLinkToRbnMonitor.Checked then
+      exit;
 
     if cqrini.ReadBool('RBN','AutoConnect',False) and (cqrini.ReadString('RBN','login','') <> '')
        and (not lTelnet.Connected) then
-                           acConnect.Execute;
-
-    tmrAutoConnect.Enabled:=False; //job is done, nex initiate when FormShow run
+                           acConnect.Execute
 end;
 
 procedure TfrmGrayline.tmrGrayLineTimer(Sender: TObject);
