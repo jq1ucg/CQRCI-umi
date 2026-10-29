@@ -5658,7 +5658,10 @@ begin
       if frmQSODetails.Showing then
         frmQSODetails.LoadFonts;
       if (frmRbnMonitor <> nil) and frmRbnMonitor.Showing then
+      begin
         dmUtils.LoadFontSettings(frmRbnMonitor);
+        frmRbnMonitor.ApplyRowHeight
+      end;
       if (frmPropDK0WCY <> nil) and frmPropDK0WCY.Showing then
         dmUtils.LoadFontSettings(frmPropDK0WCY);
       if (frmMonWsjtx <> nil) and frmMonWsjtx.Showing then

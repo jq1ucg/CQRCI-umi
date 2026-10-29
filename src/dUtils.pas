@@ -2228,16 +2228,7 @@ begin
         (aForm.Components[i] as TDrawGrid).Options :=
           [goRangeSelect, goSmoothScroll, goVertLine, goFixedVertLine, goFixedHorzLine, goHorzline]
       end;
-      if cqrini.ReadBool('Fonts', 'GridSmallRows', False) = True then
-      begin
-        if fgSize > 0 then
-          (aForm.Components[i] as TDrawGrid).DefaultRowHeight := fgSize + 8
-        else
-          (aForm.Components[i] as TDrawGrid).DefaultRowHeight := 20
-      end
-      else begin
-        (aForm.Components[i] as TDrawGrid).DefaultRowHeight := 25
-      end;
+      //the row height is the RBN monitor's own (TfrmRbnMonitor.ApplyRowHeight, compact, follows its font)
       if cqrini.ReadBool('Fonts', 'GridBoldTitle', False) = True then
       begin
         (aForm.Components[i] as TDrawGrid).TitleFont.Style := [fsBold];

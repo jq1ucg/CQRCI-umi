@@ -12,7 +12,11 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zv</li><ul>
+    <li>(143)zx</li><ul>
+    <li>RBN monitor: the spot list rows are tighter: font text height + 1 px (was + 4 px), e.g. 16 px instead of 20 px at the default font.</li>
+    </ul>    <li>(143)zw</li><ul>
+    <li>RBN monitor:Fix: the spot list has compact rows (20 px at the default font, growing with the font) from the start of the program; before, the rows were tall at the start, became compact after Preferences OK and tall again after changing the font in the RBN monitor.</li>
+    </ul>    <li>(143)zv</li><ul>
     <li>RBN monitor:Fix: Preferences -> Fonts (grid font, green bar, small rows, bold title) applies to the spot list again; it stopped after the spot list became a TDrawGrid (build zt). A too long cell text ends 3 px before the border as before.</li>
     <li>RBN monitor/Band map:Fix: the DXCC status of the RBN spots is refreshed after QSL received is marked in the QSO list, after Group edit, after Edit QSO details, after an LoTW ADIF import and after "regenerate DXCC statistics" (before, only a saved/edited/deleted QSO and an ADIF import did it, so the new-country/band/mode and QSL-needed marks could stay stale).</li>
     <li>Grayline:Fix: RBN spots that arrive cut in two reads are put together (before: wrong or empty frequency/spotter, dots lost), a VHF spot (DX de HA1VHF-#:144433.50) is read correctly, the callsign is sent once per login prompt (before it was sent again after the greeting), and a "login:" prompt without line end no longer reads outside the buffer.</li>

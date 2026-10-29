@@ -218,7 +218,6 @@ type
     procedure AddRbnRow(const ASpotter, ATime, AFreq, ADx, AMode, AStren, AQsl, ADxcc : String);
     procedure DropOldestRows(N : Integer);
     procedure ClearRbnRows;
-    procedure ApplyRowHeight;                                // the TStringGrid's row height rule: at least 25, more for a big font
     procedure SyncGridRows;                                  // grid row count follows FRowCount, once per batch
     procedure SendLogin;
     procedure lError(const msg: AnsiString; aSocket: TLSocket);
@@ -230,6 +229,7 @@ type
     function AllowedSpot(var ASpot:TRBNSpot) : Boolean;
 
   public
+    procedure ApplyRowHeight;      // compact rows: text height + 1 px
   	property SpotCount: TCounter read FSpotCount write FSpotCount;
   end;
 
@@ -495,8 +495,10 @@ end;
 
 procedure TfrmRbnMonitor.ApplyRowHeight;
 begin
+  //compact rows (text height + 1 px) whatever the font size and Preferences -> Fonts say: the list was tall
+  //at the start and became compact after Preferences OK, and tall again after changing the font here
   sgRbn.Canvas.Font := sgRbn.Font;
-  sgRbn.DefaultRowHeight := Max(25, sgRbn.Canvas.TextHeight('Wg') + 6)   // 25 = what the TStringGrid had
+  sgRbn.DefaultRowHeight := Max(14, sgRbn.Canvas.TextHeight('Wg') + 1)
 end;
 
 procedure TfrmRbnMonitor.SyncGridRows;
