@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzc</li><ul>
+    <li>(143)zzd</li><ul>
+    <li>QSO list:Fix: a column added by a later version (e.g. "RUN / S&P", "POTA") was missing from a QSO list whose column layout had been saved by an older version, even when ticked in Preferences -> Visible columns: the missing columns are now added right after the log has been opened.</li>
+    </ul>    <li>(143)zzc</li><ul>
     <li>EDI export:Add: the RUN / S&P totals are written to [Remarks]; the option "Add RUN / S&P field (non-standard)" adds R / S as a 16th field to every QSO record (off by default: it is not part of the REG1TEST format).</li>
     <li>HTML export:Add: option "RUN / S&P" in "Choose fields to export" adds a RUN / S&P column (header text and width can be edited like the others).</li>
     <li>Remote modes (WSJT-X, fldigi, remote ADIF):Add: QSOs saved through them get RUN / S&P too: the tag APP_CQRLOG_RUNSP (RUN / SP) or N1MM's APP_N1MM_ISRUNQSO (1 / 0) of a remote ADIF record is used, otherwise - while the Contest window is open and the QSO has a contest name - the state of its S&P checkbox.</li>

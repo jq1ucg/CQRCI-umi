@@ -2479,6 +2479,9 @@ begin
 end;
 
 procedure TfrmMain.AsyncPostShowProcessing(Data: PtrInt);
+var
+  y, z: Integer;
+  bFound, bMissingCol: Boolean;
 begin
   // このメソッドは、メイン画面がユーザーの目の前にパッと表示された直後にバックグラウンド（アイドル時）に実行されます。
   dbgrdMain.BeginUpdate;
@@ -2489,6 +2492,31 @@ begin
       dmData.qCQRLOG.Close;
       dmData.qCQRLOG.SQL.Text := 'select * from view_cqrlog_main_by_qsodate LIMIT '+IntToStr(cDB_LIMIT)+' OFFSET 0';
       dmData.qCQRLOG.Open;
+    end;
+
+    // 1b. ShowFields が走った時点ではデータセットが未オープンだったため、保存済みの列レイアウトに
+    //     無い項目（後から追加された pota / runsp など）は列として追加されていない。
+    //     オープン後に不足があれば ShowFields をやり直す（不足が無ければ何もしない）。
+    if (dbgrdMain.Columns.Count > 0) and dmData.qCQRLOG.Active then
+    begin
+      bMissingCol := False;
+      for z := 0 to dmData.qCQRLOG.FieldCount - 1 do
+      begin
+        bFound := False;
+        for y := 0 to dbgrdMain.Columns.Count - 1 do
+          if SameText(dbgrdMain.Columns[y].FieldName, dmData.qCQRLOG.Fields[z].FieldName) then
+          begin
+            bFound := True;
+            Break;
+          end;
+        if not bFound then
+        begin
+          bMissingCol := True;
+          Break;
+        end;
+      end;
+      if bMissingCol then
+        ShowFields;
     end;
 
     // 2. 最も重い集計処理の実行
