@@ -15314,6 +15314,21 @@ object frmEDIExport: TfrmEDIExport
     Caption = 'Export requires serial nr (stx/srx)'
     TabOrder = 11
   end
+  object chkRunSp: TCheckBox
+    AnchorSideLeft.Control = chcSerialNr
+    AnchorSideTop.Control = chcSerialNr
+    AnchorSideTop.Side = asrBottom
+    Left = 116
+    Height = 24
+    Hint = 'Adds RUN (R) / S&P (S) as a 16th field to every QSO record. This is NOT part of the REG1TEST format: leave it off for a log that is sent to a contest organizer. The RUN / S&P totals are always written to [Remarks].'
+    Top = 386
+    Width = 300
+    BorderSpacing.Top = 6
+    Caption = 'Add RUN / S&&P field (non-standard)'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 12
+  end
   object btnFrmFlt: TButton
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = edtContestName

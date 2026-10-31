@@ -62,6 +62,8 @@ type
     chkAscTime : TCheckBox;
     chkDarcDok: TCheckBox;
     chkexRunSp: TCheckBox;
+    edtWRunSp1: TEdit;
+    edtWRunSp: TEdit;
     edtWAward1: TEdit;
     edtWCall1: TEdit;
     edtWContestMsg1: TEdit;
@@ -275,6 +277,7 @@ begin
   cqrini.WriteString('Export', 'WeQSLSDate', edtWeQSLSDate.Text);
   cqrini.WriteString('Export', 'WeQSLR', edtWeQSLR.Text);
   cqrini.WriteString('Export', 'WeQSLRDate', edtWeQSLRDate.Text);
+  cqrini.WriteString('Export', 'WRunSp', edtWRunSp.Text);
   cqrini.WriteString('Export', 'WProp', edtWProp.Text);
   cqrini.WriteString('Export', 'WRxFreq', edtWRxFreq.Text);
   cqrini.WriteString('Export', 'WSatName', edtWSatName.Text);
@@ -324,6 +327,7 @@ begin
   cqrini.WriteString('Export', 'WeQSLSDate1', edtWeQSLSDate1.Text);
   cqrini.WriteString('Export', 'WeQSLR1', edtWeQSLR1.Text);
   cqrini.WriteString('Export', 'WeQSLRDate1', edtWeQSLRDate1.Text);
+  cqrini.WriteString('Export', 'WRunSp1', edtWRunSp1.Text);
   cqrini.WriteString('Export', 'WProp1', edtWProp1.Text);
   cqrini.WriteString('Export', 'WRxFreq1', edtWRxFreq1.Text);
   cqrini.WriteString('Export', 'WSatName1', edtWSatName1.Text);
@@ -427,6 +431,7 @@ begin
   edtWeQSLSDate.Text := cqrini.ReadString('Export', 'WeQSLSDate', '10');
   edtWeQSLR.Text := cqrini.ReadString('Export', 'WeQSLR', '2');
   edtWeQSLRDate.Text := cqrini.ReadString('Export', 'WeQSLRDate', '10');
+  edtWRunSp.Text := cqrini.ReadString('Export', 'WRunSp', '6');
   edtWProp.Text := cqrini.ReadString('Export', 'WProp', '6');
   edtWRxFreq.Text := cqrini.ReadString('Export', 'WRxFreq', '10');
   edtWSatName.Text := cqrini.ReadString('Export', 'WSatName', '10');
@@ -475,6 +480,7 @@ begin
   edtWeQSLSDate1.Text := cqrini.ReadString('Export', 'WeQSLSDate1', 'eQSLSdat');
   edtWeQSLR1.Text := cqrini.ReadString('Export', 'WeQSLR1', 'eQSLr');
   edtWeQSLRDate1.Text := cqrini.ReadString('Export', 'WeQSLRDate1', 'eQSLRdat');
+  edtWRunSp1.Text := cqrini.ReadString('Export', 'WRunSp1', 'RUN/SP');
   edtWProp1.Text := cqrini.ReadString('Export', 'WProp1', 'Propag');
   edtWRxFreq1.Text := cqrini.ReadString('Export', 'WRxFreq1', 'RX Freq');
   edtWSatName1.Text := cqrini.ReadString('Export', 'WSatName1', 'Satellite');

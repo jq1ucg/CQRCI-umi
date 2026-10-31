@@ -21,6 +21,7 @@ type
     btnFileNameClear: TButton;
     btnFileNameFrmFlt: TButton;
     chcSerialNr: TCheckBox;
+    chkRunSp: TCheckBox;
     dlgSave: TSaveDialog;
     edtAntennaHeightSeaLevel: TEdit;
     edtContestName: TEdit;
@@ -88,6 +89,7 @@ begin
   edtDigitalModes.Text := cqrini.ReadString('EdiExport','DigitalModes','');
   edtRxEquipment.Text := cqrini.ReadString('EdiExport','RxEquipment','');
   edtAntenna.Text := cqrini.ReadString('EdiExport','Antenna','');
+  chkRunSp.Checked := cqrini.ReadBool('EdiExport','RunSp',False);
   edtAntennaHeightGroundLevel.Text := cqrini.ReadString('EdiExport','AntennaHeightGroundLevel','');
   edtAntennaHeightSeaLevel.Text := cqrini.ReadString('EdiExport','AntennaHeightSeaLevel','');
 
@@ -105,6 +107,7 @@ begin
   cqrini.WriteString('EdiExport','Antenna',edtAntenna.Text);
   cqrini.WriteString('EdiExport','AntennaHeightGroundLevel',edtAntennaHeightGroundLevel.Text);
   cqrini.WriteString('EdiExport','AntennaHeightSeaLevel',edtAntennaHeightSeaLevel.Text);
+  cqrini.WriteBool('EdiExport','RunSp',chkRunSp.Checked);
 end;
 
 function TfrmEDIExport.EdiMode(mode: string): String;
@@ -249,7 +252,12 @@ var
   Operators : TStringList;
   OpString : String;
   DBRecordCount : integer =0; //holds max record count;
+  runsp      : String;
+  tailRs     : String;
+  RunCnt, SpCnt : Integer;
 begin
+  RunCnt := 0;
+  SpCnt  := 0;
   SaveSettings;
   date := dmUtils.GetDateTime(0);
   mycall := cqrini.ReadString('Station','Call','');
@@ -398,6 +406,17 @@ begin
       if (dmData.Q.FieldByName('operator').AsString <> '') and (Operators.IndexOf(dmData.Q.FieldByName('operator').AsString) < 0) then
          Operators.Add(dmData.Q.FieldByName('operator').AsString);
 
+      runsp := '';
+      if dmData.Q.FindField('runsp') <> nil then
+        runsp := dmData.Q.FieldByName('runsp').AsString;
+      if chkRunSp.Checked then
+        tailRs := ';' + runsp        //16th field, not in REG1TEST
+      else
+        tailRs := '';
+      if runsp = 'R' then
+        inc(RunCnt)
+      else if runsp = 'S' then
+        inc(SpCnt);
       s.Add(RightStr(StringReplace(dmData.Q.FieldByName('qsodate').AsString,'-','',[rfReplaceAll, rfIgnoreCase]),6)+';'+
             StringReplace(dmData.Q.FieldByName('time_on').AsString,':','',[rfReplaceAll, rfIgnoreCase])+';'+
             dmData.Q.FieldByName('callsign').AsString+';'+
@@ -412,7 +431,7 @@ begin
             ';'+  // New exchange
             new_wwl+';'+   // New WWL
             new_dxcc+';'+  // New DXCCL
-            dupe+''    // Duplicate
+            dupe+tailRs    // Duplicate (+ RUN/S&P when asked)
       );
       new_wwl := '';
       new_dxcc := '';
@@ -484,6 +503,9 @@ begin
     Writeln(f,'CODXC='+odx_call+';'+odx_wwl+';'+IntToStr(odx));
 
     Writeln(f,'[Remarks]');
+    if (RunCnt + SpCnt) > 0 then
+      Writeln(f,'RUN/S&P: RUN '+IntToStr(RunCnt)+' ('+IntToStr(Round(100*RunCnt/(RunCnt+SpCnt)))+'%), S&P '+IntToStr(SpCnt)+
+                ' ('+IntToStr(100-Round(100*RunCnt/(RunCnt+SpCnt)))+'%)');
     Writeln(f,'[QSORecords;'+IntToStr(i)+']');
 
     for j:=0 to pred(s.Count) do

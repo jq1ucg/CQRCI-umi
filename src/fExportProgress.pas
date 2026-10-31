@@ -663,6 +663,7 @@ var
   ExLQslS,ExLQslSDate,ExLQslR,ExLQslRDate,ExQSLSDate, ExQSLRDate : Boolean;
   ExeQslS,ExeQslSDate,ExeQslR,ExeQslRDate,ExAscTime,ExProp, ExRxFreq, ExSatName, ExSatMode : Boolean;
   ExContinent, ExContestName, ExContestNr, ExContestMsg, ExDarcDok : Boolean;
+  ExRunSp : Boolean;     // RUN / S&P column
   //-----------------------------------------------------------
   function ColumnWidth(ItemWidth:UTF8String):UTF8String;
   var i : integer;
@@ -704,7 +705,7 @@ var
                      QTH,QSLS,QSLR,QSLVIA,IOTA,Power,Itu,waz,loc,Myloc,Op,County,
                      Award,Remarks,dxcc,state,band,profile,LQslS,LQslSDate,LQslR,LQslRDate,continent,
                      QSLSDate,QSLRDate,eQslS,eQslSDate,eQslR,eQslRDate,PropMode, Satellite, RxFreq, stx,
-                     srx, stx_string, srx_string, contestname, dok  : UTF8String);
+                     srx, stx_string, srx_string, contestname, dok, runsp  : UTF8String);
 
   var
      SatMode : String = '';
@@ -1033,6 +1034,16 @@ var
       Writeln(f, SetData('Darc_Dok', '10' ,dok));
     end;
 
+    if ExRunSp then
+    begin
+      if runsp = 'R' then
+        Writeln(f, SetData('WRunSp', '6', 'RUN'))
+      else if runsp = 'S' then
+        Writeln(f, SetData('WRunSp', '6', 'S&amp;P'))
+      else
+        Writeln(f, SetData('WRunSp', '6', '&nbsp;'))
+    end;
+
     Writeln(f,'</tr>')
   end;
 
@@ -1048,6 +1059,7 @@ begin
                   ExProfile,ExLQslS,ExLQslSDate,ExLQslR,ExLQslRDate,ExQSLSDate,ExQSLRDate,
                   ExeQslS,ExeQslSDate,ExeQslR,ExeQslRDate,ExAscTime, ExProp, ExRxFreq, ExSatName,
                   ExSatMode, ExContinent, ExContestname, ExContestnr, ExContestmsg, ExDarcDok);
+  ExRunSp := cqrini.ReadBool('Export', 'RunSp', False);
 
   lang:= ExtractWord(1,GetEnvironmentVariable('LANG'),['.']);
   if (lang='') or (pos('_',lang)=0) then lang:='en-EN'
@@ -1261,6 +1273,8 @@ begin
      Writeln(f,SetTHWidth( 'WContestMsg', '10', 'WContestMsg1'+'S', 'Cont Msg'+'S'));
   if ExDarcDok  then
      Writeln(f,SetTHWidth( 'Darc_Dok', '10', 'DARC DOK', 'DARC DOK'));
+  if ExRunSp  then
+     Writeln(f,SetTHWidth( 'WRunSp', '6', 'WRunSp1', 'RUN/SP'));
 
 
   Writeln(f,'</tr>');
@@ -1364,7 +1378,8 @@ begin
                Source.FieldByName('stx_string').AsString,
                Source.FieldByName('srx_string').AsString,
                Source.FieldByName('contestname').AsString,
-               Source.FieldByName('dok').AsString
+               Source.FieldByName('dok').AsString,
+               Source.FieldByName('runsp').AsString
              );
       pBarProg.StepIt;
       if (i mod 100 = 0) then

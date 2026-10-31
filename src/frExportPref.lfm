@@ -1823,6 +1823,31 @@ object fraExportPref: TfraExportPref
     TabOrder = 133
     Text = 'qQSLRdat'
   end
+  object edtWRunSp1: TEdit
+    AnchorSideLeft.Control = lblHTML3
+    AnchorSideTop.Control = chkexRunSp
+    AnchorSideTop.Side = asrCenter
+    Left = 700
+    Height = 28
+    Top = 449
+    Width = 75
+    AutoSize = False
+    TabOrder = 143
+    Text = 'RUN/SP'
+  end
+  object edtWRunSp: TEdit
+    AnchorSideLeft.Control = lblWidth3
+    AnchorSideTop.Control = chkexRunSp
+    AnchorSideTop.Side = asrCenter
+    Left = 782
+    Height = 28
+    Top = 449
+    Width = 40
+    AutoSize = False
+    NumbersOnly = True
+    TabOrder = 144
+    Text = '6'
+  end
   object chkexRunSp: TCheckBox
     AnchorSideLeft.Control = chkexeQSLRDate
     AnchorSideTop.Control = chkexeQSLRDate

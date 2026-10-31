@@ -2197,6 +2197,7 @@ begin
               if dmData.DebugLevel>=1 then writeln('Handle qso record: ',Buf);
               mode:='';
               submode:='';
+              cmbRunSp.ItemIndex := 0;    //RUN/S&P of the previous record must not leak into this one
               //this is fake as call info(qslmgr) needs date. We use current date if call tag comes before qso_date tag
               //qso_date will then replace this
               edtDate.Text := FormatDateTime('YYYY-MM-DD',now());
@@ -2243,6 +2244,8 @@ begin
                                                    'CQZ'       : edtWaz.Text := data;
                                                    'ITUZ'      : edtITU.Text := data;
                                                    'CONTEST_ID':  edtContestName.Text := data;
+                                                   'APP_CQRLOG_RUNSP' : RunSpToCombo(copy(UpperCase(data),1,1));  //RUN / SP: R or S
+                                                   'APP_N1MM_ISRUNQSO': if data = '1' then RunSpToCombo('R') else if data = '0' then RunSpToCombo('S');
                                                    'STX'       : edtContestSerialSent.Text := data;
                                                    'SRX'       : edtContestSerialReceived.Text := data;
                                                     //ADIF logger+ definition does not have STXString tag. Added anyway(future?).
@@ -8509,6 +8512,13 @@ procedure  TfrmNewQSO.SaveRemote;
 Begin
      old_call:='';
      old_adif:=adif; // to prevent ChangeDXCC going True on qso save (a sort of fix ??? hooo...)
+     //no RUN/S&P from the sender: while the Contest window is open (and the QSO has a contest name) it is the state of
+     //its S&P checkbox, as for a QSO saved from the Contest window itself
+     if (cmbRunSp.ItemIndex = 0) and (frmContest <> nil) and frmContest.Showing and (edtContestName.Text <> '') then
+       if frmContest.chkSP.Checked then
+         cmbRunSp.ItemIndex := 2
+       else
+         cmbRunSp.ItemIndex := 1;
      btnSave.Click;
 end;
 
