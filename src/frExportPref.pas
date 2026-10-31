@@ -61,6 +61,7 @@ type
     chkProfile : TCheckBox;
     chkAscTime : TCheckBox;
     chkDarcDok: TCheckBox;
+    chkexRunSp: TCheckBox;
     edtWAward1: TEdit;
     edtWCall1: TEdit;
     edtWContestMsg1: TEdit;
@@ -234,6 +235,7 @@ begin
   cqrini.WriteBool('Export', 'ContestNr', chkexContestNr.Checked);
   cqrini.WriteBool('Export', 'ContestMsg', chkexContestMsg.Checked);
   cqrini.WriteBool('Export', 'DarcDok', chkDarcDok.Checked);
+  cqrini.WriteBool('Export', 'RunSp', chkexRunSp.Checked);
   cqrini.WriteBool('Export', 'HTMLAutoColumn', chkAutoColumn.Checked);
 
   //group "none"
@@ -384,6 +386,7 @@ begin
   chkexContestNr.Checked := cqrini.ReadBool('Export', 'ContestNr',False);
   chkexContestMsg.Checked := cqrini.ReadBool('Export', 'ContestMsg', False);
   chkDarcDok.Checked := cqrini.ReadBool('Export', 'DarcDok', False);
+  chkexRunSp.Checked := cqrini.ReadBool('Export', 'RunSp', False);
   chkAutoColumn.Checked := cqrini.ReadBool('Export', 'HTMLAutoColumn', False);
 
 

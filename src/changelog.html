@@ -12,7 +12,13 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zza</li><ul>
+    <li>(143)zzb</li><ul>
+    <li>Contest:Add: RUN / S&P of every contest QSO is stored in the log (new column cqrlog_main.runsp: R, S or empty; added to existing logs at the first start, the views are rebuilt). The Contest window stores the state of its S&P checkbox when Save QSO is pressed; the QSO edit window has a "RUN / S&P" box to correct it.</li>
+    <li>Contest:Add: the Contest window shows the RUN / S&P share of the contest (count and %), the last hour is in the hint. The total is only asked again when the QSO count changes, the last hour is an indexed range query: no noticeable load.</li>
+    <li>Cabrillo export:Add: "RUN/S&P" selection in "QSO: tail" (none / R,S / RUN,S&P / 1,0), written before TxCount; QSOs without a mark get "-". Stored in the layout files too.</li>
+    <li>ADIF export/import:Add: option "RUN / S&P" in "Choose fields to export" writes the tag APP_CQRLOG_RUNSP (RUN or SP); ADIF backup always includes it, ADIF import reads it back.</li>
+    <li>QSO list:Add: Preferences -> Visible columns -> "RUN / S&P" column.</li>
+    </ul>    <li>(143)zza</li><ul>
     <li>Preferences:Fix: opening Preferences is faster: the lists of supported rigs and rotators ("rigctld -l", "rotctld -l") are read once per run (again only if the rigctld/rotctld file changes) instead of 6 times at every opening, and the entries are no longer doubled in the radio/rotator model lists (the lists were only added to: 566 and 100 entries instead of 283 and 50).</li>
     </ul>    <li>(143)zz</li><ul>
     <li>LoTW Upload:Add: small view changes (upstream 4a8054c): the Export && Sign button reads "Exp && Sign && Up" while AutoUpload is ticked; clearer captions.</li>

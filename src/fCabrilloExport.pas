@@ -44,6 +44,8 @@ type
     cmbCabInfoSEx1: TComboBox;
     cmbCabInfoSEx2: TComboBox;
     cmbCabTailTxCount: TComboBox;
+    cmbCabRunSp: TComboBox;
+    lblCabRunSp: TLabel;
     dlgCabSave: TSaveDialog;
     edtCabCountC: TEdit;
     edtCabCallWdt: TEdit;
@@ -158,6 +160,7 @@ begin
   cmbCabInfoREx2.ItemIndex := cqrini.ReadInteger('CabrilloExport','SrxStringOrder',0);
   edtCabInfoREx2Wdt.Text := cqrini.ReadString('CabrilloExport','SrxStringWidth', '6');
   cmbCabTailTxCount.ItemIndex := cqrini.ReadInteger('CabrilloExport','TxCount',0);
+  cmbCabRunSp.ItemIndex := cqrini.ReadInteger('CabrilloExport','RunSp',0);
 
   CountryToCount:= cqrini.ReadInteger('CabrilloExport','CountryToCount',0);
   if ( CountryToCount > 0) then  edtCabCountC.Text:= dmDXCC.PfxFromADIF(CountryToCount);
@@ -199,6 +202,7 @@ begin
   cqrini.WriteString('CabrilloExport','SrxStringWidth', edtCabInfoREx2Wdt.Text);
 
   cqrini.WriteInteger('CabrilloExport','TxCount',cmbCabTailTxCount.ItemIndex);
+  cqrini.WriteInteger('CabrilloExport','RunSp',cmbCabRunSp.ItemIndex);
   cqrini.WriteInteger('CabrilloExport','CountryToCount',CountryToCount);
 
   lblCabStats.Visible := False;
@@ -692,6 +696,15 @@ begin
              end;
             //end of info rcvd
 
+             if (cmbCabRunSp.ItemIndex > 0) then   //RUN / S&P of the QSO, before the tail (TxCount)
+               Begin
+                 case dmData.qCQRLOG.FieldByName('runsp').AsString of
+                   'R' : tmp:=tmp+' '+ExtractWord(1,cmbCabRunSp.Text,[',']);
+                   'S' : tmp:=tmp+' '+ExtractWord(2,cmbCabRunSp.Text,[',']);
+                   else  tmp:=tmp+' -';
+                 end;
+               end;
+
              if (cmbCabTailTxCount.Text<>'') then tmp:=tmp+' '+Format('%0:1s',[ cmbCabTailTxCount.Text]);
 
       if chkUpCase.Checked then tmp:=UpperCase(tmp);
@@ -870,6 +883,7 @@ begin
       filini.WriteString('CabrilloExport','SrxStringWidth', edtCabInfoREx2Wdt.Text);
 
       filini.WriteInteger('CabrilloExport','TxCount',cmbCabTailTxCount.ItemIndex);
+      filini.WriteInteger('CabrilloExport','RunSp',cmbCabRunSp.ItemIndex);
       filini.WriteInteger('CabrilloExport','CountryToCount',CountryToCount);
 
       filini.WriteBool('CabrilloExport','UseUpCase',chkUpCase.Checked);
@@ -909,6 +923,7 @@ var
         cmbCabInfoREx2.ItemIndex := filini.ReadInteger('CabrilloExport','SrxStringOrder',0);
         edtCabInfoREx2Wdt.Text := filini.ReadString('CabrilloExport','SrxStringWidth', '6');
         cmbCabTailTxCount.ItemIndex := filini.ReadInteger('CabrilloExport','TxCount',0);
+        cmbCabRunSp.ItemIndex := filini.ReadInteger('CabrilloExport','RunSp',0);
 
         CountryToCount:= filini.ReadInteger('CabrilloExport','CountryToCount',0);
         if ( CountryToCount > 0) then  edtCabCountC.Text:= dmDXCC.PfxFromADIF(CountryToCount);

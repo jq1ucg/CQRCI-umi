@@ -16063,6 +16063,17 @@ object frmContest: TfrmContest
     ParentShowHint = False
     ShowHint = True
   end
+  object lblRunSp: TLabel
+    Left = 591
+    Height = 34
+    Hint = 'RUN / S&P QSOs of this contest (the Save QSO button stores the S&P checkbox state with each QSO)'
+    Top = 124
+    Width = 105
+    Caption = 'RUN -'#10'S&&P -'
+    ParentColor = False
+    ParentShowHint = False
+    ShowHint = True
+  end
   object lblRate10: TLabel
     AnchorSideLeft.Control = lblQSOSince
     AnchorSideTop.Control = CQpanel

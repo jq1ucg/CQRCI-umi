@@ -1,12 +1,12 @@
 object frmCabrilloExport: TfrmCabrilloExport
   Left = 631
-  Height = 687
+  Height = 717
   Top = 0
   Width = 516
   HelpType = htKeyword
   HelpKeyword = 'help/h3.html#ah28'
   Caption = 'Cabrillo export'
-  ClientHeight = 687
+  ClientHeight = 717
   ClientWidth = 516
   Icon.Data = {
     1A4E0700000001000B00989800000100200008750100B6000000909000000100
@@ -15626,16 +15626,16 @@ object frmCabrilloExport: TfrmCabrilloExport
     AnchorSideTop.Side = asrBottom
     AnchorSideRight.Side = asrBottom
     Left = 6
-    Height = 65
+    Height = 95
     Top = 464
     Width = 194
     BorderSpacing.Top = 6
     Caption = 'QSO: tail'
-    ClientHeight = 47
+    ClientHeight = 77
     ClientWidth = 192
     TabOrder = 10
     object lblCabQsoTail: TLabel
-      AnchorSideTop.Control = gbCabQsoTail
+      AnchorSideTop.Control = cmbCabTailTxCount
       AnchorSideTop.Side = asrCenter
       AnchorSideRight.Control = cmbCabTailTxCount
       Left = 20
@@ -15649,7 +15649,6 @@ object frmCabrilloExport: TfrmCabrilloExport
     end
     object cmbCabTailTxCount: TComboBox
       AnchorSideTop.Control = gbCabQsoTail
-      AnchorSideTop.Side = asrCenter
       AnchorSideRight.Control = gbCabQsoTail
       AnchorSideRight.Side = asrBottom
       Left = 80
@@ -15671,6 +15670,45 @@ object frmCabrilloExport: TfrmCabrilloExport
       ShowHint = True
       Style = csDropDownList
       TabOrder = 0
+    end
+    object lblCabRunSp: TLabel
+      AnchorSideTop.Control = cmbCabRunSp
+      AnchorSideTop.Side = asrCenter
+      AnchorSideRight.Control = cmbCabRunSp
+      Left = 12
+      Height = 17
+      Top = 52
+      Width = 62
+      Anchors = [akTop, akRight]
+      BorderSpacing.Right = 6
+      Caption = 'RUN/S&&P'
+      ParentColor = False
+    end
+    object cmbCabRunSp: TComboBox
+      AnchorSideTop.Control = cmbCabTailTxCount
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = gbCabQsoTail
+      AnchorSideRight.Side = asrBottom
+      Left = 80
+      Height = 29
+      Hint = 'RUN / S&P of the QSO written after the received exchange (before TxCount): empty = not written, R,S / RUN,S&P / 1,0. QSOs without a mark get "-".'
+      Top = 46
+      Width = 100
+      Anchors = [akTop, akRight]
+      BorderSpacing.Top = 8
+      BorderSpacing.Right = 12
+      ItemHeight = 0
+      ItemIndex = 0
+      Items.Strings = (
+        ''
+        'R,S'
+        'RUN,S&P'
+        '1,0'
+      )
+      ParentShowHint = False
+      ShowHint = True
+      Style = csDropDownList
+      TabOrder = 1
     end
   end
   object edtCabLocation: TEdit

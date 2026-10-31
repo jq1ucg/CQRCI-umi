@@ -1823,6 +1823,21 @@ object fraExportPref: TfraExportPref
     TabOrder = 133
     Text = 'qQSLRdat'
   end
+  object chkexRunSp: TCheckBox
+    AnchorSideLeft.Control = chkexeQSLRDate
+    AnchorSideTop.Control = chkexeQSLRDate
+    AnchorSideTop.Side = asrBottom
+    Left = 560
+    Height = 28
+    Hint = 'RUN / S&P of contest QSOs: ADIF tag APP_CQRLOG_RUNSP = RUN or SP (ADIF export only)'
+    Top = 449
+    Width = 135
+    AutoSize = False
+    Caption = 'RUN / S&&P'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 140
+  end
   object chkDarcDok: TCheckBox
     AnchorSideLeft.Control = lblField2
     AnchorSideTop.Control = lblField2

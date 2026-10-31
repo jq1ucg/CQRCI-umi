@@ -73,6 +73,7 @@ type TnewQSOEntry=record   //represents a new qso entry in the log
       EOH:String;
       EOR:String;
       APP_CQRLOG_QSLS:String;
+      APP_CQRLOG_RUNSP:String;
       APP_CQRLOG_QSLR:String;
       APP_CQRLOG_PROFILE:String;
       APP_CQRLOG_COUNTY:String;
@@ -359,6 +360,7 @@ function TfrmAdifImport.fillTypeVariableWithTagData(h:longint;var data:string;va
     h_TX_PWR                        :d.TX_PWR:=TrimDataLen(adifTag,data,l_TX_PWR);
     h_APP_CQRLOG_DXCC               :d.APP_CQRLOG_DXCC:=TrimDataLen(adifTag,data,l_APP_CQRLOG_DXCC);
     h_APP_CQRLOG_QSLS               :d.APP_CQRLOG_QSLS:=TrimDataLen(adifTag,data,l_APP_CQRLOG_QSLS);
+    h_APP_CQRLOG_RUNSP              :d.APP_CQRLOG_RUNSP:=TrimDataLen(adifTag,data,l_APP_CQRLOG_RUNSP);
     h_APP_CQRLOG_PROFILE            :d.APP_CQRLOG_PROFILE:=TrimDataLen(adifTag,data,l_APP_CQRLOG_PROFILE);
     h_APP_CQRLOG_QSLR               :d.APP_CQRLOG_QSLR:=TrimDataLen(adifTag,data,l_APP_CQRLOG_QSLR);
     h_APP_CQRLOG_COUNTY             :d.APP_CQRLOG_COUNTY:=TrimDataLen(adifTag,data,l_APP_CQRLOG_COUNTY);
@@ -641,13 +643,13 @@ begin
                    'remarks,county,adif,idcall,award,band,state,cont,profile,lotw_qslsdate,lotw_qsls,'+
                    'lotw_qslrdate,lotw_qslr,qsls_date,qslr_date,eqsl_qslsdate,eqsl_qsl_sent,'+
                    'eqsl_qslrdate,eqsl_qsl_rcvd, prop_mode, satellite, rxfreq, stx, srx, stx_string,'+
-                   'srx_string, contestname, dok, operator, pota) values('+
+                   'srx_string, contestname, dok, operator, pota, runsp) values('+
                    ':qsodate,:time_on,:time_off,:callsign,:freq,:mode,:rst_s,:rst_r,:name,:qth,'+
                    ':qsl_s,:qsl_r,:qsl_via,:iota,:pwr,:itu,:waz,:loc,:my_loc,:remarks,:county,:adif,'+
                    ':idcall,:award,:band,:state,:cont,:profile,:lotw_qslsdate,:lotw_qsls,:lotw_qslrdate,'+
                    ':lotw_qslr,:qsls_date,:qslr_date,:eqsl_qslsdate,:eqsl_qsl_sent,:eqsl_qslrdate,'+
                    ':eqsl_qsl_rcvd, :prop_mode, :satellite, :rxfreq, :stx, :srx, :stx_string, :srx_string,'+
-                   ':contestname,:dok,:operator,:pota)';
+                   ':contestname,:dok,:operator,:pota,:runsp)';
     if LocalDbg then Writeln(Q1.SQL.Text);
     Q1.Prepare;
     Q1.Params[0].AsString   := d.QSO_DATE;
@@ -777,6 +779,12 @@ begin
     else
       Q1.Params[47].Clear;
     Q1.Params[48].AsString := d.POTA_REF;
+    if d.APP_CQRLOG_RUNSP = 'RUN' then
+      Q1.Params[49].AsString := 'R'
+    else if d.APP_CQRLOG_RUNSP = 'SP' then
+      Q1.Params[49].AsString := 'S'
+    else
+      Q1.Params[49].AsString := '';
 
     if LocalDbg then Writeln(Q1.SQL.Text);
     Q1.ExecSQL;

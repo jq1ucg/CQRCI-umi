@@ -15215,6 +15215,39 @@ object frmNewQSO: TfrmNewQSO
           TextHint = 'max 50 characters'
           OnChange = edtCountyChange
         end
+        object lblRunSp: TLabel
+          AnchorSideLeft.Control = lblContestName
+          AnchorSideTop.Control = edtContestExchangeMessageReceived
+          AnchorSideTop.Side = asrBottom
+          Left = 3
+          Height = 17
+          Top = 273
+          Width = 59
+          BorderSpacing.Top = 3
+          Caption = 'RUN / S&&P'
+          ParentColor = False
+        end
+        object cmbRunSp: TComboBox
+          AnchorSideLeft.Control = lblContestName
+          AnchorSideTop.Control = lblRunSp
+          AnchorSideTop.Side = asrBottom
+          Left = 3
+          Height = 34
+          Hint = 'RUN or S&P of this contest QSO (set by the Contest window when it saves the QSO, can be corrected here)'
+          Top = 290
+          Width = 100
+          ItemHeight = 0
+          Items.Strings = (
+            ''
+            'RUN'
+            'S&P'
+          )
+          ParentShowHint = False
+          ShowHint = True
+          Style = csDropDownList
+          TabOrder = 5
+          TabStop = False
+        end
       end
     end
     object lblCommentToCallsign: TLabel

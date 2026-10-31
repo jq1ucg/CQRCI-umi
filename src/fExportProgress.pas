@@ -175,6 +175,7 @@ var
   ExLQslS,ExLQslSDate,ExLQslR,ExLQslRDate,ExQSLSDate,ExQSLRDate : Boolean;
   ExeQslS,ExeQslSDate,ExeQslR,ExeQslRDate,ExAscTime,ExProp, ExRxFreq, ExSatName, ExSatMode : Boolean;
   ExContinent, ExContestName, ExContestNr, ExContestMsg, ExDarcDok : Boolean;
+  ExRunSp : Boolean;     // APP_CQRLOG_RUNSP: RUN / S&P of the QSO
   Source : TDataSet;
   FirstBackupPath : String;
   qrb,             //distance
@@ -197,7 +198,7 @@ var
                      QTH,QSLS,QSLR,QSLVIA,IOTA,Power,Itu,waz,loc,Myloc,Op,County,
                      Award,Remarks,dxcc,state,band,profile,LQslS,LQslSDate,LQslR,LQslRDate,continent,
                      QSLSDate,QSLRDate,eQslS,eQslSDate,eQslR,eQslRDate,PropMode, Satellite, RxFreq, stx,
-                     srx, stx_string, srx_string, contestname, Darc_Dok, Pota : String);
+                     srx, stx_string, srx_string, contestname, Darc_Dok, Pota, RunSp : String);
 
   var
      station_callsign  :String = '';
@@ -268,6 +269,13 @@ var
         SaveTag(dmUtils.StringToADIF('<STX_STRING',stx_string),leng);
        if Length(srx_string) > 0 then
         SaveTag(dmUtils.StringToADIF('<SRX_STRING',srx_string),leng);
+    end;
+    if ExRunSp then
+    begin
+      if RunSp = 'R' then
+        SaveTag(dmUtils.StringToADIF('<APP_CQRLOG_RUNSP','RUN'),leng)
+      else if RunSp = 'S' then
+        SaveTag(dmUtils.StringToADIF('<APP_CQRLOG_RUNSP','SP'),leng)
     end;
     if ExName then
       if Length(sName) > 0 then
@@ -445,12 +453,16 @@ begin   //TfrmExportProgress
     ExeQslS := True;ExeQslSDate := True;ExeQslR := True;ExeQslRDate := True; ExAscTime := False;
     ExProp := True; ExRxFreq := True; ExSatName := True; ExSatMode := True; ExContestname := True; ExContestnr := True; ExContestmsg := True;
     ExDarcDok := True;
+    ExRunSp := True;     //the backup keeps everything
 
     if not DirectoryExistsUTF8(dmData.HomeDir + 'tmp') then
       CreateDirUTF8(dmData.HomeDir + 'tmp');
     FirstBackupPath := ExtractFilePath(FileName);
     FileName        := dmData.HomeDir + 'tmp' + DirectorySeparator + ExtractFileName(FileName)
   end;
+
+  if ExportType <> 2 then
+    ExRunSp := cqrini.ReadBool('Export', 'RunSp', False);
 
   AssignFile(f, FileName);
   Rewrite(f);
@@ -563,7 +575,8 @@ begin   //TfrmExportProgress
                  Source.FieldByName('srx_string').AsString,
                  Source.FieldByName('contestname').AsString,
                  Source.FieldByName('dok').AsString,
-                 Source.FieldByName('pota').AsString
+                 Source.FieldByName('pota').AsString,
+                 Source.FieldByName('runsp').AsString
                   );
           pBarProg.StepIt;
           if (i mod 100 = 0) then

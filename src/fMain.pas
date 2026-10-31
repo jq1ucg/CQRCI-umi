@@ -2701,6 +2701,7 @@ begin
       else if sColName = 'IOTA'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'IOTA', False)
       else if sColName = 'AWARD'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Award', False)
       else if sColName = 'POTA'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Pota', False)
+      else if sColName = 'RUNSP'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'RunSp', False)
       else if sColName = 'COUNTY'   then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'County', False)
       else if sColName = 'PWR'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Power', False)
       else if sColName = 'DXCC_REF' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'DXCC', False)

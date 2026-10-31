@@ -16981,6 +16981,18 @@ object frmPreferences: TfrmPreferences
         Caption = 'ContMSG rcvd'
         TabOrder = 44
       end
+      object chkRunSp: TCheckBox
+        AnchorSideLeft.Control = chkLoTWQSLS
+        AnchorSideTop.Control = chkSRX_str
+        AnchorSideTop.Side = asrBottom
+        Left = 308
+        Height = 23
+        Top = 422
+        Width = 118
+        BorderSpacing.Top = 3
+        Caption = 'RUN / S&&P'
+        TabOrder = 91
+      end
       object chkDistance: TCheckBox
         AnchorSideLeft.Control = chkQSL_VIA
         AnchorSideTop.Control = chkProfile

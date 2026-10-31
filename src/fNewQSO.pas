@@ -124,6 +124,8 @@ type
     edtContestExchangeMessageReceived: TEdit;
     edtContestExchangeMessageSent: TEdit;
     edtContestName: TEdit;
+    lblRunSp: TLabel;
+    cmbRunSp: TComboBox;
     edtContestSerialReceived: TEdit;
     edtContestSerialSent: TEdit;
     edtCounty: TEdit;
@@ -766,6 +768,8 @@ type
     procedure ShowQSO;
     procedure NewQSO;
     procedure ClearAll;
+    function  RunSpCode : String;                    // cmbRunSp as stored in cqrlog_main.runsp: 'R', 'S' or ''
+    procedure RunSpToCombo(code : String);
     procedure ClearGrayLineMapLine;
     procedure SavePosition;
     procedure NewQSOFromSpot(call,freq,mode : String;FromRbn : Boolean = False);
@@ -1292,6 +1296,25 @@ Begin
   frmRotControl.BeamDir:=-1;
 end;
 
+function TfrmNewQSO.RunSpCode : String;
+begin
+  case cmbRunSp.ItemIndex of
+    1 : Result := 'R';
+    2 : Result := 'S'
+    else Result := ''
+  end
+end;
+
+procedure TfrmNewQSO.RunSpToCombo(code : String);
+begin
+  if code = 'R' then
+    cmbRunSp.ItemIndex := 1
+  else if code = 'S' then
+    cmbRunSp.ItemIndex := 2
+  else
+    cmbRunSp.ItemIndex := 0
+end;
+
 procedure TfrmNewQSO.ClearAll;
 var
   i      : Integer;
@@ -1330,6 +1353,7 @@ begin
   TabUsed    := False;
   fromNewQSO := False;
   FromDXC  := False;
+  cmbRunSp.ItemIndex := 0;    //RUN/S&P is only set by the Contest window when it saves a QSO
 
   old_stat_adif := 0;
   old_adif := 0;
@@ -3390,7 +3414,10 @@ begin
                    edtContestExchangeMessageReceived.Text,
                    edtContestExchangeMessageSent.Text,
                    edtContestName.Text,
+                   RunSpCode,
                    Op);
+    if (frmContest <> nil) and frmContest.Showing then
+      frmContest.InvalidateRunSp;
     if (old_call<>edtCall.Text) or (old_mode<>cmbMode.Text) or (StrToFloat(old_freq)<>StrToFloat(cmbFreq.Text)) or
        (old_date<>StrToDate(edtDate.Text)) or (old_time<>edtStartTime.Text) or (old_rsts<>edtHisRST.Text) or
        (old_rstr<>edtMyRST.Text) then
@@ -3485,6 +3512,7 @@ begin
                    edtContestExchangeMessageReceived.Text,
                    edtContestExchangeMessageSent.Text,
                    edtContestName.Text,
+                   RunSpCode,
                    Op
                    )
    end;
@@ -7163,6 +7191,7 @@ begin
     dmSatellite.GetListOfPropModes(cmbPropagation, dmData.qQSOBefore.FieldByName('prop_mode').AsString);
     edtRXFreq.Text := FloatToStr(dmData.qQSOBefore.FieldByName('rxfreq').AsFloat);
     edtContestName.Text := dmData.qQSOBefore.FieldByName('contestname').AsString;
+    RunSpToCombo(dmData.qQSOBefore.FieldByName('runsp').AsString);
     edtContestSerialSent.Text := dmData.qQSOBefore.FieldByName('stx').AsString;
     edtContestSerialReceived.Text := dmData.qQSOBefore.FieldByName('srx').AsString;
     edtContestExchangeMessageSent.Text := dmData.qQSOBefore.FieldByName('stx_string').AsString;
@@ -7206,6 +7235,7 @@ begin
     edtDOK.Text       := dmData.qCQRLOG.FieldByName('dok').AsString;
     lotw_qslr         := dmData.qCQRLOG.FieldByName('lotw_qslr').AsString;
     edtContestName.Text := dmData.qCQRLOG.FieldByName('contestname').AsString;
+    RunSpToCombo(dmData.qCQRLOG.FieldByName('runsp').AsString);
     edtContestSerialSent.Text := dmData.qCQRLOG.FieldByName('stx').AsString;
     edtContestSerialReceived.Text := dmData.qCQRLOG.FieldByName('srx').AsString;
     edtContestExchangeMessageSent.Text := dmData.qCQRLOG.FieldByName('stx_string').AsString;

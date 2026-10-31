@@ -172,6 +172,7 @@ type
     chkSRX: TCheckBox;
     chkSTX_str: TCheckBox;
     chkSRX_str: TCheckBox;
+    chkRunSp: TCheckBox;
     chkContestName: TCheckBox;
     chkShowB4call: TCheckBox;
     chkRXFreq : TCheckBox;
@@ -1399,6 +1400,7 @@ begin
   cqrini.WriteBool('Columns', 'SRX', chkSRX.Checked);
   cqrini.WriteBool('Columns', 'ContMsgSent', chkSTX_str.Checked);
   cqrini.WriteBool('Columns', 'ContMsgRcvd', chkSRX_str.Checked);
+  cqrini.WriteBool('Columns', 'RunSp', chkRunSp.Checked);
   cqrini.WriteBool('Columns', 'DarcDok', chkDarcDok.Checked);
 
   cqrini.WriteBool('Bands', '137kHz', cb136kHz.Checked);
@@ -3427,6 +3429,7 @@ begin
   chkSRX.Checked := cqrini.ReadBool('Columns', 'SRX', False);
   chkSTX_str.Checked := cqrini.ReadBool('Columns', 'ContMsgSent', False);
   chkSRX_str.Checked := cqrini.ReadBool('Columns', 'ContMsgRcvd', False);
+  chkRunSp.Checked := cqrini.ReadBool('Columns', 'RunSp', False);
   chkDarcDok.Checked := cqrini.ReadBool('Columns', 'DarcDok', False);
 
   cb136kHz.Checked := cqrini.ReadBool('Bands', '137kHz', False);

@@ -45,6 +45,7 @@ type
     lblQSOSince: TLabel;
     lblRate10: TLabel;
     lblRate60: TLabel;
+    lblRunSp: TLabel;
     lblCqFreq: TLabel;
     lblCqMode: TLabel;
     lblCQLbl: TLabel;
@@ -194,6 +195,9 @@ type
       AllCountries,
       QsoRate10,
       QsoRate60    : integer;
+      RunSpKey     : String;     // contest name + QSO count of the last total RUN/S&P query (the total is only asked again when it changes)
+      RunAllCnt,
+      SpAllCnt     : integer;
       CQcount      : integer;
 
     procedure WarnIfDupeFromTooLate;
@@ -224,6 +228,7 @@ type
     function GetNumbers(const S: string): string;
     procedure CommonStatus;
     procedure Rates;
+    procedure RunSpRatio;
     procedure SendFmemory(key:word);
     function CheckDupe(call:string):boolean;
     procedure CQstart(start:boolean);
@@ -232,6 +237,7 @@ type
   public
     { public declarations }
     ContestReady: Boolean;
+    procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
     procedure SaveSettings;
   end;
 
@@ -536,10 +542,15 @@ begin
   frmNewQSO.edtContestExchangeMessageReceived.Text := edtSRXStr.Text;
   frmNewQSO.edtContestExchangeMessageSent.Text := edtSTXStr.Text;
   frmNewQSO.edtContestName.Text := cmbContestName.Text;
+  if chkSP.Checked then            //stored with the QSO: cqrlog_main.runsp
+    frmNewQSO.cmbRunSp.ItemIndex := 2
+  else
+    frmNewQSO.cmbRunSp.ItemIndex := 1;
 
   if (not chkSP.Checked) then
                              SendFmemory(VK_F4);
   frmNewQSO.btnSave.Click;
+  frmNewQSO.cmbRunSp.ItemIndex := 0;   //a QSO saved from New QSO later must not inherit it
   if dmData.DebugLevel >= 1 then
     Writeln('input finale');
   ChkSerialNrUpd(chkNRInc.Checked);
@@ -3540,6 +3551,11 @@ var
    Rates;
 end;
 
+procedure TfrmContest.InvalidateRunSp;
+begin
+  RunSpKey := ''
+end;
+
 procedure  TfrmContest.Rates;
 Begin
   if AllQsos>0 then
@@ -3582,12 +3598,79 @@ Begin
                lblRate60.Caption:=dmData.CQ.FieldByName('rate').AsString+'/60';
 
 
+    RunSpRatio;
+
     finally
       dmData.CQ.Close;
       dmData.trCQ.Rollback;
     end;
     end;   // AllQsos>0
 
+end;
+
+//RUN / S&P share of this contest: the total comes from one GROUP BY over the contest and is only asked again when the
+//contest or its QSO count changes (the Rates tick runs every 5 s); the last hour is a small indexed range (qsodate)
+procedure TfrmContest.RunSpRatio;
+var
+  key      : String;
+  r60, s60 : Integer;
+  pr, ps   : Integer;
+  hintText     : String;
+begin
+  key := cmbContestName.Text + '|' + IntToStr(AllQsos);
+  if key <> RunSpKey then
+  begin
+    RunAllCnt := 0;
+    SpAllCnt  := 0;
+    dmData.CQ.Close;
+    if dmData.trCQ.Active then dmData.trCQ.Rollback;
+    dmData.CQ.SQL.Text := 'select runsp, count(*) as n from cqrlog_main where contestname=' +
+                          QuotedSqlStr(cmbContestName.Text) + ' group by runsp';
+    if dmData.DebugLevel >=1 then Writeln(dmData.CQ.SQL.Text);
+    dmData.CQ.Open();
+    while not dmData.CQ.EOF do
+    begin
+      if dmData.CQ.FieldByName('runsp').AsString = 'R' then
+        RunAllCnt := dmData.CQ.FieldByName('n').AsInteger
+      else if dmData.CQ.FieldByName('runsp').AsString = 'S' then
+        SpAllCnt := dmData.CQ.FieldByName('n').AsInteger;
+      dmData.CQ.Next
+    end;
+    RunSpKey := key
+  end;
+
+  r60 := 0;
+  s60 := 0;
+  dmData.CQ.Close;
+  if dmData.trCQ.Active then dmData.trCQ.Rollback;
+  dmData.CQ.SQL.Text := 'select runsp, count(*) as n from cqrlog_main where qsodate >= date(utc_timestamp() - interval 1 hour)' +
+                        ' and contestname=' + QuotedSqlStr(cmbContestName.Text) +
+                        ' and timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<60 group by runsp';
+  if dmData.DebugLevel >=1 then Writeln(dmData.CQ.SQL.Text);
+  dmData.CQ.Open();
+  while not dmData.CQ.EOF do
+  begin
+    if dmData.CQ.FieldByName('runsp').AsString = 'R' then
+      r60 := dmData.CQ.FieldByName('n').AsInteger
+    else if dmData.CQ.FieldByName('runsp').AsString = 'S' then
+      s60 := dmData.CQ.FieldByName('n').AsInteger;
+    dmData.CQ.Next
+  end;
+
+  if (RunAllCnt + SpAllCnt) = 0 then
+    lblRunSp.Caption := 'RUN -' + LineEnding + 'S&&P -'
+  else
+  begin
+    pr := Round(100 * RunAllCnt / (RunAllCnt + SpAllCnt));
+    ps := 100 - pr;
+    lblRunSp.Caption := 'RUN ' + IntToStr(RunAllCnt) + ' (' + IntToStr(pr) + '%)' + LineEnding + 'S&&P ' + IntToStr(SpAllCnt) + ' (' + IntToStr(ps) + '%)'
+  end;
+  hintText := 'RUN / S&P QSOs of this contest.' + LineEnding + 'Last hour: RUN ' + IntToStr(r60) + ' / S&P ' + IntToStr(s60);
+  if (r60 + s60) > 0 then
+    hintText := hintText + ' (RUN ' + IntToStr(Round(100 * r60 / (r60 + s60))) + '%)';
+  if AllQsos > (RunAllCnt + SpAllCnt) then
+    hintText := hintText + LineEnding + IntToStr(AllQsos - RunAllCnt - SpAllCnt) + ' QSOs without RUN/S&P mark are not counted.';
+  lblRunSp.Hint := hintText
 end;
 
 

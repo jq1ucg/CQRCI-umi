@@ -338,14 +338,14 @@ type
                       idcall,state,dok,cont : String; qso_dxcc : Boolean; profile : Integer;
                       nclub1,nclub2,nclub3,nclub4,nclub5, PropMode, Satellite : String;
                       RxFreq : Currency;srx : String;stx : String;srx_string : String;stx_string : String;
-                      contestname : String; Op : String);
+                      contestname : String; runsp : String; Op : String);
 
     procedure EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
                       rst_r, stn_name,qth,qsl_s,qsl_r,qsl_via,iota,pwr : String; itu,waz : Integer;
                       loc, my_loc,county,award,pota,remarks : String; adif : Word; idcall,state,dok,cont : String;
                       qso_dxcc : Boolean; profile : Integer; PropMode, Satellite : String;
                       RxFreq : Currency; idx : LongInt;srx : String;stx : String;srx_string : String;stx_string : String;
-                      contestname : String; Op : String);
+                      contestname : String; runsp : String; Op : String);
     procedure SaveComment(call,text : String);
     procedure DeleteComment(id : Integer);
     procedure PrepareImport;
@@ -1044,7 +1044,7 @@ var
   l : TStringList;
   i_title: Integer;
   S_title: String;
-  NeedIgnoreLog, NeedIdxCsb : Boolean;
+  NeedIgnoreLog, NeedIdxCsb, NeedRunSp : Boolean;
 begin
   //Must run BEFORE cqrini is freed: the confirmation dialog lets the event loop (timers of other forms) run.
   //Makes sure the shared and the opened log database can store all of UTF-8 (utf8mb4_bin); asks and backs up first.
@@ -1177,6 +1177,42 @@ begin
     begin
       if trQ.Active then trQ.Rollback;
       Writeln('Could not check/add log_changes.ignorelog: ',E.Message)
+    end
+  end;
+
+  // cqrlog_main.runsp (RUN / S&P of a contest QSO: 'R', 'S' or ''): added when missing, together with the views that list it.
+  // No db_version step: the numbering of this fork and of upstream would collide.
+  try
+    trQ.StartTransaction;
+    try
+      Q.SQL.Text := 'select count(*) from information_schema.columns where table_schema='+QuotedStr(fDBName)+
+                    ' and table_name=''cqrlog_main'' and column_name=''runsp''';
+      Q.Open;
+      NeedRunSp := Q.Fields[0].AsInteger = 0;
+      Q.Close
+    finally
+      trQ.Rollback
+    end;
+    if NeedRunSp then
+    begin
+      trQ.StartTransaction;
+      Q.SQL.Text := 'alter table cqrlog_main add column if not exists runsp varchar(1) default ''''';
+      if fDebugLevel>=1 then Writeln(Q.SQL.Text);
+      Q.ExecSQL;
+      Q.SQL.Text := 'drop view if exists view_cqrlog_main_by_callsign';
+      Q.ExecSQL;
+      Q.SQL.Text := 'drop view if exists view_cqrlog_main_by_qsodate';
+      Q.ExecSQL;
+      Q.SQL.Text := 'drop view if exists view_cqrlog_main_by_qsodate_asc';
+      Q.ExecSQL;
+      trQ.Commit;
+      CreateViews
+    end
+  except
+    on E : Exception do
+    begin
+      if trQ.Active then trQ.Rollback;
+      Writeln('Could not check/add cqrlog_main.runsp: ',E.Message)
     end
   end;
 
@@ -1813,7 +1849,7 @@ procedure TdmData.SaveQSO(date : TDateTime; time_on,time_off,call : String; freq
                  idcall,state,dok,cont : String; qso_dxcc : Boolean; profile : Integer;
                  nclub1,nclub2,nclub3,nclub4,nclub5, PropMode, Satellite : String;
                  RxFreq : Currency;srx : String;stx : String;srx_string : String;stx_string : String;
-                 contestname : String; Op : String);
+                 contestname : String; runsp : String; Op : String);
 var
   qsodate : String;
   band    : String;
@@ -1844,7 +1880,7 @@ begin
                  'rst_s,rst_r,name,qth,qsl_s,qsl_r,qsl_via,iota,pwr,itu,waz,loc,my_loc,'+
                  'county,award,pota,remarks,adif,idcall,state,qso_dxcc,band,profile,cont,club_nr1,'+
                  'club_nr2,club_nr3,club_nr4,club_nr5, prop_mode, satellite, rxfreq, srx, stx,'+
-                 'srx_string, stx_string, contestname, dok, operator) values('+QuotedSqlStr(qsodate) +
+                 'srx_string, stx_string, contestname, runsp, dok, operator) values('+QuotedSqlStr(qsodate) +
                  ','+QuotedSqlStr(time_on)+','+QuotedSqlStr(time_off)+
                  ','+QuotedSqlStr(call)+','+FloatToStr(freq)+
                  ','+QuotedSqlStr(mode)+','+QuotedSqlStr(rst_s)+
@@ -1861,7 +1897,7 @@ begin
                  ','+QuotedSqlStr(nclub1)+','+QuotedSqlStr(nclub2)+','+QuotedSqlStr(nclub3)+
                  ','+QuotedSqlStr(nclub4)+','+QuotedSqlStr(nclub5)+','+QuotedSqlStr(PropMode)+','+QuotedSqlStr(Satellite)+','+rx_freq+
                  ','+QuotedSqlStr(srx)+','+QuotedSqlStr(stx)+','+QuotedSqlStr(srx_string)+','+QuotedSqlStr(stx_string)+','+QuotedSqlStr(contestname)+
-                 ','+QuotedSqlStr(dok);
+                 ','+QuotedSqlStr(runsp)+','+QuotedSqlStr(dok);
   if (Op <> '') then
      Q.SQL.Text := Q.SQL.Text+','+QuotedSqlStr(Op)+')'
   else
@@ -1883,7 +1919,7 @@ procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq
                  loc, my_loc,county,award,pota,remarks : String; adif : Word; idcall,state,dok,cont : String;
                  qso_dxcc : Boolean; profile : Integer; PropMode, Satellite : String;
                  RxFreq : Currency; idx : LongInt;srx : String;stx : String;srx_string : String;stx_string : String;
-                 contestname : String; Op : String);
+                 contestname : String; runsp : String; Op : String);
 var
   qsodate : String;
   band    : String;
@@ -1956,7 +1992,7 @@ begin
            ', profile = ' + IntToStr(profile) + ', idcall = ' + QuotedSqlStr(idcall) + ', state=' + QuotedSqlStr(state) +
            ', cont = ' + QuotedSqlStr(cont)+ ', prop_mode = ' + QuotedSqlStr(PropMode) + ', satellite = ' + QuotedSqlStr(Satellite)+
            ', rxfreq = ' + rx_freq + ', stx = ' + QuotedSqlStr(stx)+ ', stx_string = ' + QuotedSqlStr(stx_string) + ', srx = ' + QuotedSqlStr(srx)+
-           ', srx_string = ' + QuotedSqlStr(srx_string) + ', contestname = ' + QuotedSqlStr(contestname) + ', dok = ' + QuotedSqlStr(dok);
+           ', srx_string = ' + QuotedSqlStr(srx_string) + ', contestname = ' + QuotedSqlStr(contestname) + ', runsp = ' + QuotedSqlStr(runsp) + ', dok = ' + QuotedSqlStr(dok);
   if (Op <> '') then
     Q.SQL.Text := Q.SQL.Text+', operator = ' + QuotedSqlStr(Op)
   else
