@@ -16983,11 +16983,11 @@ object frmPreferences: TfrmPreferences
       end
       object chkRunSp: TCheckBox
         AnchorSideLeft.Control = chkLoTWQSLS
-        AnchorSideTop.Control = chkSRX_str
+        AnchorSideTop.Control = chkDarcDok
         AnchorSideTop.Side = asrBottom
         Left = 308
         Height = 23
-        Top = 422
+        Top = 448
         Width = 118
         BorderSpacing.Top = 3
         Caption = 'RUN / S&&P'
