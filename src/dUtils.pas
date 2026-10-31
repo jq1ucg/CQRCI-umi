@@ -112,6 +112,7 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
   private
+    fRigListCache     : TStringList;   // 'rigctld/rotctld path|file age' -> the raw output of 'ctld -l' (TStringList in Objects)
     fTimeOffset       : currency;
     fGrayLineOffset   : currency;
     fQRZSession       : string;
@@ -690,6 +691,7 @@ end;
 
 procedure TdmUtils.DataModuleCreate(Sender: TObject);
 begin
+  fRigListCache := TStringList.Create;
   fQRZSession := '';
   //this overrides dmUtils.lfm setings
   HelpDatabase.BaseURL := 'file://' + dmData.HelpDir;
@@ -758,7 +760,12 @@ begin
 end;
 
 procedure TdmUtils.DataModuleDestroy(Sender: TObject);
+var
+  i : Integer;
 begin
+  for i := 0 to fRigListCache.Count-1 do
+    fRigListCache.Objects[i].Free;
+  FreeAndNil(fRigListCache);
   ModeConvListsCreate(False);
 end;
 
@@ -5132,8 +5139,21 @@ end;
 
 procedure TdmUtils.LoadRigList(RigCtlBinaryPath : String;RigList : TStringList);
 var
-  p : TProcess;
+  p     : TProcess;
+  key   : String;
+  idx   : Integer;
+  cache : TStringList;
 begin
+  //The list of supported rigs/rotators only changes with the hamlib binary: ask the binary once per run (and once
+  //again if the file is replaced), Preferences used to start it 6 times every time it was opened.
+  key := RigCtlBinaryPath + '|' + IntToStr(FileAge(RigCtlBinaryPath));
+  idx := fRigListCache.IndexOf(key);
+  if idx >= 0 then
+  begin
+    RigList.Assign(TStringList(fRigListCache.Objects[idx]));
+    exit
+  end;
+
   p := TProcess.Create(nil);
   try
     p.Executable := RigCtlBinaryPath;
@@ -5144,6 +5164,13 @@ begin
     RigList.LoadFromStream(p.Output);
   finally
     FreeAndNil(p)
+  end;
+
+  if RigList.Count > 1 then    //an empty answer (binary failed) is not kept
+  begin
+    cache := TStringList.Create;
+    cache.Assign(RigList);
+    fRigListCache.AddObject(key, cache)
   end
 end;
 
@@ -5155,19 +5182,25 @@ var
   RigType : String;
   CmbText : String = '';
 begin
-  for i:= 1 to RigList.Count-1 do
-  begin
-    RigId   := trim(copy(RigList.Strings[i],1,7));
-    if RigId<>'' then
+  RigComboBox.Items.BeginUpdate;
+  try
+    RigComboBox.Items.Clear;     //it was only added to: every load doubled the entries
+    for i:= 1 to RigList.Count-1 do
     begin
-      RigName := trim(copy(RigList.Strings[i],8,24));
-      RigType := trim(copy(RigList.Strings[i],32,23));
-      RigComboBox.Items.Add(RigId + ' ' + RigName + ' ' + RigType + ' ');
-      if (RigId = CurrentRigId) then
+      RigId   := trim(copy(RigList.Strings[i],1,7));
+      if RigId<>'' then
       begin
-        CmbText := RigId + ' ' + RigName + ' ' + RigType + ' '
+        RigName := trim(copy(RigList.Strings[i],8,24));
+        RigType := trim(copy(RigList.Strings[i],32,23));
+        RigComboBox.Items.Add(RigId + ' ' + RigName + ' ' + RigType + ' ');
+        if (RigId = CurrentRigId) then
+        begin
+          CmbText := RigId + ' ' + RigName + ' ' + RigType + ' '
+        end
       end
     end
+  finally
+    RigComboBox.Items.EndUpdate
   end;
   if (CmbText='') then
     RigComboBox.ItemIndex := -1

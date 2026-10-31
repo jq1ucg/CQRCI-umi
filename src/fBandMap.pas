@@ -59,7 +59,6 @@ type
     NewAdded : Boolean;
 
     FIndex        : TBandMapIndexDict; // Call+Band+Mode → 配列スロット の高速索引
-    FLastSyncFreq : Currency; // 20260803-nakajimak: 前回描画同期時のFCurrentFreq(不要な全件再描画を抑制するため)
 
     procedure DeleteFromArray(index : Integer);
 
@@ -147,6 +146,7 @@ type
     // 20260820-nakajimak: SyncBandMapColors(色/エージングのみの部分更新)を安全に使うための、
     // 直近のフル同期(SyncBandMap)時点でのフィルタ条件のスナップショット。
     // 現在のフィルタ条件と一致しない場合は表示行との対応が保証できないため、フル再構築にフォールバックする。
+    FLastDrawnFreq         : Currency; // FCurrentFreq of the last list that was really drawn (not skipped by the pause); -1 = draw again
     FLastSyncBandFilterOn  : Boolean;
     FLastSyncBandFilterVal : String;
     FLastSyncModeFilterOn  : Boolean;
@@ -201,6 +201,7 @@ type
     procedure MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
     procedure SyncBandMap;
     procedure SyncBandMapColors;
+    procedure SyncIfChanged;   // full redraw when the rig's frequency / band / mode or the filters differ from what is drawn
     procedure LoadFonts;
     procedure LoadSettings;
     procedure SaveBandMapItemsToFile(FileName : String);
@@ -372,6 +373,7 @@ begin
 
       // 20260820-nakajimak: SyncBandMapColors(部分更新)がこの表示内容と対応関係を検証できるように、
       // このフル再構築時点のフィルタ条件をスナップショットしておく
+      FLastDrawnFreq         := FCurrentFreq;
       FLastSyncBandFilterOn  := FOnlyCurrBand;
       FLastSyncBandFilterVal := FCurrentBand;
       FLastSyncModeFilterOn  := FOnlyCurrMode;
@@ -474,7 +476,9 @@ begin
         end;
 
         if (not NeedFullSync) and (pos <> (BandMap.LastLineNumber + 1)) then
-          NeedFullSync := True; // 表示行数が想定と食い違う => 安全のためフル再構築へ
+          NeedFullSync := True // 表示行数が想定と食い違う => 安全のためフル再構築へ
+        else
+          FLastDrawnFreq := FCurrentFreq;   // the "|" marker of this list follows the current frequency
       finally
         BandMap.DisableAutoRepaint(False);
       end;
@@ -485,6 +489,23 @@ begin
 
   if NeedFullSync then
     SyncBandMap;
+end;
+
+procedure TfrmBandMap.SyncIfChanged;
+var
+  Differs : Boolean;
+begin
+  if BmPause then exit;   // nothing is drawn while paused: ReleasePaused asks for a redraw
+  EnterCriticalSection(BandMapCrit);
+  try
+    Differs := (FCurrentFreq <> FLastDrawnFreq) or
+               (FCurrentBand <> FLastSyncBandFilterVal) or (FCurrentMode <> FLastSyncModeFilterVal) or
+               (FOnlyCurrBand <> FLastSyncBandFilterOn) or (FOnlyCurrMode <> FLastSyncModeFilterOn);
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end;
+  if Differs then
+    SyncBandMap
 end;
 
 procedure TfrmBandMap.EmitBandMapClick(Sender:TObject; Call: AnsiString; Mode: AnsiString; Freq: System.Currency);
@@ -624,6 +645,7 @@ var
   i : Integer;
 begin
   InitCriticalSection(BandMapCrit);
+  FLastDrawnFreq      := -1;
   RunXplanetExport    := 1;
   BandMap             := TColorMemo.Create(pnlBandMap);
   BandMap.parent      := pnlBandMap;
@@ -716,6 +738,7 @@ end;
 procedure TfrmBandMap.ReleasePaused;
 Begin
   BmPause:=false;
+  FLastDrawnFreq := -1;   // whatever changed while paused (rig band, new spots, aging) was not drawn: redraw at the next cycle
   Self.Caption:= 'Band map';
   frmNewQso.ReturnToNewQSO;
 end;
@@ -1005,7 +1028,6 @@ constructor TBandMapThread.Create(CreateSuspended: Boolean);
 begin
   inherited Create(CreateSuspended);
   FIndex := TBandMapIndexDict.Create;
-  FLastSyncFreq := -1; // ありえない値で初期化し、初回は周波数変化ありと判定させる
 end;
 
 destructor TBandMapThread.Destroy;
@@ -1103,12 +1125,11 @@ end;
 
 procedure TBandMapThread.Execute;
 var
-  y, i, iter: Integer;
+  y, i: Integer;
   Changed: Boolean;
   StructuralChanged: Boolean; // 20260820-nakajimak: 追加/削除/並び替えが発生した場合のみtrue。falseならSyncBandMapColorsで十分
   When: TDateTime;
 begin
-  iter := 1;
   try
     while not Terminated do
     begin
@@ -1231,22 +1252,17 @@ begin
       // 20260820-nakajimak: 追加/削除/並び替え(StructuralChanged)や周波数移動を伴う場合のみ
       // 全消去→全追加のSyncBandMap(フル再構築)を使い、色/エージングのみの変化はSyncBandMapColors
       // (既存行のReplaceLineによるその場更新)で済ませ、無駄なdispose/new/再配置計算を避ける。
-      if Changed or (iter > 5) then
-      begin
-        if StructuralChanged or (frmBandMap.FCurrentFreq <> FLastSyncFreq) then
-        begin
-          Synchronize(@frmBandMap.SyncBandMap);
-          FLastSyncFreq := frmBandMap.FCurrentFreq;
-        end
-        else if Changed then
-        begin
-          Synchronize(@frmBandMap.SyncBandMapColors);
-        end;
-        Changed := False;
-        iter := 1;
-      end;
-      
-      inc(iter);
+      // The rig's frequency / band / mode are compared with the drawn list in every cycle (SyncIfChanged, a few
+      // comparisons on the main thread), not only every 5th: a band change on the rig shows within one cycle.
+      // What was really drawn is remembered by the form (FLastDrawnFreq...), not here: a redraw skipped by the
+      // pause must not count as done.
+      if StructuralChanged then
+        Synchronize(@frmBandMap.SyncBandMap)
+      else if Changed then
+        Synchronize(@frmBandMap.SyncBandMapColors);
+      Synchronize(@frmBandMap.SyncIfChanged);
+      Changed := False;
+
       Sleep(500);
     end;
   except

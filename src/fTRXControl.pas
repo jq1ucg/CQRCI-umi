@@ -165,6 +165,7 @@ type
     
     // --- 【追加】高速化のためのキャッシュ変数群 ---
     fLastFreqCache  : Double;     // 前回の周波数
+    fZeroFreqPolls  : Integer;    // consecutive SynTRX polls with frequency 0
     fLastModeCache  : String;     // 前回のモード
     fLastBandCache  : String;     // 前回のバンド
     fLastPowerState : Boolean;    // 前回のパワー状態
@@ -256,6 +257,9 @@ implementation
 
 { TfrmTRXControl }
 uses dUtils, dData, fNewQSO, fBandMap, uMyIni, fGrayline, fRadioMemories;
+
+const
+  C_ZERO_FREQ_HOLD_POLLS = 3;   // SynTRX polls with frequency 0 before the Band map / Grayline forget the band
 
 
 procedure TfrmTRXControl.HLTune(start : Boolean);
@@ -452,8 +456,18 @@ begin
     infosetstage := 0;
   end;
 
+  if f <> 0 then
+    fZeroFreqPolls := 0;
+
   if (f = 0) then
   begin
+    //a rig can answer 0 / an error for a moment when its band is changed: keep the last band, frequency and mode of
+    //the Band map / Grayline for a few polls, or the Band map shows every band until the rig answers again
+    if fZeroFreqPolls < C_ZERO_FREQ_HOLD_POLLS then
+    begin
+      inc(fZeroFreqPolls);
+      exit
+    end;
     if cqrini.ReadBool('BandMap', 'UseNewQSOFreqMode', False) then
     begin
       if TryStrToFloat(frmNewQSO.cmbFreq.Text, f) then

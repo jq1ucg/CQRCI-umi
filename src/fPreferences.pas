@@ -1216,6 +1216,7 @@ var
   fqSize: integer;
   fbandSize: integer;
   TRXChanged: boolean;
+  PrefShowing: boolean;    // FormShow is filling the controls: their OnChange handlers must not reload the rig/rotator lists
   RotChanged: boolean;
   ReloadFreq: Boolean = False;
   ReloadModes: Boolean = False;
@@ -3174,6 +3175,7 @@ procedure TfrmPreferences.edtRigCtldPathChange(Sender: TObject);
 var
   rp:string;
 begin
+  if PrefShowing then exit;     // FormShow loads the lists itself (LoadTRX / rotator part)
   cqrini.WriteString('TRX', 'RigCtldPath', edtRigCtldPath.Text);
   if cmbRadioNr.ItemIndex<1 then  cmbRadioNr.ItemIndex:=1;
 
@@ -3187,6 +3189,7 @@ end;
 
 procedure TfrmPreferences.edtRotCtldPathChange(Sender: TObject);
 begin
+ if PrefShowing then exit;
  cqrini.WriteString('TRX', 'RigCtldPath', edtRigCtldPath.Text);
  if (FileExistsUTF8(edtRotCtldPath.Text)) then
   begin
@@ -3274,6 +3277,7 @@ procedure TfrmPreferences.FormShow(Sender: TObject);
 var
   i: integer;
 begin
+  PrefShowing := True;
   dmUtils.LoadWindowPos(self);
 
   dmUtils.InsertModes(cmbDefaultMode);
@@ -3843,6 +3847,7 @@ begin
 
   pgPreferences.ActivePageIndex := ActPageIdx;    //set wanted tab for showing when open. ActTab is public variable.
   lbPreferences.ItemIndex := ActPageIdx;
+  PrefShowing := False
 end;
 
 procedure TfrmPreferences.edtPollExit(Sender: TObject);

@@ -12,7 +12,15 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zx</li><ul>
+    <li>(143)zza</li><ul>
+    <li>Preferences:Fix: opening Preferences is faster: the lists of supported rigs and rotators ("rigctld -l", "rotctld -l") are read once per run (again only if the rigctld/rotctld file changes) instead of 6 times at every opening, and the entries are no longer doubled in the radio/rotator model lists (the lists were only added to: 566 and 100 entries instead of 283 and 50).</li>
+    </ul>    <li>(143)zz</li><ul>
+    <li>LoTW Upload:Add: small view changes (upstream 4a8054c): the Export && Sign button reads "Exp && Sign && Up" while AutoUpload is ticked; clearer captions.</li>
+    </ul>    <li>(143)zy</li><ul>
+    <li>Band map:Fix: the list follows the rig's band within about one second (before: up to 3 s, because the band/frequency/mode were compared with the drawn list only every 2.5 s).</li>
+    <li>Band map:Fix: after the Band map window was active ("BM PAUSED!") the list could keep showing the old band for a long time, until a new spot arrived; the redraw skipped during the pause was counted as done. It is redrawn when the pause ends.</li>
+    <li>Band map/Grayline:Fix: when the rig answers frequency 0 for a moment (e.g. while its band is changed) the last band, frequency and mode are kept for 3 polls; before, the "only current band" filter was dropped and every band was shown.</li>
+    </ul>    <li>(143)zx</li><ul>
     <li>RBN monitor: the spot list rows are tighter: font text height + 1 px (was + 4 px), e.g. 16 px instead of 20 px at the default font.</li>
     </ul>    <li>(143)zw</li><ul>
     <li>RBN monitor:Fix: the spot list has compact rows (20 px at the default font, growing with the font) from the start of the program; before, the rows were tall at the start, became compact after Preferences OK and tall again after changing the font in the RBN monitor.</li>
