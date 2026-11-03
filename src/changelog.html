@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzg</li><ul>
+    <li>(143)zzh</li><ul>
+    <li>New QSO:Change: the POTA button now uses the spot list the pota.app web page itself uses (https://api.pota.app/v1/spots, the older /spot/activator is the automatic fallback). The call is also matched against the operators of club/multi-operator spots; when a call has several spots, one that is not marked QRT/hunting wins over a QRT one, then the newest. The list is requested gzip-compressed and kept for 30 s (a second press for another call does not download again; Retry always downloads).</li>
+    </ul>    <li>(143)zzg</li><ul>
     <li>New QSO:Add: "POTA" button (it replaces the "POTA" label next to the POTA field): it looks the call of the Call field up in the pota.app activator spots (https://api.pota.app/spot/activator). A hit fills "Comment to QSO" with "&lt;park number&gt; &lt;park name&gt;" and the POTA field with the park number only. The newest spot of the call wins; an exact call match is preferred, otherwise the main call is used (JK1DUL/1 and JK1DUL find each other). No spot found or an empty Call field: an information message. pota.app not reachable (or an unexpected answer): an error dialog with Retry / Cancel; the fields are only changed on a hit. The spot URL can be changed with [POTA] SpotUrl in the configuration (used for tests).</li>
     </ul>    <li>(143)zzf</li><ul>
     <li>CW Messages:Fix: Save over an existing file made every CQRLOG window disappear on some desktops (the process kept running; a new file name worked). The "file exists, replace?" question is now asked by CQRLOG itself after the file dialog has closed instead of by the Qt file dialog (suspected cause: the nested Qt message box). It also asks when the typed name gets the .cwm extension added and that file already exists (that case replaced the file without asking).</li>

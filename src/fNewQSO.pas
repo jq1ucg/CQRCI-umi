@@ -4044,9 +4044,9 @@ procedure TfrmNewQSO.btnPotaClick(Sender: TObject);
 // POTA button: looks the call of the Call field up in the pota.app spots; a hit fills "Comment to QSO"
 // with "<park number> <park name>" and the POTA field with the park number.
 var
-  call, json, err, txt : String;
+  call, err, txt : String;
   spot  : TPotaSpot;
-  ok, found, parsed : Boolean;
+  ok, found, fresh : Boolean;
 begin
   call := Trim(edtCall.Text);
   if call = '' then
@@ -4055,33 +4055,28 @@ begin
     exit
   end;
   found := False;
+  fresh := False;                  // a list downloaded in the last 30 s is re-used; Retry always downloads
   repeat
     Screen.Cursor := crHourGlass;
     btnPota.Enabled := False;
     try
-      ok := PotaFetchSpots(cqrini.ReadString('POTA', 'SpotUrl', C_POTA_SPOT_URL),
-                           cqrini.ReadString('Program', 'Proxy', ''),
-                           cqrini.ReadString('Program', 'Port', ''),
-                           cqrini.ReadString('Program', 'User', ''),
-                           cqrini.ReadString('Program', 'Passwd', ''),
-                           10000, json, err);
-      if ok then
-      begin
-        found := PotaFindSpot(json, call, spot, parsed);
-        if not parsed then
-        begin
-          ok := False;
-          err := 'Unexpected answer from pota.app'
-        end
-      end
+      ok := PotaLookup(cqrini.ReadString('POTA', 'SpotUrl', C_POTA_SPOT_URL),
+                       cqrini.ReadString('Program', 'Proxy', ''),
+                       cqrini.ReadString('Program', 'Port', ''),
+                       cqrini.ReadString('Program', 'User', ''),
+                       cqrini.ReadString('Program', 'Passwd', ''),
+                       call, 10000, fresh, spot, found, err)
     finally
       btnPota.Enabled := True;
       Screen.Cursor := crDefault
     end;
     if not ok then
+    begin
       if MessageDlg('POTA', 'Cannot get the spots from pota.app:' + LineEnding + err,
                     mtError, [mbRetry, mbCancel], 0) <> mrRetry then
-        exit
+        exit;
+      fresh := True
+    end
   until ok;
   if not found then
   begin
