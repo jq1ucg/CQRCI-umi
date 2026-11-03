@@ -1203,6 +1203,10 @@ type
     function WarnCheck(chk:boolean):boolean;
     function WarnEdit(chk:boolean):boolean;
     function ReadIgnoreGroup(grp:TCheckGroup):integer;
+    procedure SelectPrefPage(idx : integer);    // makes a (lazily hidden) page visible, then selects it
+
+  private
+    FLazyPages : Boolean;                       // [Program] PrefLazyPages: pages not shown yet have no Qt widgets
 
   public
     { public declarations }
@@ -1896,11 +1900,56 @@ begin
 end;
 
 procedure TfrmPreferences.FormCreate(Sender: TObject);
+var
+  i : integer;
 begin
   dmUtils.InsertQSL_S(cmbQSL_S);
   dmUtils.InsertFreq(cmbFreq);
   ActPageIdx := 0; //tabProgram
   lblExtViewErrorMsg.Caption:='';
+  // Lazy pages: LCL/Qt creates the native widgets of EVERY page (~840 widgets, ~110 ms on x86) when the form is shown,
+  // even for hidden tab sheets, but not for pages with TabVisible = False. Only the page that is shown first stays
+  // visible; the others are made visible by SelectPrefPage when the user opens them. All controls keep their values
+  // without a handle, FormShow and OK are unchanged. The tab strip cannot show hidden pages: navigation is lbPreferences.
+  FLazyPages := cqrini.ReadBool('Program', 'PrefLazyPages', True);
+  if FLazyPages then
+  begin
+    ActPageIdx := cqrini.ReadInteger('Pref', 'ActPageIdx', 0);
+    if (ActPageIdx < 0) or (ActPageIdx >= pgPreferences.PageCount) then
+      ActPageIdx := 0;
+    pgPreferences.ShowTabs := False;
+    pgPreferences.ActivePageIndex := ActPageIdx;
+    for i := 0 to pgPreferences.PageCount - 1 do
+      if i <> ActPageIdx then
+        pgPreferences.Pages[i].TabVisible := False
+  end
+end;
+
+procedure TfrmPreferences.SelectPrefPage(idx : integer);
+var
+  f1, f2, f3, was : Boolean;
+begin
+  if (idx < 0) or (idx >= pgPreferences.PageCount) then
+    exit;
+  if not pgPreferences.Pages[idx].TabVisible then
+  begin
+    // realising the page pushes the cached control values into Qt, which can fire OnChange handlers: they must neither
+    // reload lists (PrefShowing) nor leave "rig/rotator/keyer changed" behind, else OK would restart the connections
+    f1 := TRXChanged;
+    f2 := RotChanged;
+    f3 := CWKeyerChanged;
+    was := PrefShowing;
+    PrefShowing := True;
+    try
+      pgPreferences.Pages[idx].TabVisible := True
+    finally
+      PrefShowing := was;
+      TRXChanged := f1;
+      RotChanged := f2;
+      CWKeyerChanged := f3
+    end
+  end;
+  pgPreferences.ActivePageIndex := idx
 end;
 
 
@@ -1982,7 +2031,7 @@ var
     );
 
 begin
-  dmUtils.OpenInApp('file://' + dmData.HelpDir + HelpAddr[pgPreferences.TabIndex] );
+  dmUtils.OpenInApp('file://' + dmData.HelpDir + HelpAddr[pgPreferences.ActivePageIndex] );
 end;
 
 procedure TfrmPreferences.btnLoadFifthClick(Sender: TObject);
@@ -3274,7 +3323,7 @@ end;
 
 procedure TfrmPreferences.lbPreferencesClick(Sender: TObject);
 begin
-  pgPreferences.ActivePageIndex := lbPreferences.ItemIndex;
+  SelectPrefPage(lbPreferences.ItemIndex)
 end;
 
 procedure TfrmPreferences.FormShow(Sender: TObject);
@@ -3301,6 +3350,8 @@ begin
   end;
   dmData.InsertProfiles(cmbProfiles, False);
   ActPageIdx := cqrini.ReadInteger('Pref', 'ActPageIdx', 0);
+  if (ActPageIdx < 0) or (ActPageIdx >= pgPreferences.PageCount) then
+    ActPageIdx := 0;           // a bad saved value used to raise 'Index out of bounds' on the page list
 
   edtCall.Text := cqrini.ReadString('Station', 'Call', '');
   edtName.Text := cqrini.ReadString('Station', 'Name', '');
@@ -3351,7 +3402,8 @@ begin
   edtUser.Text := cqrini.ReadString('Program', 'User', '');
   edtPasswd.Text := cqrini.ReadString('Program', 'Passwd', '');
   edtOffset.Text := CurrToStr(cqrini.ReadFloat('Program', 'offset', 0));
-  pgPreferences.ActivePageIndex := cqrini.ReadInteger('Program', 'Options', 0);
+  if not FLazyPages then      // lazy pages: the page is chosen once, at the end of FormShow
+    pgPreferences.ActivePageIndex := cqrini.ReadInteger('Program', 'Options', 0);
   edtGrayLineOffset.Text := CurrToStr(cqrini.ReadFloat('Program', 'GraylineOffset', 0));
   edtGCStep.Caption :=  CurrToStr(cqrini.ReadFloat('Program', 'GraylineGCstep',0.1));
   edtGCPolarDivisor.Caption := IntToStr(cqrini.ReadInteger('Program', 'GraylineGCPolarDivisor',10));
@@ -3851,7 +3903,7 @@ begin
   cmbIfaceTypeChange(nil);
   CWKeyerChanged := False;
 
-  pgPreferences.ActivePageIndex := ActPageIdx;    //set wanted tab for showing when open. ActTab is public variable.
+  SelectPrefPage(ActPageIdx);    //set wanted tab for showing when open. ActTab is public variable.
   lbPreferences.ItemIndex := ActPageIdx;
   PrefShowing := False
 end;
