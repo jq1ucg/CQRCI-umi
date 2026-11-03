@@ -9,6 +9,8 @@
    /html                       an HTML page (200)  /gzipbad       Content-Encoding: gzip with garbage
    /mutable                    an empty list for the first request, the sample list afterwards
    /hits                       JSON counters of the requests per path
+   /sota/spots                 SOTA API spot list (api-db2.sota.org.uk/api/spots/N/all/all shape, gzip when asked)
+   /sota/deprecated            the "DEPRECATED" stub the retired SOTA endpoints answer
 
    Point the app at it with  [POTA] SpotUrl=http://127.0.0.1:8090/v1/spots  (configuration row)."""
 import sys, time, json, gzip
@@ -34,6 +36,25 @@ SAMPLE = [
      "name": "Still Active Park", "spotTime": "2026-11-03T00:30:00", "comments": "CQ POTA"},
 ]
 
+SOTA_SAMPLE = [
+    {"id": 420435, "timeStamp": "2026-11-03T03:16:54.610263Z", "activatorCallsign": "7K3LXA/1", "activatorName": "Arata",
+     "callsign": "7K3LXA", "comments": "", "frequency": 21.059, "mode": "CW", "summitCode": "JA/KN-020",
+     "summitName": "Gongendaira", "AltM": 569, "AltFt": 1867, "points": 2, "type": "NORMAL"},
+    {"id": 420433, "timeStamp": "2026-11-03T03:09:56.955660Z", "activatorCallsign": "VK3XE", "activatorName": "Alan",
+     "callsign": "VK3XE", "comments": "Qrt", "frequency": 14.309, "mode": "SSB", "summitCode": "VK3/VN-027",
+     "summitName": "Mt Gordon", "AltM": 764, "AltFt": 2507, "points": 4, "type": "QRT"},
+    {"id": 420431, "timeStamp": "2026-11-03T03:01:45.842386Z", "activatorCallsign": "VK3XE", "activatorName": "Alan",
+     "callsign": "VK3XE", "comments": "", "frequency": 14.309, "mode": "SSB", "summitCode": "VK3/VN-027",
+     "summitName": "Mt Gordon", "AltM": 764, "AltFt": 2507, "points": 4, "type": "NORMAL"},
+    {"id": 420402, "timeStamp": "2026-11-03T01:10:04.064708Z", "activatorCallsign": "JA1BJT", "activatorName": "Toshiro",
+     "callsign": "JP1XRI", "comments": None, "frequency": 430.21, "mode": "SSB", "summitCode": "JA/YN-059",
+     "summitName": "Ougiyama", "AltM": 1138, "AltFt": 3734, "points": 8, "type": None},
+]
+SOTA_DEPRECATED = [{"id": None, "userID": None, "timeStamp": "2026-11-03T02:53:54", "comments": "This API endpoint is deprecated.",
+                    "callsign": None, "associationCode": "DEPRECATED", "summitCode": "DEPRECATED",
+                    "activatorCallsign": "DEPRECATED", "activatorName": None, "frequency": "", "mode": "",
+                    "summitDetails": "DEPRECATED", "highlightColor": None}]
+
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
@@ -54,6 +75,10 @@ class H(BaseHTTPRequestHandler):
         hits[path] = hits.get(path, 0) + 1
         if path in ('/v1/spots', '/spot/activator'):
             body = self.body_json(self.server.spots)
+        elif path == '/sota/spots':
+            body = self.body_json(SOTA_SAMPLE)
+        elif path == '/sota/deprecated':
+            body = self.body_json(SOTA_DEPRECATED)
         elif path == '/mutable':
             body = self.body_json([] if hits[path] == 1 else self.server.spots)
         elif path == '/v1/notarray':

@@ -149,7 +149,7 @@ begin
   if dmData.trQ.Active then dmData.trQ.Rollback;
   dmData.Q.Close;
   if AllQSO then
-    dmData.Q.SQL.Text := 'select qsodate,time_on,callsign,freq,mode,award,qth,remarks '+
+    dmData.Q.SQL.Text := 'select qsodate,time_on,callsign,freq,mode,award,qth,remarks,sota '+
                          'from view_cqrlog_main_by_qsodate order by qsodate,time_on'
   else begin
     q := dmData.qCQRLOG.SQL.Text;
@@ -190,7 +190,8 @@ begin
         case cmbHisSota.ItemIndex of
            0 : HisSota := dmData.Q.FieldByName('award').AsString;
            1 : HisSota := dmData.Q.FieldByName('remarks').AsString;
-           2 : HisSota := dmData.Q.FieldByName('qth').AsString
+           2 : HisSota := dmData.Q.FieldByName('qth').AsString;
+           3 : HisSota := dmData.Q.FieldByName('sota').AsString   // the SOTA column of New QSO (his summit)
          end //case
       end;
 

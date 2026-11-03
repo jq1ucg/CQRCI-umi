@@ -15932,6 +15932,57 @@ object frmFilter: TfrmFilter
       TabOrder = 2
     end
   end
+  object gbSota: TGroupBox
+    AnchorSideLeft.Control = gbIota
+    AnchorSideLeft.Side = asrBottom
+    AnchorSideTop.Control = gbIota
+    Left = 812
+    Height = 128
+    Top = 376
+    Width = 154
+    BorderSpacing.Left = 6
+    Caption = ' SOTA '
+    ClientHeight = 110
+    ClientWidth = 152
+    TabOrder = 91
+    object rbExactlySota: TRadioButton
+      AnchorSideLeft.Control = edtSota
+      AnchorSideTop.Control = edtSota
+      AnchorSideTop.Side = asrBottom
+      Left = 6
+      Height = 23
+      Top = 41
+      Width = 74
+      BorderSpacing.Top = 1
+      Caption = 'Exactly'
+      TabOrder = 0
+    end
+    object rbIncludeSota: TRadioButton
+      AnchorSideLeft.Control = rbExactlySota
+      AnchorSideTop.Control = rbExactlySota
+      AnchorSideTop.Side = asrBottom
+      Left = 6
+      Height = 23
+      Top = 64
+      Width = 73
+      Caption = 'Include'
+      Checked = True
+      TabOrder = 1
+      TabStop = True
+    end
+    object edtSota: TEdit
+      AnchorSideLeft.Control = gbSota
+      AnchorSideTop.Control = gbSota
+      Left = 6
+      Height = 34
+      Top = 6
+      Width = 142
+      BorderSpacing.Left = 6
+      BorderSpacing.Top = 6
+      Hint = 'SOTA summit reference, e.g. JA/KN-020'
+      TabOrder = 2
+    end
+  end
   object gbMyLoc: TGroupBox
     AnchorSideLeft.Control = gbLoc
     AnchorSideLeft.Side = asrBottom

@@ -16993,6 +16993,18 @@ object frmPreferences: TfrmPreferences
         Caption = 'RUN / S&&P'
         TabOrder = 91
       end
+      object chkSota: TCheckBox
+        AnchorSideLeft.Control = chkLoTWQSLS
+        AnchorSideTop.Control = chkRunSp
+        AnchorSideTop.Side = asrBottom
+        Left = 308
+        Height = 23
+        Top = 474
+        Width = 118
+        BorderSpacing.Top = 3
+        Caption = 'SOTA'
+        TabOrder = 92
+      end
       object chkDistance: TCheckBox
         AnchorSideLeft.Control = chkQSL_VIA
         AnchorSideTop.Control = chkProfile

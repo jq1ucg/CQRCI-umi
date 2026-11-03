@@ -66,6 +66,11 @@ function PotaFetchSpots(const Url, ProxyHost, ProxyPort, ProxyUser, ProxyPass : 
                         TimeoutMs, MaxCacheAgeMs : Integer;
                         out Json, Err : String; out FromCache : Boolean) : Boolean;
 
+{ same, with the User-Agent chosen by the caller (the SOTA API asks for an identifiable client) }
+function PotaFetchSpotsUA(const Url, UserAgent, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
+                          TimeoutMs, MaxCacheAgeMs : Integer;
+                          out Json, Err : String; out FromCache : Boolean) : Boolean;
+
 { The whole lookup of the button: Url '' or C_POTA_SPOT_URL = /v1/spots with the /spot/activator
   fallback, any other Url is used alone. Result False = the spot list could not be obtained (Err says
   why); True = answered, Found tells whether Call has a spot. ForceFresh = ignore the cached list
@@ -87,16 +92,54 @@ implementation
 uses
   httpsend, blcksock, ssl_openssl, ssl_openssl_lib, fpjson, jsonparser, zstream, StrUtils;
 
+const
+  C_CACHE_SLOTS = 4;
+
 var
-  GCacheUrl  : String = '';
-  GCacheJson : String = '';
-  GCacheTick : QWord = 0;
+  GCacheUrl  : array[0..C_CACHE_SLOTS - 1] of String;
+  GCacheJson : array[0..C_CACHE_SLOTS - 1] of String;
+  GCacheTick : array[0..C_CACHE_SLOTS - 1] of QWord;
+  GCacheNext : Integer = 0;
 
 procedure PotaClearCache;
+var
+  i : Integer;
 begin
-  GCacheUrl := '';
-  GCacheJson := '';
-  GCacheTick := 0
+  for i := 0 to C_CACHE_SLOTS - 1 do
+  begin
+    GCacheUrl[i] := '';
+    GCacheJson[i] := '';
+    GCacheTick[i] := 0
+  end;
+  GCacheNext := 0
+end;
+
+function CacheFind(const Url : String) : Integer;
+var
+  i : Integer;
+begin
+  Result := -1;
+  for i := 0 to C_CACHE_SLOTS - 1 do
+    if (GCacheUrl[i] = Url) and (GCacheJson[i] <> '') then
+    begin
+      Result := i;
+      exit
+    end
+end;
+
+procedure CacheStore(const Url, Json : String);
+var
+  i : Integer;
+begin
+  i := CacheFind(Url);
+  if i < 0 then
+  begin
+    i := GCacheNext;
+    GCacheNext := (GCacheNext + 1) mod C_CACHE_SLOTS
+  end;
+  GCacheUrl[i] := Url;
+  GCacheJson[i] := Json;
+  GCacheTick[i] := GetTickCount64
 end;
 
 function PotaMainCall(const Call : String) : String;
@@ -376,24 +419,25 @@ begin
   end
 end;
 
-function PotaFetchSpots(const Url, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
-                        TimeoutMs, MaxCacheAgeMs : Integer;
-                        out Json, Err : String; out FromCache : Boolean) : Boolean;
+function PotaFetchSpotsUA(const Url, UserAgent, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
+                          TimeoutMs, MaxCacheAgeMs : Integer;
+                          out Json, Err : String; out FromCache : Boolean) : Boolean;
 var
   http : THTTPSend;
   n : Int64;
   raw, plain : RawByteString;
-  i : Integer;
+  i, slot : Integer;
   gz : Boolean;
 begin
   Result := False;
   FromCache := False;
   Json := '';
   Err := '';
-  if (MaxCacheAgeMs > 0) and (GCacheUrl = Url) and (GCacheJson <> '') and
-     (GetTickCount64 - GCacheTick < QWord(MaxCacheAgeMs)) then
+  slot := CacheFind(Url);
+  if (MaxCacheAgeMs > 0) and (slot >= 0) and
+     (GetTickCount64 - GCacheTick[slot] < QWord(MaxCacheAgeMs)) then
   begin
-    Json := GCacheJson;
+    Json := GCacheJson[slot];
     FromCache := True;
     Result := True;
     exit
@@ -401,7 +445,7 @@ begin
   http := THTTPSend.Create;
   try
     http.Timeout := TimeoutMs;
-    http.UserAgent := 'Mozilla/5.0 (compatible; Cqrlog)';
+    http.UserAgent := UserAgent;
     http.Headers.Add('Accept: application/json');
     http.Headers.Add('Accept-Encoding: gzip');
     http.ProxyHost := ProxyHost;
@@ -449,11 +493,15 @@ begin
     http.Free
   end;
   if Result and (MaxCacheAgeMs > 0) then
-  begin
-    GCacheUrl := Url;
-    GCacheJson := Json;
-    GCacheTick := GetTickCount64
-  end
+    CacheStore(Url, Json)
+end;
+
+function PotaFetchSpots(const Url, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
+                        TimeoutMs, MaxCacheAgeMs : Integer;
+                        out Json, Err : String; out FromCache : Boolean) : Boolean;
+begin
+  Result := PotaFetchSpotsUA(Url, 'Mozilla/5.0 (compatible; Cqrlog)', ProxyHost, ProxyPort, ProxyUser, ProxyPass,
+                             TimeoutMs, MaxCacheAgeMs, Json, Err, FromCache)
 end;
 
 function PotaLookupUrls(const Urls : array of String; const ProxyHost, ProxyPort, ProxyUser, ProxyPass,

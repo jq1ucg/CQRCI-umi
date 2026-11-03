@@ -1,6 +1,6 @@
 object frmNewQSO: TfrmNewQSO
   Left = 285
-  Height = 544
+  Height = 570
   Top = 33
   Width = 968
   HelpType = htKeyword
@@ -8,10 +8,10 @@ object frmNewQSO: TfrmNewQSO
   HorzScrollBar.Increment = 97
   HorzScrollBar.Page = 967
   VertScrollBar.Increment = 58
-  VertScrollBar.Page = 544
+  VertScrollBar.Page = 570
   AutoScroll = True
   Caption = 'New QSO ... (Cqrlog_Improved for Linux)'
-  ClientHeight = 544
+  ClientHeight = 570
   ClientWidth = 968
   Constraints.MinHeight = 200
   Constraints.MinWidth = 420
@@ -16175,7 +16175,7 @@ object frmNewQSO: TfrmNewQSO
       Action = acRefreshTime
       Anchors = [akLeft, akBottom]
       AutoSize = True
-      BorderSpacing.Bottom = 1
+      BorderSpacing.Bottom = 27
       Images = imgMain
       ImageIndex = 15
       ShowHint = True
@@ -16193,7 +16193,7 @@ object frmNewQSO: TfrmNewQSO
       Width = 26
       Anchors = [akLeft, akBottom]
       AutoSize = True
-      BorderSpacing.Bottom = 1
+      BorderSpacing.Bottom = 27
       Caption = #8644
       ShowHint = True
       ParentShowHint = False
@@ -16303,6 +16303,42 @@ object frmNewQSO: TfrmNewQSO
       ParentShowHint = False
       ShowHint = True
       TabOrder = 90
+    end
+    object btnSota: TSpeedButton
+      AnchorSideLeft.Control = pnlOffline
+      AnchorSideTop.Control = edtSota
+      AnchorSideTop.Side = asrCenter
+      Left = 13
+      Height = 23
+      Hint = 'Look the call up in the SOTA spots (latest 30): summit and details to Comment to QSO, summit reference to SOTA'
+      Top = 393
+      Width = 33
+      Caption = 'SOTA'
+      Font.Height = -11
+      OnClick = btnSotaClick
+      ParentFont = False
+      ParentShowHint = False
+      ShowHint = True
+    end
+    object edtSota: TEdit
+      AnchorSideLeft.Control = btnSota
+      AnchorSideLeft.Side = asrBottom
+      AnchorSideTop.Control = edtPota
+      AnchorSideTop.Side = asrBottom
+      AnchorSideRight.Control = pnlOffline
+      AnchorSideRight.Side = asrBottom
+      Left = 51
+      Height = 23
+      Top = 393
+      Width = 184
+      Anchors = [akTop, akLeft, akRight]
+      BorderSpacing.Left = 5
+      BorderSpacing.Top = 2
+      Hint = 'SOTA summit reference of contacted station, e.g. JA/KN-020'
+      MaxLength = 100
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 91
     end
     object lblDateformat: TLabel
       AnchorSideLeft.Control = edtDate

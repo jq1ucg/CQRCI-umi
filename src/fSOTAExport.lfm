@@ -15104,6 +15104,7 @@ object frmSOTAExport: TfrmSOTAExport
         'award'
         'comment'
         'qth'
+        'SOTA column'
       )
       Style = csDropDownList
       TabOrder = 5

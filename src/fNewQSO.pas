@@ -139,6 +139,7 @@ type
     edtMyRST: TEdit;
     edtName: TEdit;
     edtPota: TEdit;
+    edtSota: TEdit;
     edtPWR: TEdit;
     edtQSL_VIA: TEdit;
     edtQTH: TEdit;
@@ -162,6 +163,7 @@ type
     lblCommentToCallsign: TLabel;
     lblCommentToQSO: TLabel;
     btnPota: TSpeedButton;
+    btnSota: TSpeedButton;
     lblCont: TLabel;
     lblContCaption: TLabel;
     lblContestExchangeMessageReceived: TLabel;
@@ -579,6 +581,7 @@ type
     procedure edtQTHKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure edtRemQSOKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure btnPotaClick(Sender: TObject);
+    procedure btnSotaClick(Sender: TObject);
     procedure ModifyTimeFormat( var time:string);
     procedure edtStartTimeExit(Sender: TObject);
     procedure edtStartTimeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -861,7 +864,7 @@ uses dUtils, fChangeLocator, fChangeOperator, dDXCC, dDXCluster, dData, fMain, f
      fQSLViewer, fCWKeys, uMyIni, fDBConnect, fAbout, uVersion, fChangelog,
      fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fException, fCommentToCall,
      fRemind, fContest, fXfldigi, dMembership, dSatellite, fCountyStat,fFreq,
-     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport, uPotaSpot;
+     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport, uPotaSpot, uSotaSpot;
 
 function CleanStr(const S: string): string;
 var
@@ -1556,6 +1559,14 @@ begin
   sbNewQSO.Panels[4].Width :=  50;
 
   dmUtils.LoadWindowPos(Self);
+  // The SOTA row (build 59) made the form 26 px taller. A window height saved by an older build is restored as it was
+  // and the top grid would be squeezed, so grow it once. A first run (no saved height) already has the new default height.
+  if (WindowState = wsNormal) and (not cqrini.ReadBool('NewQSO','SotaRowHeight',False)) then
+  begin
+    if cqrini.ReadInteger(Name, 'Height', 0, cqrini.LocalOnly('WindowSize')) > 0 then
+      Height := Height + 26;
+    cqrini.WriteBool('NewQSO','SotaRowHeight',True)
+  end;
 
   UseSpaceBar := cqrini.ReadBool('NewQSO','UseSpaceBar',False);
   dbgrdQSOBefore.Visible := cqrini.ReadBool('NewQSO','ShowGrd',True);
@@ -3401,6 +3412,7 @@ begin
                    edtCounty.Text,
                    edtAward.Text,
                    edtPota.Text,
+                   edtSota.Text,
                    edtRemQSO.Text,
                    adif,
                    idcall,
@@ -3495,6 +3507,7 @@ begin
                    edtCounty.Text,
                    edtAward.Text,
                    edtPota.Text,
+                   edtSota.Text,
                    edtRemQSO.Text,
                    adif,
                    idcall,
@@ -4086,6 +4099,56 @@ begin
   txt := PotaCommentText(spot);
   edtRemQSO.Text := UTF8Copy(txt, 1, edtRemQSO.MaxLength);
   edtPota.Text := spot.Reference
+end;
+
+procedure TfrmNewQSO.btnSotaClick(Sender: TObject);
+// SOTA button: looks the call of the Call field up in the latest SOTA spots; a hit fills "Comment to QSO" with the spot text
+// ("JA/KN-020, Gongendaira - 569m") and the SOTA field with the summit reference ("JA/KN-020").
+// The SOTA API is asked ONLY here (no polling), the list is kept for 30 s (terms of service: reasonable usage).
+var
+  call, err, txt : String;
+  spot  : TSotaSpot;
+  ok, found, fresh : Boolean;
+begin
+  call := Trim(edtCall.Text);
+  if call = '' then
+  begin
+    Application.MessageBox('Please enter a callsign first.', 'SOTA', mb_ok + mb_IconInformation);
+    exit
+  end;
+  found := False;
+  fresh := False;                  // a list downloaded in the last 30 s is re-used; Retry always downloads
+  repeat
+    Screen.Cursor := crHourGlass;
+    btnSota.Enabled := False;
+    try
+      ok := SotaLookup(cqrini.ReadString('SOTA', 'SpotUrl', C_SOTA_SPOT_URL),
+                       'CQRLOG_Improved/' + cVERSION,
+                       cqrini.ReadString('Program', 'Proxy', ''),
+                       cqrini.ReadString('Program', 'Port', ''),
+                       cqrini.ReadString('Program', 'User', ''),
+                       cqrini.ReadString('Program', 'Passwd', ''),
+                       call, 10000, fresh, spot, found, err)
+    finally
+      btnSota.Enabled := True;
+      Screen.Cursor := crDefault
+    end;
+    if not ok then
+    begin
+      if MessageDlg('SOTA', 'Cannot get the spots from the SOTA API:' + LineEnding + err,
+                    mtError, [mbRetry, mbCancel], 0) <> mrRetry then
+        exit;
+      fresh := True
+    end
+  until ok;
+  if not found then
+  begin
+    Application.MessageBox(PChar('No SOTA spot found for ' + call + '.'), 'SOTA', mb_ok + mb_IconInformation);
+    exit
+  end;
+  txt := SotaCommentText(spot);
+  edtRemQSO.Text := UTF8Copy(txt, 1, edtRemQSO.MaxLength);
+  edtSota.Text := spot.SummitCode
 end;
 
 procedure TfrmNewQSO.edtRemQSOKeyDown(Sender: TObject; var Key: Word;
@@ -7225,6 +7288,7 @@ begin
     idcall            := dmData.qQSOBefore.FieldByName('idcall').AsString;
     edtAward.Text     := Trim(dmData.qQSOBefore.FieldByName('award').AsString);
     edtPota.Text      := Trim(dmData.qQSOBefore.FieldByName('pota').AsString);
+    edtSota.Text      := Trim(dmData.qQSOBefore.FieldByName('sota').AsString);
     edtState.Text     := Trim(dmData.qQSOBefore.FieldByName('state').AsString);
     edtDOK.Text       := Trim(dmData.qQSOBefore.FieldByName('dok').AsString);
     lotw_qslr         := dmData.qQSOBefore.FieldByName('lotw_qslr').AsString;
@@ -7283,6 +7347,7 @@ begin
     idcall            := dmData.qCQRLOG.FieldByName('idcall').AsString;
     edtAward.Text     := dmData.qCQRLOG.FieldByName('award').AsString;
     edtPota.Text      := dmData.qCQRLOG.FieldByName('pota').AsString;
+    edtSota.Text      := dmData.qCQRLOG.FieldByName('sota').AsString;
     edtState.Text     := dmData.qCQRLOG.FieldByName('state').AsString;
     edtDOK.Text       := dmData.qCQRLOG.FieldByName('dok').AsString;
     lotw_qslr         := dmData.qCQRLOG.FieldByName('lotw_qslr').AsString;
