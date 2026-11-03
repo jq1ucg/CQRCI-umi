@@ -16268,21 +16268,24 @@ object frmNewQSO: TfrmNewQSO
         OnChange = cbOfflineChange
       end
     end
-    object lblPota: TLabel
+    object btnPota: TSpeedButton
       AnchorSideLeft.Control = pnlOffline
-      AnchorSideTop.Control = pnlOffline
-      AnchorSideTop.Side = asrBottom
+      AnchorSideTop.Control = edtPota
+      AnchorSideTop.Side = asrCenter
       Left = 13
-      Height = 17
-      Top = 368
+      Height = 23
+      Hint = 'Look the call up in the pota.app spots: park number and name to Comment to QSO, park number to POTA'
+      Top = 367
       Width = 33
-      BorderSpacing.Top = 1
       Caption = 'POTA'
-      FocusControl = edtPota
+      Font.Height = -11
+      OnClick = btnPotaClick
       ParentFont = False
+      ParentShowHint = False
+      ShowHint = True
     end
     object edtPota: TEdit
-      AnchorSideLeft.Control = lblPota
+      AnchorSideLeft.Control = btnPota
       AnchorSideLeft.Side = asrBottom
       AnchorSideTop.Control = pnlOffline
       AnchorSideTop.Side = asrBottom

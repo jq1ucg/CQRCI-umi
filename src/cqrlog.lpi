@@ -101,7 +101,7 @@
         <MinVersion Major="1" Minor="2" Release="1" Valid="True"/>
       </Item10>
     </RequiredPackages>
-    <Units Count="128">
+    <Units Count="129">
       <Unit0>
         <Filename Value="cqrlog.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -949,6 +949,10 @@
         <Filename Value="uRbnLink.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit127>
+      <Unit128>
+        <Filename Value="uPotaSpot.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit128>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

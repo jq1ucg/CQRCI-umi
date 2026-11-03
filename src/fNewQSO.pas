@@ -161,7 +161,7 @@ type
     lblCallbookInformation: TLabel;
     lblCommentToCallsign: TLabel;
     lblCommentToQSO: TLabel;
-    lblPota: TLabel;
+    btnPota: TSpeedButton;
     lblCont: TLabel;
     lblContCaption: TLabel;
     lblContestExchangeMessageReceived: TLabel;
@@ -578,6 +578,7 @@ type
     procedure edtQTHExit(Sender: TObject);
     procedure edtQTHKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure edtRemQSOKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
+    procedure btnPotaClick(Sender: TObject);
     procedure ModifyTimeFormat( var time:string);
     procedure edtStartTimeExit(Sender: TObject);
     procedure edtStartTimeKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -860,7 +861,7 @@ uses dUtils, fChangeLocator, fChangeOperator, dDXCC, dDXCluster, dData, fMain, f
      fQSLViewer, fCWKeys, uMyIni, fDBConnect, fAbout, uVersion, fChangelog,
      fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fException, fCommentToCall,
      fRemind, fContest, fXfldigi, dMembership, dSatellite, fCountyStat,fFreq,
-     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport;
+     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport, uPotaSpot;
 
 function CleanStr(const S: string): string;
 var
@@ -4039,6 +4040,59 @@ begin
                  end;
    end;
 end;
+procedure TfrmNewQSO.btnPotaClick(Sender: TObject);
+// POTA button: looks the call of the Call field up in the pota.app spots; a hit fills "Comment to QSO"
+// with "<park number> <park name>" and the POTA field with the park number.
+var
+  call, json, err, txt : String;
+  spot  : TPotaSpot;
+  ok, found, parsed : Boolean;
+begin
+  call := Trim(edtCall.Text);
+  if call = '' then
+  begin
+    Application.MessageBox('Please enter a callsign first.', 'POTA', mb_ok + mb_IconInformation);
+    exit
+  end;
+  found := False;
+  repeat
+    Screen.Cursor := crHourGlass;
+    btnPota.Enabled := False;
+    try
+      ok := PotaFetchSpots(cqrini.ReadString('POTA', 'SpotUrl', C_POTA_SPOT_URL),
+                           cqrini.ReadString('Program', 'Proxy', ''),
+                           cqrini.ReadString('Program', 'Port', ''),
+                           cqrini.ReadString('Program', 'User', ''),
+                           cqrini.ReadString('Program', 'Passwd', ''),
+                           10000, json, err);
+      if ok then
+      begin
+        found := PotaFindSpot(json, call, spot, parsed);
+        if not parsed then
+        begin
+          ok := False;
+          err := 'Unexpected answer from pota.app'
+        end
+      end
+    finally
+      btnPota.Enabled := True;
+      Screen.Cursor := crDefault
+    end;
+    if not ok then
+      if MessageDlg('POTA', 'Cannot get the spots from pota.app:' + LineEnding + err,
+                    mtError, [mbRetry, mbCancel], 0) <> mrRetry then
+        exit
+  until ok;
+  if not found then
+  begin
+    Application.MessageBox(PChar('No POTA spot found for ' + call + '.'), 'POTA', mb_ok + mb_IconInformation);
+    exit
+  end;
+  txt := PotaCommentText(spot);
+  edtRemQSO.Text := UTF8Copy(txt, 1, edtRemQSO.MaxLength);
+  edtPota.Text := spot.Reference
+end;
+
 procedure TfrmNewQSO.edtRemQSOKeyDown(Sender: TObject; var Key: Word;
   Shift: TShiftState);
 begin
