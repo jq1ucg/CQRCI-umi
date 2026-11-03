@@ -1085,6 +1085,7 @@ begin
         Application.ProcessMessages
     end
   finally
+    dmData.InvalidateCountCache;   //qsl_via can be part of a filter
     dmData.qCQRLOG.EnableControls
   end;
   Close
@@ -1358,6 +1359,7 @@ begin
         end;
     end
   finally
+    dmData.InvalidateCountCache;   //eqsl_qsl_rcvd changed: confirmed DXCC count / filters
     l.Free;
     if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) then
       dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
@@ -1408,6 +1410,8 @@ begin
       dmData.trQ.Rollback
     else
       dmData.trQ.Commit;
+    dmData.InvalidateCountCache;   //rows were deleted / re-inserted
+    dmData.ClearRbnMonCache;
 
     lblComment.Caption := 'Done ...';
     Application.ProcessMessages;

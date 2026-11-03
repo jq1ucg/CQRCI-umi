@@ -883,6 +883,7 @@ begin
     closeFile(textFileIn);
     if not err then
       tr.Commit;
+    dmData.InvalidateCountCache;   //QSOs were inserted (also when the import stopped half way)
     dt := dt - now;
     DecodeTime(dt,hh,m,s,ms);
     if LocalDbg then WriteLn('It takes about ',m,' minutes and ',s,' seconds ',ms,' milliseconds');

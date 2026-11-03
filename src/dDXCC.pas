@@ -187,15 +187,17 @@ begin
   dmData.Q.Close;
   if dmData.trQ.Active then
     dmData.trQ.Rollback;
+  // count(distinct adif) == count(*) of "select distinct adif": `adif <> 0` (and the NOT IN list) is
+  // never true for a NULL adif, so no NULL value can be dropped by count(distinct)
   if ShowDel then
-    Q.SQL.Text := 'select count(*) from (select distinct adif from cqrlog_main where adif <> 0) as foo '
+    Q.SQL.Text := 'select count(distinct adif) from cqrlog_main where adif <> 0'
   else begin
     tmp := GetDelDXCCAdifList;
     if tmp <> '' then
-      Q.SQL.Text := 'select count(*) from (select distinct adif from cqrlog_main'+
-                    ' where adif <> 0 and '+tmp+') as foo '
+      Q.SQL.Text := 'select count(distinct adif) from cqrlog_main'+
+                    ' where adif <> 0 and '+tmp
     else
-      Q.SQL.Text := 'select count(*) from (select distinct adif from cqrlog_main where adif <> 0) as foo '
+      Q.SQL.Text := 'select count(distinct adif) from cqrlog_main where adif <> 0'
   end;
 
 
@@ -232,8 +234,9 @@ begin
   Q.Close;
   if trQ.Active then
         trQ.Rollback;
-  Q.SQL.Text := 'select count(*) from (select distinct dxcc_id.dxcc_ref from dxcc_id left join cqrlog_main on '+
-                'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and '+where+') as foo';
+  // count(distinct dxcc_ref) == count(*) of "select distinct dxcc_ref": dxcc_id.dxcc_ref is NOT NULL
+  Q.SQL.Text := 'select count(distinct dxcc_id.dxcc_ref) from dxcc_id left join cqrlog_main on '+
+                'dxcc_id.adif = cqrlog_main.adif WHERE cqrlog_main.adif<>0 and '+where;
 
   //Q.SQL.Text := 'SELECT COUNT(DISTINCT dxcc_ref) FROM view_cqrlog_main_by_qsodate WHERE '+where;
   trQ.StartTransaction;
@@ -790,6 +793,7 @@ procedure TdmDXCC.LoadDXCCRefArray;
 var
   adif : Integer;
 begin
+  dmData.InvalidateCountCache;   //DXCCDelArray (deleted entities) is rebuilt below
   if trQ.Active then
     trQ.Rollback;
   Q.SQL.Text := 'SELECT * FROM cqrlog_common.dxcc_ref ORDER BY ADIF';

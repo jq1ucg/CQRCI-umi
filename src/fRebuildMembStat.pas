@@ -213,6 +213,7 @@ begin
     Cursor := crDefault;
     if not e then
       dmData.trQ.Commit;
+    dmData.InvalidateCountCache;   //club_nr / store fields can be part of a filter
 
     if chkIgnoreChanges.Checked and dmLogUpload.LogUploadEnabled then
       dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending

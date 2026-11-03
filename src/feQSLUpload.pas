@@ -430,6 +430,7 @@ begin
           dmData.Q.Next
         end
       finally
+        dmData.InvalidateCountCache;   //eqsl_qsl_sent can be part of a filter
         dmData.Q.Close();
         dmData.trQ1.Commit;
         dmData.trQ.Rollback;

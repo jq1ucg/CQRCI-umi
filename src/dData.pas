@@ -198,6 +198,12 @@ type
     FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
     FRbnWorked      : TRbnWorkedIndex;   //per entity/band/mode summary of the log, see LoadRbnWorked
     FRbnWorkedValid : Boolean;
+    FDataGen : Cardinal;
+    // result cache of the QSO list header numbers (QSO count, DXCC counts, distance sum), see InvalidateCountCache
+    FCntQsoOk, FCntDxccOk, FCntCmfOk, FCntDistOk : Boolean;
+    FCntQsoKey, FCntDxccKey, FCntCmfKey, FCntDistKey : String;
+    FCntQso, FCntDxcc, FCntCmf, FCntLongest, FCntLocCount : Integer;
+    FCntDistSum : Int64;
     FRbnBatch       : Boolean;           //RbnBatchBegin..End: the RBN monitor's queries share one transaction
     FIsCallWorkedInContestCache : TIsCallInLogRCache; // same String->Boolean shape, reused for the Band Map contest-worked check
 
@@ -303,6 +309,12 @@ type
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
     procedure ClearRbnMonCache;          //public: QSO saved/edited/deleted, import, log switch
+    function  DataGeneration : Cardinal; //counts every InvalidateCountCache call: changes whenever QSO/DXCC data may have changed
+    procedure InvalidateCountCache;      //public: anything that can change cqrlog_main / the DXCC tables, see QSOCountCached
+    function  QSOCountCached : Integer;  //same value as GetQSOCount, cached per log/filter
+    procedure QSODistanceSumCached(var SumDist:int64;var LongestDist:integer;var MainLocCount:Integer);
+    function  DXCCCountCached : Integer; //same value as dmDXCC.DXCCCount
+    function  DXCCCmfCountCached : Integer;
     procedure ClearContestWorkedCache;   //public: the contest window calls it after fixing "Dupe check from"
     function  OpenConnections(host,port,user,pass : String) : Boolean;
     function  EnsureUtf8mb4(const db : String) : Boolean;
@@ -352,7 +364,7 @@ type
     procedure DoAfterImport;
     procedure InsertProfiles(cmbProfile : TComboBox; ShowAll : Boolean);
     procedure InsertProfiles(cmbProfile : TComboBox; ShowAll,loc,qth,rig : Boolean); overload;
-    procedure RefreshMainDatabase(id : Integer = 0);
+    procedure RefreshMainDatabase(id : Integer = 0; ACountLater : Boolean = False);
     procedure LoadClubsSettings;
     procedure LoadZipSettings;
     procedure CheckForDatabases;
@@ -415,6 +427,14 @@ implementation
 
 uses dUtils, dDXCC, fMain, fWorking, fUpgrade, fImportProgress, fNewQSO, dDXCluster, uMyIni,
      fTRXControl, fRotControl, uVersion, dLogUpload, fDbError, dMembership, fBandMap, fContest;
+
+const
+  // Secondary indexes on cqrlog_main for the IOTA / WAZ / ITU look-ups (GetIOTAInfoIndex: iota = X [and qsl_r];
+  // GetWAZInfoIndex / GetITUInfoIndex: waz|itu = N [and band = B]; IOTA statistic: iota like 'XX-%').
+  // Created idempotently in OpenDatabase, dropped / re-created around an ADIF import (PrepareImport / DoAfterImport).
+  C_ZONE_IDX_COUNT = 3;
+  C_ZONE_IDX_NAMES : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz_band', 'itu_band');
+  C_ZONE_IDX_COLS  : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz,band', 'itu,band');
 
 procedure TdmData.CheckForDatabases;
 var
@@ -1045,6 +1065,8 @@ var
   i_title: Integer;
   S_title: String;
   NeedIgnoreLog, NeedIdxCsb, NeedRunSp, NeedSota : Boolean;
+  iZoneIdx : Integer;
+  NeedZoneIdx : Boolean;
 begin
   //Must run BEFORE cqrini is freed: the confirmation dialog lets the event loop (timers of other forms) run.
   //Makes sure the shared and the opened log database can store all of UTF-8 (utf8mb4_bin); asks and backs up first.
@@ -1056,6 +1078,7 @@ begin
   EnsureUtf8mb4(GetProperDBName(nr));
 
   fDBName := GetProperDBName(nr);
+  InvalidateCountCache;     //another log (or the same one re-read): the header numbers are recomputed
 
   if trQ.Active then
     trQ.Rollback;
@@ -1280,6 +1303,35 @@ begin
     begin
       if trQ.Active then trQ.Rollback;
       Writeln('Could not check/add index callsign_qsodate_band: ',E.Message)
+    end
+  end;
+
+  // Indexes for the IOTA / WAZ / ITU look-ups (see C_ZONE_IDX_NAMES); same idempotent information_schema check, no db_version step.
+  for iZoneIdx := 0 to C_ZONE_IDX_COUNT-1 do
+  try
+    trQ.StartTransaction;
+    try
+      Q.SQL.Text := 'select count(*) from information_schema.statistics where table_schema='+QuotedStr(fDBName)+
+                    ' and table_name=''cqrlog_main'' and index_name='+QuotedStr(C_ZONE_IDX_NAMES[iZoneIdx]);
+      Q.Open;
+      NeedZoneIdx := Q.Fields[0].AsInteger = 0;
+      Q.Close
+    finally
+      trQ.Rollback
+    end;
+    if NeedZoneIdx then
+    begin
+      trQ.StartTransaction;
+      Q.SQL.Text := 'CREATE INDEX IF NOT EXISTS '+C_ZONE_IDX_NAMES[iZoneIdx]+' ON cqrlog_main('+C_ZONE_IDX_COLS[iZoneIdx]+')';
+      if fDebugLevel>=1 then Writeln(Q.SQL.Text);
+      Q.ExecSQL;
+      trQ.Commit
+    end
+  except
+    on E : Exception do
+    begin
+      if trQ.Active then trQ.Rollback;
+      Writeln('Could not check/add index ',C_ZONE_IDX_NAMES[iZoneIdx],': ',E.Message)
     end
   end;
 
@@ -2159,6 +2211,8 @@ begin
 end;
 
 procedure TdmData.PrepareImport;
+var
+  i : Integer;
 begin
   if dmData.trQ.Active then
     dmData.trQ.Rollback;
@@ -2179,6 +2233,11 @@ begin
   dmData.Q.ExecSQL;
   dmData.Q.SQL.Text := 'DROP INDEX IF EXISTS callsign_qsodate_band ON cqrlog_main';
   dmData.Q.ExecSQL;
+  for i := 0 to C_ZONE_IDX_COUNT-1 do
+  begin
+    dmData.Q.SQL.Text := 'DROP INDEX IF EXISTS ' + C_ZONE_IDX_NAMES[i] + ' ON cqrlog_main';
+    dmData.Q.ExecSQL
+  end;
   {
   dmData.Q.SQL.Text := 'DROP INDEX club_nr1 ON cqrlog_main';
   dmData.Q.ExecSQL;
@@ -2195,6 +2254,8 @@ begin
 end;
 
 procedure TdmData.DoAfterImport;
+var
+  i : Integer;
 begin
   ClearRbnMonCache;
   if dmData.trQ.Active then
@@ -2216,6 +2277,11 @@ begin
   dmData.Q.ExecSQL;
   dmData.Q.SQL.Text := 'CREATE INDEX IF NOT EXISTS callsign_qsodate_band ON cqrlog_main(callsign,qsodate,band);';
   dmData.Q.ExecSQL;
+  for i := 0 to C_ZONE_IDX_COUNT-1 do
+  begin
+    dmData.Q.SQL.Text := 'CREATE INDEX IF NOT EXISTS ' + C_ZONE_IDX_NAMES[i] + ' ON cqrlog_main(' + C_ZONE_IDX_COLS[i] + ')';
+    dmData.Q.ExecSQL
+  end;
   {
   dmData.Q.SQL.Text := 'CREATE INDEX club_nr1 ON cqrlog_main(club_nr1);';
   dmData.Q.ExecSQL;
@@ -2509,11 +2575,12 @@ begin
   trQ.Commit
 end;
 
-procedure TdmData.RefreshMainDatabase(id : Integer = 0);
+procedure TdmData.RefreshMainDatabase(id : Integer = 0; ACountLater : Boolean = False);
 begin
   with TfrmWorking.Create(frmMain) do
   try
     idx := id;
+    CountLater := ACountLater;
     ShowModal
   finally
     Free
@@ -3177,7 +3244,11 @@ begin
 end;
 
 function TdmData.GetQSOCount : Integer;
+var
+  sel  : String;
+  Done : Boolean = False;
 begin
+  Result := 0;
   Q.Close;
   if trQ.Active then
     trQ.RollBack;
@@ -3185,15 +3256,40 @@ begin
   if IsFilter then
   begin
     Q.SQL.Text := dmData.qCQRLOG.SQL.Text;
-    trQ.StartTransaction;
-    try
-      Q.Open;
-      Q.Last;
-      Result := dmData.Q.RecordCount
-      //Q.First;
-    finally
-      Q.Close;
-      trQ.RollBack
+    sel := Trim(Q.SQL.Text);
+    // let the server count the rows instead of fetching all of them: the number of rows of
+    // "select count(*) from (<filter select>)" is the number of rows of the filter select.
+    // Only for a single plain SELECT (no ';'); anything else, or any error, uses the old way.
+    if (UpperCase(Copy(sel,1,6)) = 'SELECT') and (Pos(';',sel) = 0) then
+    begin
+      Q.SQL.Text := 'select count(*) from (' + sel + ') as foo';
+      trQ.StartTransaction;
+      try
+        try
+          Q.Open;
+          Result := Q.Fields[0].AsInteger;
+          Done   := True
+        except
+          Done := False
+        end
+      finally
+        Q.Close;
+        trQ.RollBack
+      end
+    end;
+    if not Done then
+    begin
+      Q.SQL.Text := dmData.qCQRLOG.SQL.Text;
+      trQ.StartTransaction;
+      try
+        Q.Open;
+        Q.Last;
+        Result := dmData.Q.RecordCount
+        //Q.First;
+      finally
+        Q.Close;
+        trQ.RollBack
+      end
     end
   end
   else begin
@@ -3214,6 +3310,7 @@ var
   lQ  : TSQLQuery;
   lTr : TSQLTransaction;
 begin
+  InvalidateCountCache;
   Q.Close;
   lQ  := TSQLQuery.Create(nil);
   lTr := TSQLTransaction.Create(nil);
@@ -3271,6 +3368,7 @@ begin
      end;
     lTr.Commit
   finally
+    InvalidateCountCache;
     lQ.Close;
     FreeAndNil(lQ);
     FreeAndNil(lTr)
@@ -4505,6 +4603,7 @@ begin
   finally
     if trQ1.Active then
       trQ1.Commit;
+    InvalidateCountCache;     //upload flags can be part of a filter
     Q.Close
   end
 end;
@@ -4524,6 +4623,7 @@ begin
   finally
     if trQ1.Active then
       trQ1.Commit;
+    InvalidateCountCache;     //upload flags can be part of a filter
     Q.Close
   end
 end;
@@ -4667,6 +4767,7 @@ begin
   end;
   finally
 
+    InvalidateCountCache;     //upload flags can be part of a filter
     if dmLogUpload.LogUploadEnabled then
       dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
     t.Free;
@@ -4697,6 +4798,7 @@ begin
       Writeln(E.Message);
   end;
   finally
+    InvalidateCountCache;     //upload flags can be part of a filter
     if dmLogUpload.LogUploadEnabled then
       dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
     t.Free;
@@ -4714,6 +4816,92 @@ begin
   if Assigned(FRbnWorked) then
     FRbnWorked.Clear;
   FRbnWorkedValid := False;   //filled again by the next look-up (one query)
+  InvalidateCountCache;       //called at the same events (QSO saved/edited/deleted/imported, log switch)
+end;
+
+function TdmData.DataGeneration : Cardinal;
+begin
+  Result := FDataGen
+end;
+
+procedure TdmData.InvalidateCountCache;
+begin
+  Inc(FDataGen);
+  FCntQsoOk  := False;
+  FCntDxccOk := False;
+  FCntCmfOk  := False;
+  FCntDistOk := False
+end;
+
+function TdmData.QSOCountCached : Integer;
+var
+  key : String;
+begin
+  // a filter changes the number, so the filter SQL is part of the key
+  if IsFilter then
+    key := 'F|' + qCQRLOG.SQL.Text
+  else
+    key := 'N';
+  if not (FCntQsoOk and (FCntQsoKey = key)) then
+  begin
+    FCntQso    := GetQSOCount;
+    FCntQsoKey := key;
+    FCntQsoOk  := True
+  end;
+  Result := FCntQso
+end;
+
+procedure TdmData.QSODistanceSumCached(var SumDist:int64;var LongestDist:integer;var MainLocCount:Integer);
+var
+  key : String;
+begin
+  if IsFilter then
+    key := 'F|' + qCQRLOG.SQL.Text
+  else
+    key := 'N';
+  if not (FCntDistOk and (FCntDistKey = key)) then
+  begin
+    GetQSODistanceSum(FCntDistSum,FCntLongest,FCntLocCount);
+    FCntDistKey := key;
+    FCntDistOk  := True
+  end;
+  SumDist      := FCntDistSum;
+  LongestDist  := FCntLongest;
+  MainLocCount := FCntLocCount
+end;
+
+function TdmData.DXCCCountCached : Integer;
+var
+  key : String;
+begin
+  // same inputs as TdmDXCC.DXCCCount: ShowDeleted and (when deleted ones are hidden) the deleted-DXCC list
+  if cqrini.ReadBool('Program','ShowDeleted',False) then
+    key := 'D'
+  else
+    key := 'H|' + dmDXCC.GetDelDXCCAdifList;
+  if not (FCntDxccOk and (FCntDxccKey = key)) then
+  begin
+    FCntDxcc    := dmDXCC.DXCCCount;
+    FCntDxccKey := key;
+    FCntDxccOk  := True
+  end;
+  Result := FCntDxcc
+end;
+
+function TdmData.DXCCCmfCountCached : Integer;
+var
+  key : String;
+begin
+  // same inputs as TdmDXCC.DXCCCmfCount
+  key := BoolToStr(cqrini.ReadBool('Program','ShowDeleted',False),'1','0') +
+         BoolToStr(cqrini.ReadBool('LoTW','IncLoTWDXCC',False),'1','0');
+  if not (FCntCmfOk and (FCntCmfKey = key)) then
+  begin
+    FCntCmf    := dmDXCC.DXCCCmfCount;
+    FCntCmfKey := key;
+    FCntCmfOk  := True
+  end;
+  Result := FCntCmf
 end;
 
 procedure TdmData.ClearContestWorkedCache;

@@ -309,6 +309,7 @@ var
           qU.ExecSQL;
           trQ1.Commit;
           trQ1.Rollback;
+          dmData.InvalidateCountCache;   //loc / name ... changed (distance sum, filters); only sets flags, safe from this thread
         except
           on E: Exception do
             ShowMessage( 'Error: '+ E.ClassName + #13#10 + E.Message );
@@ -390,6 +391,7 @@ begin
     qIter.Free; qW.Free; qU.Free;
     trIter.Free; trQ.Free; trQ1.Free;
     Con.Free;
+    dmData.InvalidateCountCache;   //closes the window between a main-thread recompute and the last update
     c_running := False
   end
 end;

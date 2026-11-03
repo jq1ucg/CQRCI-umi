@@ -189,6 +189,7 @@ begin
         Remarks,
         ProfileVisible
       );
+      dmData.InvalidateCountCache;   //the profile number of QSOs may have been renamed (filters)
 
       Profile := edtProfNr.Text
     end

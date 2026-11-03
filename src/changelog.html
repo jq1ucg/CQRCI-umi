@@ -12,7 +12,14 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzk</li><ul>
+    <li>(143)zzm</li><ul>
+    <li>New QSO:Speed/Fix: the DXCC statistic grid is no longer rebuilt (one query) every time the Call/State field is left while the DXCC is the same; the intended "unchanged, skip" check never worked because the remembered DXCC was passed by value. The grid is rebuilt again as soon as any QSO/DXCC data changed in the program, the LoTW option or the dots-instead-of-spaces option changed, or the form was cleared.</li>
+    </ul>    <li>(143)zzl</li><ul>
+    <li>QSO list / New QSO:Speed: the header numbers of the QSO list (QSO in log, DXCC, DXCC confirmed, distance sum) are cached and recalculated only after something changed (save, edit, delete, QSL marking, import, DXCC/LoTW/eQSL changes, log switch); the DXCC queries use a single count(distinct ...) and the filtered QSO count is done by the server. Opening the QSO list runs the count block once instead of twice.</li>
+    <li>Edit QSO:Speed: saving an edited QSO reloads the QSO list once (was 2-3 times) and counts once (was 4 times); on a 100 000 QSO log 1.5 s before. Edit QSO from the QSO list no longer runs the recent-QSOs query of the New QSO grid first when the grid is already initialised, and one repeated IOTA/WAZ/ITU info calculation was removed.</li>
+    <li>QSO list / New QSO:Speed: the column table of the QSO list is looked up instead of a long if-chain, the post-show work (counts, auto size) is queued once, the New QSO grid column matching is about 9 times faster.</li>
+    <li>Log:Speed: new indexes iota, waz_band and itu_band on cqrlog_main (added to existing logs at the first start, dropped/re-created around the ADIF import like the other indexes) make the New WAZ/ITU/IOTA checks fast on big logs.</li>
+    </ul>    <li>(143)zzk</li><ul>
     <li>QSO list / New QSO:Fix: the saved column order and widths of a grid were erased when the program ended (or ESC was pressed twice in New QSO) in a session in which that grid had not been shown yet, e.g. the recent QSOs grid of New QSO when nothing had been entered: the old layout was deleted and nothing was written, so the next start showed the default columns. A grid without columns is not saved any more.</li>
     <li>QSO list:Fix: after moving a column the layout was saved with the OLD column order and corrected only when the QSO list window was closed; if the program ended in another way, the move was lost. It is saved after the move now.</li>
     </ul>    <li>(143)zzj</li><ul>

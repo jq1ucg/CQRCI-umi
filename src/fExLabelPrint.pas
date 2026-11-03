@@ -604,6 +604,7 @@ begin
         if dmData.DebugLevel >= 1 then Writeln(dmData.Q1.SQL.Text);
         dmData.Q1.ExecSQL;
         dmData.trQ1.Commit;
+        dmData.InvalidateCountCache;   //qsl_s can be part of a filter
         if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
       end;

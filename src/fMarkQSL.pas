@@ -126,6 +126,7 @@ begin
         dmData.trQ.StartTransaction;
         dmData.Q.ExecSQL;
         dmData.trQ.Commit;
+        dmData.InvalidateCountCache;   //qsl_s can be part of a filter
         if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
         QSLNeeded := QSLNeeded + tmp;
@@ -166,6 +167,7 @@ begin
         dmData.trQ.StartTransaction;
         dmData.Q.ExecSQL;
         dmData.trQ.Commit;
+        dmData.InvalidateCountCache;   //qsl_s can be part of a filter
         if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
         FirstMode := FirstMode + tmp;
@@ -207,6 +209,7 @@ begin
         dmData.trQ.StartTransaction;
         dmData.Q.ExecSQL;
         dmData.trQ.Commit;
+        dmData.InvalidateCountCache;   //qsl_s can be part of a filter
         if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
         FirstBand := FirstBand + tmp;
@@ -246,6 +249,7 @@ begin
         dmData.trQ.StartTransaction;
         dmData.Q.ExecSQL;
         dmData.trQ.Commit;
+        dmData.InvalidateCountCache;   //qsl_s can be part of a filter
         if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
         FirstQSO := FirstQSO + tmp;

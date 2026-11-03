@@ -492,9 +492,11 @@ type
     WhatUpNext : TWhereToUpload;
     DistColumnIndex :integer;
     FCheckAttachmentPending : Boolean;
+    FPostShowPending : Boolean;
     FLastColorRow  : Integer;
     FLastColorApply: Boolean;
     procedure ChechkSelRecords;
+    procedure QueuePostShowProcessing;
     { private declarations }
   public
     ShowWidths : Boolean;
@@ -504,6 +506,7 @@ type
     procedure MarkQSLSend(symbol: string);
     procedure ShowFields;
     procedure ReloadGrid;
+    procedure RefreshAfterEdit(EditedId : Integer);
     procedure CheckAttachment;
     function  CalcQrb(Myloc,loc:string;showUnits:boolean):string;
     procedure eQSLView(QSODate,QSOTime,CallsignFrom,QSOBand,QSOMode:String);
@@ -542,12 +545,12 @@ var
    Myloc,
    loc          : String;
 begin
-  lblQSOCount.Caption := IntToStr(dmData.GetQSOCount);
-  lblDXCC.Caption     := IntToStr(dmDXCC.DXCCCount);
-  lblDXCCCmf.Caption  := IntToStr(dmDXCC.DXCCCmfCount);
+  lblQSOCount.Caption := IntToStr(dmData.QSOCountCached);
+  lblDXCC.Caption     := IntToStr(dmData.DXCCCountCached);
+  lblDXCCCmf.Caption  := IntToStr(dmData.DXCCCmfCountCached);
   if pnlDistance.Visible then
    Begin
-    dmData.GetQSODistanceSum(SumDist,Longest,MainLocCount);
+    dmData.QSODistanceSumCached(SumDist,Longest,MainLocCount);
     if cqrini.ReadBool('Program','ShowMiles',False) then
       lblSumDist.Caption := FloatToStr(dmUtils.KmToMiles(SumDist)) + 'mi'
      else
@@ -728,7 +731,13 @@ begin
     if dbgrdMain.SelectedRows.Count < 2 then
     begin
       frmNewQSO.Caption := dmUtils.GetNewQSOCaption('Edit QSO');
-      frmNewQSO.ClearAll;
+      // ShowQSO -> edtCallExit re-opens the New QSO grid by callsign; ClearAll need not open the recent list first
+      frmNewQSO.SkipRecentReopen := dmData.qCQRLOG.FieldByName('callsign').AsString <> '';
+      try
+        frmNewQSO.ClearAll
+      finally
+        frmNewQSO.SkipRecentReopen := False
+      end;
       frmNewQSO.EditQSO := True;
       frmNewQSO.ShowWin := True;
       frmNewQSO.BringToFront;
@@ -756,6 +765,7 @@ var
     dmData.trQ.StartTransaction;
     dmData.Q.ExecSQL;
     dmData.trQ.Commit;
+    dmData.InvalidateCountCache;  //QSO count, DXCC counts, distance sum of the list header
     dmData.ClearRbnMonCache     //the RBN monitor's "worked" answers
   end;
 
@@ -1012,6 +1022,25 @@ begin
     dmData.qCQRLOG.Close;
     dmData.RefreshMainDatabase(idx);
     // RefreshQSODXCCCount  // 2026-07-28 削除: RefreshMainDatabase内のReloadGridで既に実行済みのため重複だった
+  finally
+    InRefresh := False;
+  end
+end;
+
+// Reload of the QSO list after an edited QSO was saved: ONE reload of qCQRLOG (acRefresh + RefreshMainDatabase
+// used to reload twice) and ONE status count block (the one queued by ShowFields, see TfrmWorking.CountLater).
+// EditedId > 0: select that QSO afterwards; 0: keep the current row like acRefresh does.
+procedure TfrmMain.RefreshAfterEdit(EditedId : Integer);
+begin
+  if InRefresh then
+    exit;
+  try
+    InRefresh := True;
+    sbMain.Panels[3].Text := ''; // as acRefresh: refresh clears the selection status panel
+    if EditedId <= 0 then
+      EditedId := dmData.qCQRLOG.FieldByName('id_cqrlog_main').AsInteger;
+    dmData.qCQRLOG.Close;
+    dmData.RefreshMainDatabase(EditedId, True);
   finally
     InRefresh := False;
   end
@@ -2396,6 +2425,7 @@ var
     dmData.Q.ExecSQL;
     dmData.trQ.Commit;
     dmData.ClearRbnMonCache;   //qsl_r changed: the RBN monitor's "confirmed / QSL needed" answers
+    dmData.InvalidateCountCache;   //confirmed DXCC count / filters on qsl_r
     if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
   end;
@@ -2486,11 +2516,24 @@ begin
     frmTRXControl.Show;
 end;
 
+// AsyncPostShowProcessing (データ再集計 + 列幅自動調整) を要求する。実行待ちがすでにあれば追加しない：
+// 待機中の1回は必ずこの呼び出しより後に走るので結果は同じで、FormShow や連続した ShowFields で
+// 同じ重い処理（RefreshQSODXCCCount 等）が重複して走るのを防ぐ。実行開始時にフラグを戻すため、
+// 実行中に ShowFields が呼ばれた場合（欠落列の再構築など）は従来どおり再度キューされる。
+procedure TfrmMain.QueuePostShowProcessing;
+begin
+  if FPostShowPending then
+    exit;
+  FPostShowPending := True;
+  Application.QueueAsyncCall(@Self.AsyncPostShowProcessing, 0)
+end;
+
 procedure TfrmMain.AsyncPostShowProcessing(Data: PtrInt);
 var
   y, z: Integer;
   bFound, bMissingCol: Boolean;
 begin
+  FPostShowPending := False;
   // このメソッドは、メイン画面がユーザーの目の前にパッと表示された直後にバックグラウンド（アイドル時）に実行されます。
   dbgrdMain.BeginUpdate;
   try
@@ -2664,7 +2707,7 @@ begin
 
     // 【最適化】Application.ProcessMessagesによるイベント強制消化を「完全排除」
     // 重いDBのオープンや列幅計算は、メインUIメッセージループを阻害しないよう非同期キューへ委ねます。
-    Application.QueueAsyncCall(@Self.AsyncPostShowProcessing, 0);
+    QueuePostShowProcessing;
 
   finally
     // 一括して1回だけ配置計算を実行して安全に解除
@@ -2673,12 +2716,112 @@ begin
 end;
 
 
+type
+  // Static description of a QSO list column that ShowFields treats specially (name = upper-case field name).
+  //   Key = ''  : fixed hidden column;  otherwise [Columns] ini key + default that decide the visibility
+  //   Align     : 0 = untouched, 1 = centred (column + title), 2 = FREQ (right justified, frequency format)
+  TMainColDef = record
+    Name  : String;
+    Key   : String;
+    Def   : Boolean;
+    Align : Byte;
+  end;
+
+const
+  C_MAIN_COL_COUNT = 60;
+  C_MAIN_COLS : array[0..C_MAIN_COL_COUNT-1] of TMainColDef = (
+    // fixed hidden columns
+    (Name: 'BAND';           Key: '';             Def: False; Align: 0),
+    (Name: 'QSO_DXCC';       Key: '';             Def: False; Align: 0),
+    (Name: 'PROFILE';        Key: '';             Def: False; Align: 0),
+    (Name: 'ID_CQRLOG_MAIN'; Key: '';             Def: False; Align: 0),
+    (Name: 'IDCALL';         Key: '';             Def: False; Align: 0),
+    (Name: 'CLUB_NR1';       Key: '';             Def: False; Align: 0),
+    (Name: 'CLUB_NR2';       Key: '';             Def: False; Align: 0),
+    (Name: 'CLUB_NR3';       Key: '';             Def: False; Align: 0),
+    (Name: 'CLUB_NR4';       Key: '';             Def: False; Align: 0),
+    (Name: 'CLUB_NR5';       Key: '';             Def: False; Align: 0),
+    // columns controlled by Preferences > Visible columns
+    (Name: 'QSODATE';        Key: 'Date';         Def: True;  Align: 0),
+    (Name: 'TIME_ON';        Key: 'time_on';      Def: True;  Align: 1),
+    (Name: 'TIME_OFF';       Key: 'time_off';     Def: False; Align: 1),
+    (Name: 'CALLSIGN';       Key: 'CallSign';     Def: True;  Align: 0),
+    (Name: 'MODE';           Key: 'Mode';         Def: True;  Align: 1),
+    (Name: 'FREQ';           Key: 'Freq';         Def: True;  Align: 2),
+    (Name: 'RST_S';          Key: 'RST_S';        Def: True;  Align: 0),
+    (Name: 'RST_R';          Key: 'RST_R';        Def: True;  Align: 0),
+    (Name: 'NAME';           Key: 'Name';         Def: True;  Align: 0),
+    (Name: 'QTH';            Key: 'QTH';          Def: True;  Align: 0),
+    (Name: 'QSL_S';          Key: 'QSL_S';        Def: True;  Align: 1),
+    (Name: 'QSL_R';          Key: 'QSL_R';        Def: True;  Align: 1),
+    (Name: 'QSL_VIA';        Key: 'QSL_VIA';      Def: False; Align: 0),
+    (Name: 'LOC';            Key: 'Locator';      Def: False; Align: 1),
+    (Name: 'MY_LOC';         Key: 'MyLoc';        Def: False; Align: 1),
+    (Name: 'IOTA';           Key: 'IOTA';         Def: False; Align: 1),
+    (Name: 'AWARD';          Key: 'Award';        Def: False; Align: 0),
+    (Name: 'POTA';           Key: 'Pota';         Def: False; Align: 0),
+    (Name: 'RUNSP';          Key: 'RunSp';        Def: False; Align: 0),
+    (Name: 'SOTA';           Key: 'Sota';         Def: False; Align: 0),
+    (Name: 'COUNTY';         Key: 'County';       Def: False; Align: 0),
+    (Name: 'PWR';            Key: 'Power';        Def: False; Align: 0),
+    (Name: 'DXCC_REF';       Key: 'DXCC';         Def: False; Align: 1),
+    (Name: 'REMARKS';        Key: 'Remarks';      Def: False; Align: 0),
+    (Name: 'WAZ';            Key: 'WAZ';          Def: False; Align: 1),
+    (Name: 'ITU';            Key: 'ITU';          Def: False; Align: 1),
+    (Name: 'STATE';          Key: 'State';        Def: False; Align: 1),
+    (Name: 'LOTW_QSLSDATE';  Key: 'LoTWQSLSDate'; Def: False; Align: 0),
+    (Name: 'LOTW_QSLRDATE';  Key: 'LoTWQSLRDate'; Def: False; Align: 0),
+    (Name: 'LOTW_QSLS';      Key: 'LoTWQSLS';     Def: False; Align: 1),
+    (Name: 'LOTW_QSLR';      Key: 'LOTWQSLR';     Def: False; Align: 1),
+    (Name: 'CONT';           Key: 'Cont';         Def: False; Align: 0),
+    (Name: 'QSLS_DATE';      Key: 'QSLSDate';     Def: False; Align: 0),
+    (Name: 'QSLR_DATE';      Key: 'QSLRDate';     Def: False; Align: 0),
+    (Name: 'EQSL_QSL_SENT';  Key: 'eQSLQSLS';     Def: False; Align: 1),
+    (Name: 'EQSL_QSLSDATE';  Key: 'eQSLQSLSDate'; Def: False; Align: 0),
+    (Name: 'EQSL_QSL_RCVD';  Key: 'eQSLQSLR';     Def: False; Align: 1),
+    (Name: 'EQSL_QSLRDATE';  Key: 'eQSLQSLRDate'; Def: False; Align: 0),
+    (Name: 'QSLR';           Key: 'QSLRAll';      Def: False; Align: 1),
+    (Name: 'COUNTRY';        Key: 'Country';      Def: False; Align: 0),
+    (Name: 'PROP_MODE';      Key: 'Propagation';  Def: False; Align: 0),
+    (Name: 'RXFREQ';         Key: 'RXFreq';       Def: False; Align: 0),
+    (Name: 'SATELLITE';      Key: 'SatelliteName';Def: False; Align: 0),
+    (Name: 'CONTESTNAME';    Key: 'ContestName';  Def: False; Align: 0),
+    (Name: 'STX';            Key: 'STX';          Def: False; Align: 0),
+    (Name: 'SRX';            Key: 'SRX';          Def: False; Align: 0),
+    (Name: 'STX_STRING';     Key: 'ContMsgSent';  Def: False; Align: 0),
+    (Name: 'SRX_STRING';     Key: 'ContMsgRcvd';  Def: False; Align: 0),
+    (Name: 'DOK';            Key: 'DarcDok';      Def: False; Align: 0),
+    (Name: 'OPERATOR';       Key: 'Operator';     Def: False; Align: 0)
+  );
+
+var
+  // sorted upper-case column name -> index in C_MAIN_COLS (built on first use, freed in finalization)
+  MainColIndex : TStringList = nil;
+
+function FindMainColDef(const UpperName : String) : Integer;
+var
+  i, p : Integer;
+begin
+  if MainColIndex = nil then
+  begin
+    MainColIndex := TStringList.Create;
+    MainColIndex.CaseSensitive := True;
+    for i := 0 to C_MAIN_COL_COUNT-1 do
+      MainColIndex.AddObject(C_MAIN_COLS[i].Name, TObject(PtrInt(i)));
+    MainColIndex.Sorted := True
+  end;
+  if MainColIndex.Find(UpperName, p) then
+    Result := PtrInt(MainColIndex.Objects[p])
+  else
+    Result := -1
+end;
+
 procedure TfrmMain.ShowFields;
 var
   sTmpQrb: string;
-  i: integer;
-  sColName: string;
-  bIsDbActive: Boolean;
+  i, idx: integer;
+  col: TColumn;
+  bIsDbActive, bDistance: Boolean;
 begin
   Self.DisableAlign;
   dbgrdMain.BeginUpdate;
@@ -2695,7 +2838,8 @@ begin
     if pnlProfile.Visible then
       pnlAllDetails.Height := pnlAllDetails.Height + pnlProfile.Height + 1;
 
-    pnlDistance.Visible := cqrini.ReadBool('Columns', 'Distance', False);
+    bDistance := cqrini.ReadBool('Columns', 'Distance', False);
+    pnlDistance.Visible := bDistance;
     if pnlDistance.Visible then
       pnlAllDetails.Height := pnlAllDetails.Height + pnlDistance.Height + 1;
 
@@ -2703,99 +2847,42 @@ begin
     dbgrdMain.ResetColWidths;
     dmUtils.LoadDBGridInForm(frmMain);
 
-    // 【高速化：O(N)の一括走査構造】
+    // 列名 -> (表示設定キー, 既定値, 配置) は C_MAIN_COLS から二分探索で一括解決する。
+    // 以前の else-if 連鎖と同じキー・既定値・非表示列・配置規則で、1列につき ReadBool は最大1回。
     for i := 0 to dbgrdMain.Columns.Count - 1 do
     begin
-      sColName := UpperCase(dbgrdMain.Columns[i].DisplayName);
+      col := dbgrdMain.Columns[i];
+      idx := FindMainColDef(UpperCase(col.DisplayName));
 
-      // 固定非表示カラムのフィルタリング
-      if (sColName = 'BAND') or (sColName = 'QSO_DXCC') or (sColName = 'PROFILE') or 
-         (sColName = 'ID_CQRLOG_MAIN') or (sColName = 'IDCALL') or 
-         (sColName = 'CLUB_NR1') or (sColName = 'CLUB_NR2') or (sColName = 'CLUB_NR3') or 
-         (sColName = 'CLUB_NR4') or (sColName = 'CLUB_NR5') then
+      if idx >= 0 then
       begin
-        dbgrdMain.Columns[i].Visible := False;
-        continue;
+        // 固定非表示カラム（Key = ''）
+        if C_MAIN_COLS[idx].Key = '' then
+        begin
+          col.Visible := False;
+          continue;
+        end;
+        // INIファイルの設定値に基づいた可視性の動的判定
+        col.Visible := cqrini.ReadBool('Columns', C_MAIN_COLS[idx].Key, C_MAIN_COLS[idx].Def);
       end;
-
-      // INIファイルの設定値に基づいた可視性の動的判定
-      if sColName = 'QSODATE'       then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Date', True)
-      else if sColName = 'TIME_ON'  then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'time_on', True)
-      else if sColName = 'TIME_OFF' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'time_off', False)
-      else if sColName = 'CALLSIGN' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'CallSign', True)
-      else if sColName = 'MODE'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Mode', True)
-      else if sColName = 'FREQ'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Freq', True)
-      else if sColName = 'RST_S'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'RST_S', True)
-      else if sColName = 'RST_R'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'RST_R', True)
-      else if sColName = 'NAME'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Name', True)
-      else if sColName = 'QTH'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QTH', True)
-      else if sColName = 'QSL_S'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSL_S', True)
-      else if sColName = 'QSL_R'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSL_R', True)
-      else if sColName = 'QSL_VIA'  then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSL_VIA', False)
-      else if sColName = 'LOC'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Locator', False)
-      else if sColName = 'MY_LOC'   then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'MyLoc', False)
-      else if sColName = 'IOTA'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'IOTA', False)
-      else if sColName = 'AWARD'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Award', False)
-      else if sColName = 'POTA'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Pota', False)
-      else if sColName = 'RUNSP'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'RunSp', False)
-      else if sColName = 'SOTA'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Sota', False)
-      else if sColName = 'COUNTY'   then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'County', False)
-      else if sColName = 'PWR'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Power', False)
-      else if sColName = 'DXCC_REF' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'DXCC', False)
-      else if sColName = 'REMARKS'  then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Remarks', False)
-      else if sColName = 'WAZ'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'WAZ', False)
-      else if sColName = 'ITU'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'ITU', False)
-      else if sColName = 'STATE'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'State', False)
-      else if sColName = 'LOTW_QSLSDATE' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'LoTWQSLSDate', False)
-      else if sColName = 'LOTW_QSLRDATE' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'LoTWQSLRDate', False)
-      else if sColName = 'LOTW_QSLS'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'LoTWQSLS', False)
-      else if sColName = 'LOTW_QSLR'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'LOTWQSLR', False)
-      else if sColName = 'CONT'          then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Cont', False)
-      else if sColName = 'QSLS_DATE'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSLSDate', False)
-      else if sColName = 'QSLR_DATE'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSLRDate', False)
-      else if sColName = 'EQSL_QSL_SENT' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'eQSLQSLS', False)
-      else if sColName = 'EQSL_QSLSDATE' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'eQSLQSLSDate', False)
-      else if sColName = 'EQSL_QSL_RCVD' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'eQSLQSLR', False)
-      else if sColName = 'EQSL_QSLRDATE' then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'eQSLQSLRDate', False)
-      else if sColName = 'QSLR'          then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'QSLRAll', False)
-      else if sColName = 'COUNTRY'       then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Country', False)
-      else if sColName = 'PROP_MODE'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Propagation', False)
-      else if sColName = 'RXFREQ'        then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'RXFreq', False)
-      else if sColName = 'SATELLITE'     then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'SatelliteName', False)
-      else if sColName = 'CONTESTNAME'   then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'ContestName', False)
-      else if sColName = 'STX'           then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'STX', False)
-      else if sColName = 'SRX'           then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'SRX', False)
-      else if sColName = 'STX_STRING'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'ContMsgSent', False)
-      else if sColName = 'SRX_STRING'    then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'ContMsgRcvd', False)
-      else if sColName = 'DOK'           then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'DarcDok', False)
-      else if sColName = 'OPERATOR'      then dbgrdMain.Columns[i].Visible := cqrini.ReadBool('Columns', 'Operator', False);
 
       // 可視の状態で幅が0に潰れているカラムへの安全補正
-      if dbgrdMain.Columns[i].Visible and (dbgrdMain.Columns[i].Width = 0) then
-        dbgrdMain.Columns[i].Width := 60;
+      if col.Visible and (col.Width = 0) then
+        col.Width := 60;
 
       // 各種特定フィールドの表示配置（アライメント）を一括適用
-      if (sColName = 'TIME_ON') or (sColName = 'TIME_OFF') or (sColName = 'MODE') or 
-         (sColName = 'QSL_S') or (sColName = 'QSL_R') or (sColName = 'DXCC_REF') or 
-         (sColName = 'IOTA') or (sColName = 'LOC') or (sColName = 'MY_LOC') or 
-         (sColName = 'WAZ') or (sColName = 'ITU') or (sColName = 'STATE') or 
-         (sColName = 'LOTW_QSLS') or (sColName = 'LOTW_QSLR') or 
-         (sColName = 'EQSL_QSL_SENT') or (sColName = 'EQSL_QSL_RCVD') then
-      begin
-        dbgrdMain.Columns[i].Alignment := taCenter;
-        dbgrdMain.Columns[i].Title.Alignment := taCenter;
-      end
-      else if (sColName = 'FREQ') then
-      begin
-        dbgrdMain.Columns[i].Alignment       := taRightJustify;
-        dbgrdMain.Columns[i].DisplayFormat   := '####0.0000;;';
-        dbgrdMain.Columns[i].Title.Alignment := taCenter;
-      end
-      else if (sColName = 'QSLR') then
-      begin
-        dbgrdMain.Columns[i].Alignment := taCenter;
-        dbgrdMain.Columns[i].Title.Alignment := taCenter;
-      end;
+      if idx >= 0 then
+        case C_MAIN_COLS[idx].Align of
+          1: begin
+               col.Alignment := taCenter;
+               col.Title.Alignment := taCenter;
+             end;
+          2: begin
+               col.Alignment       := taRightJustify;
+               col.DisplayFormat   := '####0.0000;;';
+               col.Title.Alignment := taCenter;
+             end;
+        end;
     end;
 
     // 【例外安全：Profile表示処理】
@@ -2814,7 +2901,7 @@ begin
 
     // 【例外安全：Distance表示処理】
     try
-      if cqrini.ReadBool('Columns', 'Distance', False) and bIsDbActive and (not dmData.qCQRLOG.IsEmpty) and (dmData.qCQRLOG.FieldCount > 19) then
+      if bDistance and bIsDbActive and (not dmData.qCQRLOG.IsEmpty) and (dmData.qCQRLOG.FieldCount > 19) then
       begin
         sTmpQrb := CalcQrb(dmData.qCQRLOG.Fields[19].AsString, dmData.qCQRLOG.Fields[18].AsString, True);
         lblDistance.Visible := (sTmpQrb <> '') and (sbMain.Panels[3].Text = '');
@@ -2824,7 +2911,7 @@ begin
       lblDist.Caption := '';
     end;
 
-    Application.QueueAsyncCall(@Self.AsyncPostShowProcessing, 0);
+    QueuePostShowProcessing;
 
   finally
     // 【最適化】データセットの同期イベントを安全に再開
@@ -2868,6 +2955,7 @@ var
       ' WHERE id_cqrlog_main = ' + IntToStr(idx);
     dmData.Q.ExecSQL;
     dmData.trQ.Commit;
+    dmData.InvalidateCountCache;   //qsl_s can be part of a filter
     if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates
   end;
@@ -2999,5 +3087,10 @@ procedure TfrmMain.acUploadToQrzLogExecute(Sender: TObject);
 begin
   frmLogUploadStatus.UploadDataToQrzLog
 end;
+
+initialization
+
+finalization
+  FreeAndNil(MainColIndex);
 end.
 

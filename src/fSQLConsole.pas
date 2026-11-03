@@ -121,6 +121,7 @@ begin
   end;
   if not err then
     dmData.trSQLConsole.Commit;
+  dmData.InvalidateCountCache;   //free SQL: may have changed anything in cqrlog_main
   t := t - now;
   DecodeTime(t,h,m,s,ms);
   lblTime.Caption := 'It takes about '+IntToStr(m)+' minutes '+IntToStr(s)+ 'seconds '+

@@ -16,7 +16,7 @@ unit fWorking;
 interface
 
 uses
-  Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, StdCtrls,
+  Classes, SysUtils, db, LResources, Forms, Controls, Graphics, Dialogs, StdCtrls,
   ExtCtrls;
 
 type
@@ -33,6 +33,9 @@ type
     { private declarations }
   public
     idx : Integer;
+    // True: the caller wants the status counts only once - ShowFields queues AsyncPostShowProcessing
+    // (RefreshQSODXCCCount + auto size columns), so the synchronous RefreshQSODXCCCount of ReloadGrid is skipped.
+    CountLater : Boolean;
     { public declarations }
   end; 
 
@@ -45,6 +48,8 @@ implementation
 uses dData, fMain, dUtils;
 
 procedure TfrmWorking.Reload;
+var
+  fld : TField;
 begin
   lblInfo.Caption := 'Reloading data ...';
   lblInfo.Repaint;
@@ -55,13 +60,28 @@ begin
       Writeln(dmData.qCQRLOG.SQL.Text);
     dmData.qCQRLOG.Open;
     if idx > 0 then
-      dmData.QueryLocate(dmData.qCQRLOG,'id_cqrlog_main',idx, True)
+    begin
+      // same result as dmData.QueryLocate(qCQRLOG,'id_cqrlog_main',idx,True) (first row with this id, EOF when
+      // not found) but compares integers instead of upper-cased variant strings
+      fld := dmData.qCQRLOG.FieldByName('id_cqrlog_main');
+      dmData.qCQRLOG.DisableControls;
+      try
+        dmData.qCQRLOG.First;
+        while (not dmData.qCQRLOG.EOF) and (fld.AsInteger <> idx) do
+          dmData.qCQRLOG.Next
+      finally
+        dmData.qCQRLOG.EnableControls
+      end
+    end
     else begin
       if dmData.Ascening then
         dmData.qCQRLOG.Last
     end
   finally
-    frmMain.ReloadGrid
+    if CountLater then
+      frmMain.ShowFields
+    else
+      frmMain.ReloadGrid
   end
 end;
 

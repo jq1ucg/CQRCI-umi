@@ -204,6 +204,7 @@ begin
           dmData.Q1.Next
         end;
       finally
+        dmData.InvalidateCountCache;   //lotw_qsls can be part of a filter
         dmData.Q.Close();
         dmData.trQ.Commit;
         dmData.trQ1.Rollback;
@@ -572,6 +573,7 @@ begin
   finally
    if MarkAfter  and (pgLoTWExport.ActivePageIndex = 0)  then
       dmData.trQ.Commit;
+    dmData.InvalidateCountCache;   //lotw_qsls can be part of a filter
     dmData.Q1.Close();
     dmData.trQ1.Rollback;
     CloseFile(f)

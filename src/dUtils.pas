@@ -348,7 +348,7 @@ type
         procedure ShowLocatorMapInBrowser(locator: string);
         procedure ShowQRZInBrowser(call: string);
         procedure ShowQSLWithExtViewer(Call: string;AltImg:String='');
-        procedure ShowStatistic(ref_adif,old_stat_adif:Word; g:TStringGrid; call:String='');
+        procedure ShowStatistic(ref_adif:Word; var old_stat_adif:Word; g:TStringGrid; call:String='');
         procedure ShowTheMessage(Title:String; Message:String; Tme:longint);
         procedure ShowUsrUrl;
         procedure SortArray(l,r : Integer);
@@ -376,6 +376,12 @@ implementation
 
 { TdmUtils }
 uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster;
+
+var
+  // what the DXCC statistic grid of New QSO was last built from (see TdmUtils.ShowStatistic)
+  GStatGen  : Cardinal = 0;
+  GStatLoTW : Boolean  = False;
+  GStatDots : Boolean  = False;
 
 function QuotedSqlStr(const S: String): String;
 begin
@@ -5932,7 +5938,7 @@ begin
   end;
 end;
 
-procedure TdmUtils.ShowStatistic(ref_adif,old_stat_adif:Word; g:TStringGrid; call:String='');
+procedure TdmUtils.ShowStatistic(ref_adif:Word; var old_stat_adif:Word; g:TStringGrid; call:String='');
 var
   i : Integer;
   ShowLoTW : Boolean = False;
@@ -5945,9 +5951,17 @@ begin
   tmpq:='adif='+IntToStr(ref_adif);
   if call='' then
    Begin
-    if old_stat_adif = ref_adif then
+    // old_stat_adif is a var parameter (it used to be passed by value, so this skip never worked). The grid is
+    // only left as it is when the DXCC and everything it was built from are unchanged: no QSO/DXCC data change
+    // since (DataGeneration), same LoTW/dots settings. ClearAll sets old_stat_adif to 0 and clears the grid.
+    if (ref_adif <> 0) and (old_stat_adif = ref_adif) and (GStatGen = dmData.DataGeneration) and
+       (GStatLoTW = cqrini.ReadBool('LoTW','NewQSOLoTW',False)) and
+       (GStatDots = cqrini.ReadBool('Fonts','GridDotsInsteadSpaces',False)) then
       exit;
     old_stat_adif := ref_adif;
+    GStatGen  := dmData.DataGeneration;
+    GStatLoTW := cqrini.ReadBool('LoTW','NewQSOLoTW',False);
+    GStatDots := cqrini.ReadBool('Fonts','GridDotsInsteadSpaces',False)
    end
   else
    begin

@@ -722,6 +722,7 @@ type
   public
     ImprovedVer : Integer;  //0=state not known, 1=up to date, 2=there is an upgrade available 3=Higer than released!
     fEditQSO    : Boolean;
+    fSkipRecentReopen : Boolean; //set by TfrmMain.acEditQSOExecute around ClearAll: edtCallExit re-opens the grid by callsign anyway
     fViewQSO    : Boolean;
     QTHfromCb   : Boolean;
     FromDXC     : Boolean;
@@ -760,6 +761,7 @@ type
 
 
     property EditQSO : Boolean read fEditQSO write fEditQSO default False;
+    property SkipRecentReopen : Boolean read fSkipRecentReopen write fSkipRecentReopen default False;
     property ViewQSO : Boolean read fViewQSO write fViewQSO default False;
     procedure ShowOperator;
 
@@ -1484,7 +1486,10 @@ begin
     edtEndTime.Text   := FormatDateTime('hh:mm',date)
   end;
   tmrRadio.Enabled  := True;
-  if ShowRecentQSOs or ShowB4call then
+  // Edit QSO from the QSO list: ShowQSO -> edtCallExit re-opens qQSOBefore by callsign right after this ClearAll, so the
+  // recent-QSOs query below would be thrown away at once. Skip it only when the grid is already initialised
+  // (FQSOBeforeGridInit: columns + titles built by an earlier edtCallExit), then the final grid state is unchanged.
+  if (ShowRecentQSOs or ShowB4call) and not (fSkipRecentReopen and FQSOBeforeGridInit) then
   begin
     since := dmUtils.MyDateToStr(now - RecentQSOCount);
     dmData.qQSOBefore.Close;
@@ -3280,6 +3285,7 @@ var
   date     : TDate;
   RxFreq   : Double = 0;
   key      : word = $24; //Home-key
+  EditRefreshed : Boolean = False;
 begin
   ShowMain := (fEditQSO or fViewQSO) and (not fromNewQSO);
   if not cbOffline.Checked then
@@ -3542,7 +3548,17 @@ begin
   if fEditQSO then
   begin
     if (not fromNewQSO) then
-                        dmData.RefreshMainDatabase(id);
+      begin
+        // Edit started from the QSO list: reload qCQRLOG ONCE, selecting the edited QSO. When the "refresh after
+        // save" branch below would reload again (acRefresh), do it here only (it used to reload twice).
+        if cqrini.ReadBool('NewQSO','RefreshAfterSave', True) and frmMain.Showing then
+          begin
+            frmMain.RefreshAfterEdit(id);
+            EditRefreshed := True
+          end
+        else
+          dmData.RefreshMainDatabase(id)
+      end;
     if cqrini.ReadBool('OnlineLog','IgnoreEdit',False) then
        dmLogUpload.EnableOnlineLogSupport(False) //False= do not remove old changes, just restore triggers
       else
@@ -3560,7 +3576,12 @@ begin
   if (cqrini.ReadBool('NewQSO','RefreshAfterSave', True) and frmMain.Showing) then
     begin
      if fEditQso then
-       frmMain.acRefresh.Execute // 編集時は既存動作を維持(選択行の位置復元が必要なため)
+       begin
+        // 編集時は選択行の位置復元が必要。QSO一覧から編集した場合は上でRefreshAfterEdit済み(再読込は1回だけ)。
+        // New QSOのグリッドから編集した場合のみ、現在の選択行を保ったまま1回だけ再読込する
+        if not EditRefreshed then
+          frmMain.RefreshAfterEdit(0)
+       end
      else
        begin
         // 【最適化】新規QSO保存時、acRefresh.Execute(TfrmWorking経由でqCQRLOGを再クエリし
@@ -6167,7 +6188,8 @@ begin
     if (edtQSL_VIA.Text = '') then
       edtQSL_VIA.Text   := qsl_via
   end;
-  frmQSODetails.iota := cmbIOTA.Text;
+  // (A "frmQSODetails.iota := cmbIOTA.Text" used to stand here: it ran a full ShowInfo - WAZ/ITU/IOTA/club queries - whose
+  // result was always replaced by the setters below; the final iota assignment below recomputes the IOTA info.)
   if dmData.GetIOTAForDXCC(edtCall.Text,lblDXCC.Caption,cmbIOTA,dmUtils.MyStrToDate(edtDate.Text)) then
     lblIOTA.Font.Color := clRed
   else
@@ -6949,6 +6971,8 @@ var
   isAdded : Boolean = False;
   fDefault : Boolean;
   ColExists : Boolean = False;
+  col : TColumn;
+  sName : String;
 begin
   dbgrdQSOBefore.DataSource := dmData.dsrQSOBefore;
   dbgrdQSOBefore.ResetColWidths;
@@ -6968,75 +6992,40 @@ begin
 
     for i:=0 to dbgrdQSOBefore.Columns.Count-1 do
     begin
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'BAND' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'QSO_DXCC' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'PROFILE' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'ID_CQRLOG_MAIN' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'IDCALL' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'CLUB_NR1' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'CLUB_NR2' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'CLUB_NR3' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'CLUB_NR4' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'CLUB_NR5' then
-        dbgrdQSOBefore.Columns[i].Visible := False;
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'STATE') then
+      // upper-case column name computed once per column (it used to be recomputed for every comparison below)
+      col   := dbgrdQSOBefore.Columns[i];
+      sName := UpperCase(col.DisplayName);
+
+      if (sName = 'BAND') or (sName = 'QSO_DXCC') or (sName = 'PROFILE') or
+         (sName = 'ID_CQRLOG_MAIN') or (sName = 'IDCALL') or
+         (sName = 'CLUB_NR1') or (sName = 'CLUB_NR2') or (sName = 'CLUB_NR3') or
+         (sName = 'CLUB_NR4') or (sName = 'CLUB_NR5') then
+        col.Visible := False;
+
+      if (sName = 'STATE') or (sName = 'LOTW_QSLS') or (sName = 'LOTW_QSLR') or
+         (sName = 'EQSL_QSL_SENT') or (sName = 'EQSL_QSL_RCVD') or (sName = 'QSLR') then
       begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
-      end;
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'LOTW_QSLS') then
-      begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
-      end;
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'LOTW_QSLR') then
-      begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
+        col.Alignment := taCenter;
+        col.Title.Alignment := taCenter
       end;
 
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'EQSL_QSL_SENT') then
+      if sName = 'FREQ' then
       begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
-      end;
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'EQSL_QSL_RCVD') then
-      begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
+        col.Alignment       := taRightJustify;
+        col.DisplayFormat   := '####0.0000;;';
+        col.Title.Alignment := taCenter
       end;
 
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'QSLR') then
-      begin
-        dbgrdQSOBefore.Columns[i].Alignment := taCenter;
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
-      end;
-
-      if (UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = 'FREQ') then
-      begin
-        dbgrdQSOBefore.Columns[i].Alignment       := taRightJustify;
-        dbgrdQSOBefore.Columns[i].DisplayFormat   := '####0.0000;;';
-        dbgrdQSOBefore.Columns[i].Title.Alignment := taCenter
-      end;
-
-      // for y:=0 to Length(aColumns)-1 do
+      // the names in aColumns are unique, so the first match is the only one
       for y := Low(aColumns) to High(aColumns) do
       begin
-        if UpperCase(dbgrdQSOBefore.Columns[i].DisplayName) = aColumns[y].FieldName then
+        if sName = aColumns[y].FieldName then
         begin
-          dbgrdQSOBefore.Columns[i].Visible := aColumns[y].Visible;
+          col.Visible := aColumns[y].Visible;
           aColumns[y].Exists := True;
-          if aColumns[y].Visible and (dbgrdQSOBefore.Columns[i].Width = 0) then
-            dbgrdQSOBefore.Columns[i].Width := 60
+          if aColumns[y].Visible and (col.Width = 0) then
+            col.Width := 60;
+          Break
         end
       end
     end;
