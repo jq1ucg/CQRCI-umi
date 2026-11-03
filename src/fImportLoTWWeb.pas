@@ -59,7 +59,8 @@ begin
   btnClose.Repaint;
   with TfrmPreferences.Create(self) do
   try
-    pgPreferences.ActivePage := tabLoTW;
+    // (a direct ActivePage assignment was overridden by FormShow, which opens the page saved in Pref/ActPageIdx)
+    cqrini.WriteInteger('Pref', 'ActPageIdx', 18);   // tabLoTW
     ShowModal
   finally
     Free

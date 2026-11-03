@@ -12,7 +12,10 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzm</li><ul>
+    <li>(143)zzn</li><ul>
+    <li>Preferences:Speed: the window opens about twice as fast (measured: 0.2 s -> 0.09 s of CPU on a desktop PC; the effect is larger on slow computers). The pages that are not shown yet are created only when you open them from the list on the left, so the tab strip on top is not shown any more (use the list). It can be switched off with [Program] PrefLazyPages=0 in the configuration (then the tab strip is back and everything is created at once as before).</li>
+    <li>Preferences:Fix: opening Preferences from the LoTW import window now shows the LoTW/eQSL page (the page was ignored before); a bad saved page number no longer raises an "Index out of bounds" error.</li>
+    </ul>    <li>(143)zzm</li><ul>
     <li>New QSO:Speed/Fix: the DXCC statistic grid is no longer rebuilt (one query) every time the Call/State field is left while the DXCC is the same; the intended "unchanged, skip" check never worked because the remembered DXCC was passed by value. The grid is rebuilt again as soon as any QSO/DXCC data changed in the program, the LoTW option or the dots-instead-of-spaces option changed, or the form was cleared.</li>
     </ul>    <li>(143)zzl</li><ul>
     <li>QSO list / New QSO:Speed: the header numbers of the QSO list (QSO in log, DXCC, DXCC confirmed, distance sum) are cached and recalculated only after something changed (save, edit, delete, QSL marking, import, DXCC/LoTW/eQSL changes, log switch); the DXCC queries use a single count(distinct ...) and the filtered QSO count is done by the server. Opening the QSO list runs the count block once instead of twice.</li>
