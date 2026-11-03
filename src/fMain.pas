@@ -390,6 +390,7 @@ type
     procedure acUploadToHrdLogExecute(Sender: TObject);
     procedure acUploadToUDPLogExecute(Sender: TObject);
     procedure dbgrdMainColumnMoved(Sender: TObject; FromIndex, ToIndex: Integer);
+    procedure AsyncSaveGridLayout(Data : PtrInt);
     procedure dbgrdMainColumnSized(Sender: TObject);
     procedure dbgrdMainDrawColumnCell(Sender : TObject; const Rect : TRect;
       DataCol : Integer; Column : TColumn; State : TGridDrawState);
@@ -1946,6 +1947,13 @@ end;
 
 procedure TfrmMain.dbgrdMainColumnMoved(Sender: TObject; FromIndex,
   ToIndex: Integer);
+begin
+  // OnColumnMoved runs BEFORE the grid applies the move: saving here stored the old column order (it was corrected only when
+  // the QSO list was closed, so a move was lost whenever the program ended another way). Save after the move is done.
+  Application.QueueAsyncCall(@AsyncSaveGridLayout, 0)
+end;
+
+procedure TfrmMain.AsyncSaveGridLayout(Data : PtrInt);
 begin
   dmUtils.SaveDBGridInForm(frmMain)
 end;

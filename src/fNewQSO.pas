@@ -3382,10 +3382,10 @@ begin
 
   if fEditQSO then
   begin
-    if fromNewQSO then
-      id := dmData.qQSOBefore.FieldByName('id_cqrlog_main').AsInteger
-    else
-      id := dmData.qCQRLOG.FieldByName('id_cqrlog_main').AsInteger;
+    // The QSO that is edited is EditId (set by ShowQSO). The current row of the New QSO grid / of the QSO list can be
+    // another QSO by now (the user may have clicked a different row while editing): using it cleared the LoTW/eQSL
+    // "uploaded" flags of that unrelated QSO and left the edited one untouched.
+    id := EditId;
 
     if cqrini.ReadBool('OnlineLog','IgnoreEdit',False) then
                                                          dmLogUpload.DisableOnlineLogSupport;
@@ -5102,31 +5102,14 @@ var
   i: Integer;
   sField: String;
   
-  // 提示された実カラム名のみに完全限定した判定関数
+  // A column is valid when it shows a field of the log view. (The old fixed list of field names did not know the fields added
+  // later - pota, sota, runsp - nor dxcc_ref, country, qslr, so those columns were deleted when the grid was toggled.)
   function IsValidLogField(const AFieldName: String): Boolean;
-  var
-    f: String;
   begin
-    f := LowerCase(Trim(AFieldName));
-    Result := (f = 'id_cqrlog_main') or (f = 'qsodate') or (f = 'time_on') or
-              (f = 'time_off') or (f = 'callsign') or (f = 'freq') or
-              (f = 'mode') or (f = 'rst_s') or (f = 'rst_r') or
-              (f = 'name') or (f = 'qth') or (f = 'qsl_s') or
-              (f = 'qsl_r') or (f = 'qsl_via') or (f = 'iota') or
-              (f = 'pwr') or (f = 'itu') or (f = 'waz') or
-              (f = 'loc') or (f = 'my_loc') or (f = 'county') or
-              (f = 'award') or (f = 'remarks') or (f = 'adif') or
-              (f = 'band') or (f = 'qso_dxcc') or (f = 'profile') or
-              (f = 'idcall') or (f = 'state') or (f = 'lotw_qslsdate') or
-              (f = 'lotw_qslrdate') or (f = 'lotw_qsls') or (f = 'lotw_qslr') or
-              (f = 'cont') or (f = 'qsls_date') or (f = 'qslr_date') or
-              (f = 'club_nr1') or (f = 'club_nr2') or (f = 'club_nr3') or
-              (f = 'club_nr4') or (f = 'club_nr5') or (f = 'eqsl_qsl_sent') or
-              (f = 'eqsl_qslsdate') or (f = 'eqsl_qsl_rcvd') or (f = 'eqsl_qslrdate') or
-              (f = 'rxfreq') or (f = 'satellite') or (f = 'prop_mode') or
-              (f = 'contestname') or (f = 'stx') or (f = 'srx') or
-              (f = 'stx_string') or (f = 'srx_string') or (f = 'dok') or
-              (f = 'operator');
+    if dmData.qQSOBefore.FieldCount > 0 then
+      Result := dmData.qQSOBefore.FindField(Trim(AFieldName)) <> nil
+    else
+      Result := Trim(AFieldName) <> ''      // dataset closed: nothing to compare with, keep the column
   end;
 
 begin

@@ -586,6 +586,11 @@ begin
       if aForm.Components[i] is TDBGrid then
       begin
         Grid := aForm.Components[i] as TDBGrid;
+        // A grid that has no columns (its columns are built when its dataset is first shown, e.g. the recent QSOs grid of
+        // New QSO in a session that never used it) has nothing to save. Deleting the stored layout below and writing nothing
+        // erased the user's column order/widths, so after the next start the layout was gone ("sometimes not saved").
+        if Grid.Columns.Count = 0 then
+          Continue;
         Section := aForm.Name + '_' + Grid.Name;
         l.Clear;
         cqrini.ReadSection(Section, l,cqrini.LocalOnly('ColumnSize'));

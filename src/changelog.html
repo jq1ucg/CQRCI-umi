@@ -12,7 +12,13 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzi</li><ul>
+    <li>(143)zzk</li><ul>
+    <li>QSO list / New QSO:Fix: the saved column order and widths of a grid were erased when the program ended (or ESC was pressed twice in New QSO) in a session in which that grid had not been shown yet, e.g. the recent QSOs grid of New QSO when nothing had been entered: the old layout was deleted and nothing was written, so the next start showed the default columns. A grid without columns is not saved any more.</li>
+    <li>QSO list:Fix: after moving a column the layout was saved with the OLD column order and corrected only when the QSO list window was closed; if the program ended in another way, the move was lost. It is saved after the move now.</li>
+    </ul>    <li>(143)zzj</li><ul>
+    <li>Edit QSO:Fix: saving an edited QSO cleared the LoTW/eQSL "uploaded" flags of the QSO that was selected in the QSO list (or in the New QSO grid) at that moment instead of the QSO that was edited: if you clicked another row while editing, that other QSO lost its flags and the edited one kept them. The edited QSO is used now.</li>
+    <li>New QSO:Fix: switching the recent QSOs grid off and on (View -> ShowRecentQSOs) deleted columns of the grid (the fixed list of fields did not know pota, sota, runsp, dxcc_ref ...). The columns are kept now.</li>
+    </ul>    <li>(143)zzi</li><ul>
     <li>New QSO:Add: "SOTA" button and SOTA field under the POTA ones. The button looks the call of the Call field up in the latest SOTA spots (SOTA API, asked only when the button is pressed, the list is kept for 30 s): the summit, name and height (e.g. JA/KN-020, Gongendaira - 569m) go to Comment to QSO and the summit reference to the SOTA field. A QRT spot loses against an active spot of the same station. The spot URL can be changed in the configuration ([SOTA] SpotUrl).</li>
     <li>Log:Add: new SOTA column (cqrlog_main.sota, added to existing logs at the first start): QSO list column (Preferences -> Visible columns -> SOTA), Filter (SOTA), ADIF import/export tag SOTA_REF, and "SOTA column" as the source of the other station's summit in the CSV export for the SOTA website.</li>
     <li>New QSO:Change: the window is 26 px higher (room for the SOTA row); a window size saved by an older version is enlarged once.</li>
