@@ -6,7 +6,7 @@ interface
 
 uses
   Classes, SysUtils, LResources, Forms, Controls, Graphics, Dialogs, StdCtrls,
-  ExtCtrls, ComCtrls, iniFiles;
+  ExtCtrls, ComCtrls, iniFiles, LCLType;
 
 const
   C_INI_FILE_SECTION = 'CW';
@@ -330,7 +330,19 @@ var
   CwM : TIniFile;
 begin
   SaveDialog1.InitialDir := dmData.HomeDir;
-  if SaveDialog1.Execute then
+  // The overwrite confirmation is done here and not by the file dialog (ofOverwritePrompt is off in
+  // the lfm): overwriting an existing file made every CQRLOG window disappear on some desktops
+  // (process kept running) while a new file name worked. Suspected cause: the Qt message box that
+  // QFileDialog opens inside the file dialog, itself inside two modal forms; this avoids it.
+  repeat
+    if not SaveDialog1.Execute then
+      exit;
+    if (not FileExists(SaveDialog1.FileName)) or
+       (Application.MessageBox(PChar(SaveDialog1.FileName + LineEnding + LineEnding +
+                                     'already exists. Do you want to replace it?'),
+                               'Save CW messages', mb_YesNo + mb_IconQuestion) = idYes) then
+      Break
+  until False;
   begin
     CWM := TIniFile.Create(SaveDialog1.FileName);
     try

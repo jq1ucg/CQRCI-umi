@@ -16383,7 +16383,7 @@ object frmKeyTexts: TfrmKeyTexts
     Title = 'Save CW messages'
     DefaultExt = '.cwm'
     Filter = 'CW memory|*.cwm;*.CWM|All files|*'
-    Options = [ofOverwritePrompt, ofPathMustExist, ofEnableSizing, ofViewDetail]
+    Options = [ofPathMustExist, ofEnableSizing, ofViewDetail]
     Left = 568
     Top = 624
   end
