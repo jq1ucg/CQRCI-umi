@@ -5333,7 +5333,7 @@ begin
 
   if not ClubLogLiveReady then
   begin
-    MessageDlg('Club Log upload is not set up. Enable it and enter callsign, e-mail and password in Preferences > Online log upload.',
+    MessageDlg('Club Log upload is not set up. Enable it and enter the callsign and the log-in data (e-mail + password, or the API token with the REST API) in Preferences > Online log upload.',
                mtInformation, [mbOK], 0);
     RefreshClubLogLiveMenu;
     exit
@@ -5342,7 +5342,9 @@ begin
   n := ClubLogLiveCountPending;
   if n > 0 then
     if MessageDlg(IntToStr(n) + IfThen(n = 1, ' change is', ' changes are') + ' not yet uploaded to Club Log. They will be sent together with the next saved QSO ' +
-                  '(as a bulk upload when there are more than 3, which is not shown live on the Live Stream). ' +
+                  IfThen(cqrini.ReadBool('OnlineLog','ClRest',False),
+                         '(together in one request, up to 100 per request). ',
+                         '(as a bulk upload when there are more than 3, which is not shown live on the Live Stream). ') +
                   'Switch on real-time upload anyway?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
     begin
       RefreshClubLogLiveMenu;

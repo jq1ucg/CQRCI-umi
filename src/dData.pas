@@ -3337,6 +3337,9 @@ begin
     lQ.ExecSQL;
     lQ.SQL.Text := 'TRUNCATE id_store';
     lQ.ExecSQL;
+    // Club Log REST qsoids belong to the ids of the wiped QSOs; ids start again, so stale rows would hit other QSOs
+    lQ.SQL.Text := 'drop table if exists clublog_qsoid';
+    lQ.ExecSQL;
 
     if all then
      begin

@@ -66,6 +66,7 @@ type
     procedure RemoveQrzLogId(id:string);
     procedure AddQrzLogId(cqr_id,qrz_id:string);
     procedure ToMainThread(Message,Update : String);
+    procedure ClubLogRestUpload;
   protected
     procedure Execute; override;
   public
@@ -81,7 +82,13 @@ var
 implementation
 {$R *.lfm}
 
-uses dData, dUtils, uMyIni, fNewQSO;
+uses dData, dUtils, uMyIni, fNewQSO, uClubLogRest, uVersion;
+
+var
+  //token that Club Log answered with 401/403: no further requests are made with it (the user must change it)
+  GClRestBadToken : String = '';
+  //Club Log asked to wait (429 Retry-After) or answered 5xx: no request before this moment (local time)
+  GClRestWaitUntil : TDateTime = 0;
 
 function TUploadThread.CheckEnabledOnlineLogs : Boolean;
 const
@@ -250,6 +257,13 @@ begin
     begin
       frmLogUploadStatus.SyncMsg := err;
       Synchronize(@frmLogUploadStatus.SyncUploadInformation);
+      exit
+    end;
+
+    if (WhereToUpload=upClubLog) and cqrini.ReadBool('OnlineLog','ClRest',False) then
+    begin
+      //Club Log REST API (token) instead of realtime.php/putlogs.php
+      ClubLogRestUpload;
       exit
     end;
 
@@ -728,6 +742,523 @@ begin
     FreeAndNil(data);
     frmLogUploadStatus.thRunning := False
   end
+end;
+
+type
+  TClRestItem = record
+    LogId      : Integer;   // log_changes.id
+    CqrId      : Integer;   // cqrlog_main.id
+    Cmd        : String;    // INSERT / UPDATE / DELETE / SKIP / IGNORE
+    Call       : String;
+    OldCall    : String;
+    KeyChanged : Boolean;   // UPDATE that changed call/date/time/band of an uploaded QSO
+    UpdDeleted : Integer;
+  end;
+
+procedure TUploadThread.ClubLogRestUpload;
+const
+  C_SEL_UPLOAD_STATUS = 'select * from upload_status where logname=%s';
+  C_SEL_LOG_CHANGES   = 'select * from log_changes where id > %d order by id';
+var
+  items     : array of TClRestItem;
+  sendIdx   : array of Integer;
+  nItems,
+  nSend,
+  i         : Integer;
+  LastId    : Integer;
+  Command   : String;
+  Token,
+  BaseUrl,
+  OwnCall   : String;
+  Failed    : Boolean = False;
+  PxHost, PxPort, PxUser, PxPass : String;
+  UA        : String;
+  QsoId     : String;
+  HdrRetry  : Integer;              // Retry-After header of the last answer (seconds, 0 = none)
+  delIdx    : array of Integer;     // DELETE items waiting to be sent (their qsoid is in delIds)
+  delIds    : TStringList;
+  nDel      : Integer;
+  HaveTable : Boolean;
+
+  { do not send anything before Secs seconds have passed }
+  procedure WaitFor(Secs : Integer);
+  begin
+    GClRestWaitUntil := Now + Secs / SecsPerDay;
+    ToMainThread('Next try after ' + FormatDateTime('hh:nn:ss',GClRestWaitUntil) + ' (in ' + IntToStr(Secs) + ' s)','')
+  end;
+
+  function Adif(idx : Integer) : String;
+  var
+    d : TStringList;
+  begin
+    d := TStringList.Create;
+    try
+      dmLogUpload.PrepareInsertHeader(upClubLog,items[idx].LogId,items[idx].CqrId,d);
+      Result := '';
+      if d.Count > 0 then
+        Result := Copy(d[0],Pos('=',d[0])+1,MaxInt)
+    finally
+      d.Free
+    end
+  end;
+
+  { True = go on with the next contact }
+  function Handle(idx : Integer; const r : TClRestResult; Quiet : Boolean = False) : Boolean;
+  begin
+    Result := False;
+    case r.Kind of
+      crkOk       : begin
+                      if HaveTable and (r.QsoId <> '') then
+                        dmLogUpload.ClQsoIdSave(items[idx].CqrId,r.QsoId);   //needed to delete it later
+                      if r.Status = 'duplicate' then
+                        ToMainThread(items[idx].Call + ': already in Club Log (duplicate)','')
+                      else if r.Status = 'updated' then
+                        ToMainThread(items[idx].Call + ': Club Log updated the QSO' +
+                                     IfThen(r.Message <> '',' - ' + r.Message,''),'');
+                      if r.Warning <> '' then
+                        ToMainThread(items[idx].Call + ': ' + r.Warning,'');
+                      if not Quiet then
+                        ToMainThread('','OK');
+                      dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+                      Result := True
+                    end;
+      crkRejected : begin
+                      ToMainThread(items[idx].Call + ' rejected by Club Log: ' + r.Message,'');
+                      dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);  //it will never be accepted: do not block the rest
+                      Result := True
+                    end;
+      crkAuth     : begin
+                      GClRestBadToken := Token;
+                      ToMainThread('Club Log denied access: ' + r.Message,'');
+                      ToMainThread('Check the API token in Preferences. No further uploads are tried with this token.','')
+                    end;
+      crkLimit    : begin
+                      ToMainThread('Club Log request allowance used up: ' + r.Message + ' - try again later','');
+                      if HdrRetry > 0 then
+                        WaitFor(HdrRetry)
+                      else if r.RetryAfter > 0 then
+                        WaitFor(r.RetryAfter)
+                      else
+                        WaitFor(60)
+                    end;
+      crkServer   : begin
+                      ToMainThread('Club Log server problem: ' + r.Message + ' - try again later','');
+                      WaitFor(60)   //"do not immediately repeat a write"
+                    end
+    else
+      ToMainThread('Unexpected Club Log answer: ' + r.Message,'')
+    end
+  end;
+
+  { one contact: POST /qso }
+  function SendOne(idx : Integer) : Boolean;
+  var
+    Code : Integer;
+    Resp,
+    Err  : String;
+  begin
+    Result := False;
+    ToMainThread('Uploading ' + items[idx].Call,'');
+    if not ClRestHttp('POST',BaseUrl + '/qso',Token,UA,PxHost,PxPort,PxUser,PxPass,15000,
+                      ClRestSingleBody(OwnCall,Adif(idx)),Code,Resp,Err,HdrRetry) then
+    begin
+      ToMainThread('Upload failed! Check Internet connection (' + Err + ')','');
+      exit
+    end;
+    if debug then
+      Writeln('ClubLog REST single: HTTP ',Code,' ',Resp);
+    Result := Handle(idx,ClRestParseSingle(Code,Resp))
+  end;
+
+  { sendIdx[first .. first+cnt-1]: POST /qso/batch (cnt > 1) }
+  function SendMany(first,cnt : Integer) : Boolean;
+  var
+    Code : Integer;
+    Resp,
+    Err  : String;
+    ad   : TStringList;
+    rs   : TClRestResults;
+    k,
+    acc  : Integer;
+  begin
+    Result := False;
+    ad := TStringList.Create;
+    try
+      for k := first to first+cnt-1 do
+        ad.Add(Adif(sendIdx[k]));
+      ToMainThread('Sending ' + IntToStr(cnt) + ' QSOs in one request ...','');
+      if not ClRestHttp('POST',BaseUrl + '/qso/batch',Token,UA,PxHost,PxPort,PxUser,PxPass,30000,
+                        ClRestBatchBody(OwnCall,ad),Code,Resp,Err,HdrRetry) then
+      begin
+        ToMainThread('Upload failed! Check Internet connection (' + Err + ')','');
+        exit
+      end;
+      if debug then
+        Writeln('ClubLog REST batch: HTTP ',Code,' ',Resp);
+      if ClRestParseBatch(Code,Resp,cnt,rs) then
+      begin
+        acc := 0;
+        for k := 0 to cnt-1 do
+        begin
+          if not Handle(sendIdx[first+k],rs[k],True) then
+            exit;
+          if rs[k].Kind = crkOk then
+            Inc(acc)
+        end;
+        ToMainThread(IntToStr(acc) + ' of ' + IntToStr(cnt) + ' QSOs accepted by Club Log','');
+        Result := True
+      end
+      else
+      begin
+        ToMainThread('The batch answer could not be read, sending the QSOs one by one','');
+        for k := first to first+cnt-1 do
+        begin
+          if not SendOne(sendIdx[k]) then
+            exit;
+          Sleep(500)
+        end;
+        Result := True
+      end
+    finally
+      ad.Free
+    end
+  end;
+
+  { send everything collected in sendIdx (batches of up to 100, a single contact as a plain POST /qso) }
+  function Flush : Boolean;
+  var
+    posi,
+    cnt  : Integer;
+    ok   : Boolean;
+  begin
+    Result := True;
+    posi := 0;
+    while posi < nSend do
+    begin
+      cnt := nSend - posi;
+      if cnt > C_CLREST_MAX_BATCH then
+        cnt := C_CLREST_MAX_BATCH;
+      if cnt = 1 then
+        ok := SendOne(sendIdx[posi])
+      else
+        ok := SendMany(posi,cnt);
+      if not ok then
+      begin
+        Result := False;
+        exit
+      end;
+      posi := posi + cnt;
+      if posi < nSend then
+        Sleep(1000)   //another request follows (backlog): do not hammer the server
+    end;
+    nSend := 0
+  end;
+
+  { result of one delete; True = go on }
+  function HandleDel(idx : Integer; const r : TClRestResult; Quiet : Boolean = False) : Boolean;
+  begin
+    if r.Kind = crkOk then
+    begin
+      if r.Status = 'not_found' then
+        ToMainThread(items[idx].OldCall + ': not in Club Log any more','')
+      else if not Quiet then
+        ToMainThread(items[idx].OldCall + ': deleted from Club Log','');
+      dmLogUpload.ClQsoIdForget(items[idx].CqrId);
+      if items[idx].Cmd = 'DELETE' then
+        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+      Result := True
+    end
+    else if r.Kind = crkRejected then
+    begin
+      ToMainThread(items[idx].OldCall + ': Club Log refused to delete it: ' + r.Message,'');
+      if items[idx].Cmd = 'DELETE' then
+        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+      Result := True
+    end
+    else
+      Result := Handle(idx,r,True)   //401/403/429/5xx/other: stop (Handle reports it)
+  end;
+
+  { DELETE /qso/<qsoid> }
+  function DeleteOne(idx : Integer; const QsoId : String) : Boolean;
+  var
+    Code : Integer;
+    Resp,
+    Err  : String;
+  begin
+    Result := False;
+    ToMainThread('Deleting ' + items[idx].OldCall + ' (qsoid ' + QsoId + ')','');
+    if not ClRestHttp('DELETE',BaseUrl + '/qso/' + QsoId,Token,UA,PxHost,PxPort,PxUser,PxPass,15000,
+                      '',Code,Resp,Err,HdrRetry) then
+    begin
+      ToMainThread('Delete failed! Check Internet connection (' + Err + ')','');
+      exit
+    end;
+    if debug then
+      Writeln('ClubLog REST delete: HTTP ',Code,' ',Resp);
+    Result := HandleDel(idx,ClRestParseDelete(Code,Resp))
+  end;
+
+  { send the collected deletes: one -> DELETE /qso/<id>, more -> POST /qso/deletions (up to 100 each) }
+  function FlushDel : Boolean;
+  var
+    posi, cnt, k, done : Integer;
+    ids  : TStringList;
+    rs   : TClRestResults;
+    Code : Integer;
+    Resp, Err : String;
+  begin
+    Result := True;
+    posi := 0;
+    while posi < nDel do
+    begin
+      cnt := nDel - posi;
+      if cnt > C_CLREST_MAX_BATCH then
+        cnt := C_CLREST_MAX_BATCH;
+      if cnt = 1 then
+      begin
+        if not DeleteOne(delIdx[posi],delIds[posi]) then
+        begin
+          Result := False;
+          exit
+        end
+      end
+      else
+      begin
+        ids := TStringList.Create;
+        try
+          for k := posi to posi+cnt-1 do
+            ids.Add(delIds[k]);
+          ToMainThread('Deleting ' + IntToStr(cnt) + ' QSOs in one request ...','');
+          if not ClRestHttp('POST',BaseUrl + '/qso/deletions',Token,UA,PxHost,PxPort,PxUser,PxPass,30000,
+                            ClRestDeletionsBody(ids),Code,Resp,Err,HdrRetry) then
+          begin
+            ToMainThread('Delete failed! Check Internet connection (' + Err + ')','');
+            Result := False;
+            exit
+          end;
+          if debug then
+            Writeln('ClubLog REST deletions: HTTP ',Code,' ',Resp);
+          if ClRestParseDeletions(Code,Resp,ids,rs) then
+          begin
+            done := 0;
+            for k := 0 to cnt-1 do
+            begin
+              if not HandleDel(delIdx[posi+k],rs[k],True) then
+              begin
+                Result := False;
+                exit
+              end;
+              if rs[k].Kind = crkOk then
+                Inc(done)
+            end;
+            ToMainThread(IntToStr(done) + ' of ' + IntToStr(cnt) + ' QSOs deleted from Club Log','')
+          end
+          else
+          begin
+            ToMainThread('The delete answer could not be read, deleting the QSOs one by one','');
+            for k := posi to posi+cnt-1 do
+            begin
+              if not DeleteOne(delIdx[k],delIds[k]) then
+              begin
+                Result := False;
+                exit
+              end;
+              Sleep(500)
+            end
+          end
+        finally
+          ids.Free
+        end
+      end;
+      posi := posi + cnt;
+      if posi < nDel then
+        Sleep(1000)
+    end;
+    nDel := 0;
+    delIds.Clear
+  end;
+
+begin
+  items := nil;
+  sendIdx := nil;
+  nItems := 0;
+  nSend  := 0;
+  Token   := cqrini.ReadString('OnlineLog','ClToken','');
+  OwnCall := UpperCase(Trim(cqrini.ReadString('OnlineLog','ClUserName','')));
+  BaseUrl := Trim(cqrini.ReadString('OnlineLog','ClRestUrl',C_CLREST_URL));
+  while (Length(BaseUrl) > 0) and (BaseUrl[Length(BaseUrl)] = '/') do
+    Delete(BaseUrl,Length(BaseUrl),1);
+  if BaseUrl = '' then
+    BaseUrl := C_CLREST_URL;
+  PxHost := cqrini.ReadString('Program','Proxy','');
+  PxPort := cqrini.ReadString('Program','Port','');
+  PxUser := cqrini.ReadString('Program','User','');
+  PxPass := cqrini.ReadString('Program','Passwd','');
+  UA     := 'Cqrlog_Improved/' + cVersion;
+
+  if (GClRestBadToken <> '') and (GClRestBadToken = Token) then
+  begin
+    ToMainThread('Club Log refused this API token earlier. Change the token in Preferences > Online log upload.','');
+    exit
+  end;
+
+  if Now < GClRestWaitUntil then
+  begin
+    ToMainThread('Club Log asked to wait - nothing is sent before ' + FormatDateTime('hh:nn:ss',GClRestWaitUntil) +
+                 ', the QSOs stay queued','');
+    exit
+  end;
+
+  if dmLogUpload.trQ.Active then dmLogUpload.trQ.RollBack;
+  dmLogUpload.trQ.StartTransaction;
+  try
+    dmLogUpload.Q.Close;
+    dmLogUpload.Q.SQL.Text := Format(C_SEL_UPLOAD_STATUS,[QuotedStr(GetLogName)]);
+    dmLogUpload.Q.Open;
+    LastId := dmLogUpload.Q.FieldByName('id_log_changes').AsInteger;
+
+    dmLogUpload.Q.Close;
+    dmLogUpload.Q.SQL.Text := Format(C_SEL_LOG_CHANGES,[LastId]);
+    dmLogUpload.Q.Open;
+    if dmLogUpload.Q.Fields[0].IsNull then
+    begin
+      ToMainThread('All QSO already uploaded','');
+      exit
+    end;
+    while not dmLogUpload.Q.Eof do
+    begin
+      Command := dmLogUpload.Q.FieldByName('cmd').AsString;
+      if (Command = 'UPDATE') and
+         ShouldIgnore(WhereToUpload,dmLogUpload.Q.FieldByName('ignorelog').AsInteger) then
+        Command := 'IGNORE'
+      else if (Command <> 'INSERT') and (Command <> 'UPDATE') and (Command <> 'DELETE') then
+        Command := 'SKIP';   //xxxDONE markers of other logs
+      if Length(items) <= nItems then
+        SetLength(items,nItems + 64);
+      items[nItems].LogId      := dmLogUpload.Q.Fields[0].AsInteger;
+      items[nItems].CqrId      := dmLogUpload.Q.FieldByName('id_cqrlog_main').AsInteger;
+      items[nItems].Cmd        := Command;
+      items[nItems].Call       := dmLogUpload.Q.FieldByName('callsign').AsString;
+      items[nItems].OldCall    := dmLogUpload.Q.FieldByName('old_callsign').AsString;
+      items[nItems].UpdDeleted := dmLogUpload.Q.FieldByName('upddeleted').AsInteger;
+      items[nItems].KeyChanged := (Command = 'UPDATE') and (items[nItems].UpdDeleted = 1) and
+         ( (dmLogUpload.Q.FieldByName('callsign').AsString  <> dmLogUpload.Q.FieldByName('old_callsign').AsString) or
+           (dmLogUpload.Q.FieldByName('qsodate').AsString   <> dmLogUpload.Q.FieldByName('old_qsodate').AsString)  or
+           (Copy(dmLogUpload.Q.FieldByName('time_on').AsString,1,5) <> Copy(dmLogUpload.Q.FieldByName('old_time_on').AsString,1,5)) or
+           (dmLogUpload.Q.FieldByName('band').AsString      <> dmLogUpload.Q.FieldByName('old_band').AsString) );
+      Inc(nItems);
+      dmLogUpload.Q.Next
+    end
+  finally
+    dmLogUpload.Q.Close;
+    dmLogUpload.trQ.RollBack
+  end;
+
+  if debug then
+    Writeln('ClubLog REST: ',nItems,' change(s) to handle');
+  SetLength(sendIdx,nItems);
+  SetLength(delIdx,nItems);
+  nDel := 0;
+  HdrRetry := 0;
+  delIds := TStringList.Create;
+  HaveTable := dmLogUpload.ClQsoIdPrepare;
+  try
+    for i := 0 to nItems-1 do
+    begin
+      if (items[i].Cmd = 'INSERT') or (items[i].Cmd = 'UPDATE') then
+      begin
+        // the order is kept: deletes collected before this contact go first
+        if not FlushDel then
+        begin
+          Failed := True;
+          break
+        end;
+        if items[i].KeyChanged then
+        begin
+          // call/date/time/band changed: Club Log would keep the old QSO next to the new one -> delete it first
+          QsoId := '';
+          if HaveTable then
+            QsoId := dmLogUpload.ClQsoIdGet(items[i].CqrId);
+          if QsoId <> '' then
+          begin
+            if not Flush then
+            begin
+              Failed := True;
+              break
+            end;
+            if not DeleteOne(i,QsoId) then
+            begin
+              Failed := True;
+              break
+            end
+          end
+          else
+            ToMainThread(items[i].OldCall + ': the Club Log qsoid of the old QSO data is not known - ' +
+                         'delete the old entry on clublog.org by hand if call, date, time or band changed','')
+        end;
+        sendIdx[nSend] := i;
+        Inc(nSend)
+      end
+      else
+      begin
+        // a contact that is not sent: first send what was collected before it, so the order is kept
+        if not Flush then
+        begin
+          Failed := True;
+          break
+        end;
+        if items[i].Cmd = 'DELETE' then
+        begin
+          QsoId := '';
+          if HaveTable then
+            QsoId := dmLogUpload.ClQsoIdGet(items[i].CqrId);
+          if QsoId <> '' then
+          begin
+            delIdx[nDel] := i;
+            delIds.Add(QsoId);
+            Inc(nDel);
+            Continue   //marked as uploaded when Club Log has answered
+          end;
+          // marking it moves the "uploaded up to" mark: the deletes collected before it must be done first
+          if not FlushDel then
+          begin
+            Failed := True;
+            break
+          end;
+          ToMainThread(items[i].OldCall + ': the Club Log qsoid of this QSO is not known (not uploaded with ' +
+                       'the REST API) - delete it on clublog.org by hand','')
+        end
+        else
+        begin
+          if not FlushDel then
+          begin
+            Failed := True;
+            break
+          end;
+          if items[i].Cmd = 'IGNORE' then
+            ToMainThread('Ignored by preferences ' + items[i].Call,'')
+        end;
+        dmLogUpload.MarkOneAsUploaded(GetLogName,items[i].LogId)
+      end
+    end;
+    if (not Failed) and ((not FlushDel) or (not Flush)) then
+      Failed := True
+  except
+    on E : Exception do
+    begin
+      Failed := True;
+      Writeln(E.Message);
+      ToMainThread('Upload stopped: ' + E.Message,'')
+    end
+  end;
+
+  FreeAndNil(delIds);
+  if Failed then
+    ToMainThread('Failed - check reason! (start from command console as: Cqrlog --debug=-256)','')
+  else
+    ToMainThread('Done ...','');
+  Sleep(500)
 end;
 
 function TUploadThread.GetLogName : String;

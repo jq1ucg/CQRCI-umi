@@ -213,6 +213,9 @@ type
     chkHaupOnline: TCheckBox;
     chkAskBackup : TCheckBox;
     chkClUpOnline: TCheckBox;
+    chkClRest: TCheckBox;
+    lblClToken: TLabel;
+    edtClToken: TEdit;
     chkShow630M : TCheckBox;
     chkRBNAutoConn : TCheckBox;
     chkShowMiles : TCheckBox;
@@ -1091,6 +1094,7 @@ type
     procedure chkBeamArcLengthExit(Sender: TObject);
     procedure chkBlenByQsoExit(Sender: TObject);
     procedure chkClUpEnabledChange(Sender: TObject);
+    procedure chkClRestChange(Sender: TObject);
     procedure chkHamClockChange(Sender: TObject);
     procedure chkHaUpEnabledChange(Sender: TObject);
     procedure chkHrUpEnabledChange(Sender: TObject);
@@ -1752,6 +1756,8 @@ begin
   cqrini.WriteString('OnlineLog','ClUserName',edtClUserName.Text);
   cqrini.WriteString('OnlineLog','ClPasswd',edtClPasswd.Text);
   cqrini.WriteString('OnlineLog','ClEmail',edtClEmail.Text);
+  cqrini.WriteBool('OnlineLog','ClRest',chkClRest.Checked);
+  cqrini.WriteString('OnlineLog','ClToken',Trim(edtClToken.Text));
   cqrini.WriteInteger('OnlineLog','ClColor',cmbClColor.Selected);
   cqrini.WriteString('OnlineLog','ClUrl',edtClubLogUrl.Text);
   cqrini.WriteString('OnlineLog','ClUrlDel',edtClubLogUrlDel.Text);
@@ -2532,7 +2538,23 @@ begin
   if  chkClupOnline.Checked=False then
        chkClSH.Checked  :=false;
   chkClSH.Enabled       :=chkClUpEnabled.Checked;
+  chkClRestChange(nil)
+end;
 
+procedure TfrmPreferences.chkClRestChange(Sender: TObject);
+var
+  en : Boolean;
+begin
+  en := chkClUpEnabled.Checked;
+  chkClRest.Enabled  := en;
+  edtClToken.Enabled := en and chkClRest.Checked;
+  lblClToken.Enabled := en and chkClRest.Checked;
+  //REST API: callsign + token only; the e-mail/password and the three URLs belong to the old API
+  edtClPasswd.Enabled       := en and (not chkClRest.Checked);
+  edtClEmail.Enabled        := en and (not chkClRest.Checked);
+  edtClubLogUrl.Enabled     := en and (not chkClRest.Checked);
+  edtClubLogUrlDel.Enabled  := en and (not chkClRest.Checked);
+  edtClubLogUrlBulk.Enabled := en and (not chkClRest.Checked)
 end;
 
 procedure TfrmPreferences.chkHrUpEnabledChange(Sender: TObject);
@@ -2820,9 +2842,15 @@ end;
 procedure TfrmPreferences.chkClSHClick(Sender: TObject);
 begin
     if chkClSH.Checked then
-      edtClPasswd.EchoMode:=emNormal
+      begin
+        edtClPasswd.EchoMode:=emNormal;
+        edtClToken.EchoMode:=emNormal
+      end
      else
-      edtClPasswd.EchoMode:=emPassword;
+      begin
+        edtClPasswd.EchoMode:=emPassword;
+        edtClToken.EchoMode:=emPassword
+      end;
 end;
 
 procedure TfrmPreferences.chkHaSHClick(Sender: TObject);
@@ -3847,6 +3875,8 @@ begin
   edtClUserName.Text     := cqrini.ReadString('OnlineLog','ClUserName','');
   edtClPasswd.Text       := cqrini.ReadString('OnlineLog','ClPasswd','');
   edtClEmail.Text        := cqrini.ReadString('OnlineLog','ClEmail','');
+  chkClRest.Checked      := cqrini.ReadBool('OnlineLog','ClRest',False);
+  edtClToken.Text        := cqrini.ReadString('OnlineLog','ClToken','');
   cmbClColor.Selected    := cqrini.ReadInteger('OnlineLog','ClColor',clRed);
   edtClubLogUrl.Text     := cqrini.ReadString('OnlineLog','ClUrl','https://clublog.org/realtime.php');
   edtClubLogUrlDel.Text  := cqrini.ReadString('OnlineLog','ClUrlDel','https://clublog.org/delete.php');

@@ -68,6 +68,11 @@ type
     procedure MarkAsUploadedToAllOnlineLogs;
     procedure MarkAsUploaded(LogName : String);
     procedure MarkOneAsUploaded(LogName : String; id_log_changes : Integer);
+    { Club Log REST: qsoid of an uploaded QSO (table clublog_qsoid of the log, made when missing) }
+    function  ClQsoIdPrepare : Boolean;
+    procedure ClQsoIdSave(id_cqrlog_main : Integer; const QsoId : String);
+    function  ClQsoIdGet(id_cqrlog_main : Integer) : String;
+    procedure ClQsoIdForget(id_cqrlog_main : Integer);
     procedure MarkAsUpDeleted(id_log_upload : Integer);
     procedure DisableOnlineLogSupport;
     procedure EnableOnlineLogSupport(RemoveOldChanges : Boolean = True;ForceRecreateTrigs : Boolean = False);
@@ -80,7 +85,7 @@ var
 implementation
   {$R *.lfm}
 
-uses dData, dDXCluster, uMyIni, dSatellite, uVersion;
+uses dData, dDXCluster, uMyIni, dSatellite, uVersion, uClubLogRest;
 
 procedure TdmLogUpload.DataModuleCreate(Sender: TObject);
 var
@@ -515,6 +520,81 @@ begin
   end
 end;
 
+{ Runs one statement on Q2 in its own transaction; False (and a console line) when it failed }
+function ClQsoIdExec(const Sql : String) : Boolean;
+begin
+  Result := True;
+  with dmLogUpload do
+  begin
+    Q2.Close;
+    if trQ2.Active then trQ2.RollBack;
+    try
+      trQ2.StartTransaction;
+      Q2.SQL.Text := Sql;
+      if debug then
+        Writeln(Q2.SQL.Text);
+      Q2.ExecSQL;
+      trQ2.Commit
+    except
+      on E : Exception do
+      begin
+        Result := False;
+        Writeln('clublog_qsoid: ',E.Message);
+        if trQ2.Active then trQ2.Rollback
+      end
+    end;
+    Q2.Close
+  end
+end;
+
+// Club Log gives every uploaded QSO a qsoid (201 reply); it is the only way to delete that QSO later.
+// One row per cqrlog_main.id; the row outlives a deleted QSO until its DELETE has been sent.
+// A table of its own (no db_version step and no change to cqrlog_main, its triggers or views).
+function TdmLogUpload.ClQsoIdPrepare : Boolean;
+begin
+  Result := ClQsoIdExec('create table if not exists clublog_qsoid ('+
+                        'id_cqrlog_main int(11) not null primary key, '+
+                        'qsoid varchar(32) not null, '+
+                        'saved timestamp not null default current_timestamp)')
+end;
+
+procedure TdmLogUpload.ClQsoIdSave(id_cqrlog_main : Integer; const QsoId : String);
+begin
+  if (id_cqrlog_main <= 0) or (not ClRestValidQsoId(QsoId)) then
+    exit;   //only digits: the qsoid is used in a URL path later
+  ClQsoIdExec(Format('replace into clublog_qsoid (id_cqrlog_main,qsoid) values (%d,%s)',
+                     [id_cqrlog_main,QuotedStr(Copy(QsoId,1,32))]))
+end;
+
+function TdmLogUpload.ClQsoIdGet(id_cqrlog_main : Integer) : String;
+begin
+  Result := '';
+  Q2.Close;
+  if trQ2.Active then trQ2.RollBack;
+  try
+    trQ2.StartTransaction;
+    try
+      Q2.SQL.Text := Format('select qsoid from clublog_qsoid where id_cqrlog_main=%d',[id_cqrlog_main]);
+      Q2.Open;
+      if not Q2.EOF then
+        Result := Q2.Fields[0].AsString;
+      if not ClRestValidQsoId(Result) then
+        Result := ''
+    finally
+      Q2.Close;
+      trQ2.Rollback
+    end
+  except
+    on E : Exception do
+      Writeln('clublog_qsoid: ',E.Message)
+  end
+end;
+
+procedure TdmLogUpload.ClQsoIdForget(id_cqrlog_main : Integer);
+begin
+  ClQsoIdExec(Format('delete from clublog_qsoid where id_cqrlog_main=%d',[id_cqrlog_main]))
+end;
+
 function TdmLogUpload.GetAdifValue(Field,Value : String) : String;
 begin
   if (Length(Value)=0) then
@@ -822,7 +902,14 @@ begin
     upClubLog : begin
                   if debug then
                       writeln('Uploading to: '+C_CLUBLOG );
-                  if (cqrini.ReadString('OnlineLog','ClUrl','')='') then
+                  if cqrini.ReadBool('OnlineLog','ClRest',False) then
+                  begin  //Club Log REST API: callsign + API token only
+                    if (cqrini.ReadString('OnlineLog','ClUserName','')='') then
+                      Result := C_CLUBLOG + ' ' + Format(C_IS_NOT_SET,['Callsign'])
+                    else if (cqrini.ReadString('OnlineLog','ClToken','')='') then
+                      Result := C_CLUBLOG + ' ' + Format(C_IS_NOT_SET,['API token'])
+                  end
+                  else if (cqrini.ReadString('OnlineLog','ClUrl','')='') then
                     Result := C_CLUBLOG + ' ' + Format(C_IS_NOT_SET,['Url'])
                   else if (cqrini.ReadString('OnlineLog','ClUrlDel','')='') then
                     Result := C_CLUBLOG + ' ' + Format(C_IS_NOT_SET,['Url delete'])

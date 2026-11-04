@@ -25445,12 +25445,12 @@ object frmPreferences: TfrmPreferences
         AnchorSideTop.Control = grpHamQTHlog
         AnchorSideTop.Side = asrBottom
         Left = 12
-        Height = 218
+        Height = 254
         Top = 153
         Width = 720
         BorderSpacing.Top = 3
         Caption = ' ClubLog '
-        ClientHeight = 200
+        ClientHeight = 236
         ClientWidth = 718
         TabOrder = 1
         object chkClUpEnabled: TCheckBox
@@ -25585,6 +25585,48 @@ object frmPreferences: TfrmPreferences
           BorderSpacing.Top = 3
           ItemHeight = 28
           TabOrder = 8
+        end
+        object chkClRest: TCheckBox
+          AnchorSideLeft.Control = chkClUpEnabled
+          AnchorSideTop.Control = edtClToken
+          AnchorSideTop.Side = asrCenter
+          Left = 6
+          Height = 23
+          Hint = 'Use the new Club Log REST API with an API token (made in the Club Log settings)'#10'instead of the old realtime.php / putlogs.php with e-mail + password.'#10'Only callsign and token are needed then.'
+          Top = 203
+          Width = 214
+          Caption = 'Use REST API (token)'
+          OnChange = chkClRestChange
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 11
+        end
+        object lblClToken: TLabel
+          AnchorSideLeft.Control = chkClRest
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = edtClToken
+          AnchorSideTop.Side = asrCenter
+          Left = 226
+          Height = 17
+          Top = 206
+          Width = 47
+          BorderSpacing.Left = 6
+          Caption = 'Token:'
+        end
+        object edtClToken: TEdit
+          AnchorSideLeft.Control = lblClToken
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = cmbClColor
+          AnchorSideTop.Side = asrBottom
+          Left = 279
+          Height = 34
+          Top = 197
+          Width = 327
+          BorderSpacing.Left = 6
+          BorderSpacing.Top = 3
+          EchoMode = emPassword
+          PasswordChar = '*'
+          TabOrder = 12
         end
         object edtClubLogUrl: TEdit
           AnchorSideLeft.Control = chkClUpEnabled
