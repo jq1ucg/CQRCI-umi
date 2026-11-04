@@ -18196,6 +18196,15 @@ object frmNewQSO: TfrmNewQSO
         object mnuClubLogLiveOpen: TMenuItem
           Action = acClubLogLiveOpen
         end
+        object mnuClubLogHighSep: TMenuItem
+          Caption = '-'
+        end
+        object mnuClubLogHigh: TMenuItem
+          Action = acClubLogHigh
+        end
+        object mnuClubLogHighReset: TMenuItem
+          Action = acClubLogHighReset
+        end
       end
       object MenuItem86: TMenuItem
         Caption = 'HRDLog.net'
@@ -18696,6 +18705,18 @@ object frmNewQSO: TfrmNewQSO
       Category = 'OnlineLog'
       Caption = 'Open Live Stream page'
       OnExecute = acClubLogLiveOpenExecute
+    end
+    object acClubLogHigh: TAction
+      Category = 'OnlineLog'
+      AutoCheck = False
+      Caption = 'High-RealtimeUpload'
+      Hint = 'Send every saved, edited or deleted QSO to Club Log at once (REST API), retry automatically, do not open the upload status window'
+      OnExecute = acClubLogHighExecute
+    end
+    object acClubLogHighReset: TAction
+      Category = 'OnlineLog'
+      Caption = 'Reset High-RealtimeUpload counter'
+      OnExecute = acClubLogHighResetExecute
     end
     object acUploadToHrdLog: TAction
       Category = 'OnlineLog'

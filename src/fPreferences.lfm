@@ -25445,12 +25445,12 @@ object frmPreferences: TfrmPreferences
         AnchorSideTop.Control = grpHamQTHlog
         AnchorSideTop.Side = asrBottom
         Left = 12
-        Height = 254
+        Height = 291
         Top = 153
         Width = 720
         BorderSpacing.Top = 3
         Caption = ' ClubLog '
-        ClientHeight = 236
+        ClientHeight = 273
         ClientWidth = 718
         TabOrder = 1
         object chkClUpEnabled: TCheckBox
@@ -25627,6 +25627,62 @@ object frmPreferences: TfrmPreferences
           EchoMode = emPassword
           PasswordChar = '*'
           TabOrder = 12
+        end
+        object lblClHighRate: TLabel
+          AnchorSideLeft.Control = chkClUpEnabled
+          AnchorSideTop.Control = edtClHighRate
+          AnchorSideTop.Side = asrCenter
+          Left = 6
+          Height = 17
+          Top = 243
+          Width = 290
+          Caption = 'High-RealtimeUpload: send interval (s):'
+        end
+        object edtClHighRate: TEdit
+          AnchorSideLeft.Control = lblClHighRate
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = edtClToken
+          AnchorSideTop.Side = asrBottom
+          Left = 302
+          Height = 34
+          Hint = 'At most one upload every n seconds (2..600). QSOs saved in between go together in one request.'#10'Club Log allows 60 requests per minute and 1000 per UTC day.'
+          Top = 234
+          Width = 60
+          BorderSpacing.Left = 6
+          BorderSpacing.Top = 3
+          MaxLength = 3
+          OnExit = edtClHighRateExit
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 13
+        end
+        object lblClHighDelay: TLabel
+          AnchorSideLeft.Control = edtClHighRate
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = edtClHighRate
+          AnchorSideTop.Side = asrCenter
+          Left = 374
+          Height = 17
+          Top = 243
+          Width = 70
+          BorderSpacing.Left = 12
+          Caption = 'Delay (s):'
+        end
+        object edtClHighDelay: TEdit
+          AnchorSideLeft.Control = lblClHighDelay
+          AnchorSideLeft.Side = asrBottom
+          AnchorSideTop.Control = edtClHighRate
+          Left = 450
+          Height = 34
+          Hint = 'Send a QSO only when it was saved n seconds ago (0..600, 0 = at once).'
+          Top = 234
+          Width = 60
+          BorderSpacing.Left = 6
+          MaxLength = 3
+          OnExit = edtClHighDelayExit
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 14
         end
         object edtClubLogUrl: TEdit
           AnchorSideLeft.Control = chkClUpEnabled

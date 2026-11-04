@@ -814,7 +814,8 @@ begin
       finally
         dmData.qCQRLOG.EnableControls
       end;
-      dmData.RefreshMainDatabase()
+      dmData.RefreshMainDatabase();
+      frmNewQSO.UploadAllQSOOnline   //like the single delete: send the deletes to the online logs
     end;
     ReloadGrid
   end

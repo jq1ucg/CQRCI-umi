@@ -12,6 +12,7 @@ object dmLogUpload: TdmLogUpload
     Transaction = trQ
     Params = <>
     Macros = <>
+    ParseSQL = False
     Left = 224
     Top = 24
   end
@@ -43,6 +44,7 @@ object dmLogUpload: TdmLogUpload
     Transaction = trQ2
     Params = <>
     Macros = <>
+    ParseSQL = False
     Left = 224
     Top = 146
   end

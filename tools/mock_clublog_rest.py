@@ -17,6 +17,8 @@
   ADIF containing  <CALL:6>BADQSO  -> 422 rejected;  WARN -> created + warning
   Batch reply shape from the file /tmp/clrest_batch_mode: results (default) | array | broken | count
   Every request is appended to /tmp/clrest_requests.log as one line:  METHOD PATH auth=<token> body=<json>
+  Second argument 'keepalive': HTTP/1.1, the number of TCP connections is written to /tmp/clrest_conns;
+  'dropper': the same but the socket is closed after every answer (no Connection: close header).
   Control: /tmp/clrest_stop (while it exists every request gets 500).
 """
 import json, os, sys
@@ -142,6 +144,35 @@ class H(BaseHTTPRequestHandler):
         self.reply(404, {'message': 'not found'})
 
 
+CONNS = [0]
+
+
+class KeepAlive(H):
+    # HTTP/1.1 keep-alive: counts the TCP connections in /tmp/clrest_conns
+    protocol_version = 'HTTP/1.1'
+    CONNFILE = '/tmp/clrest_conns'
+
+    def setup(self):
+        CONNS[0] += 1
+        with open(self.CONNFILE, 'w') as f:
+            f.write(str(CONNS[0]))
+        super().setup()
+
+
+class Dropper(KeepAlive):
+    # answers as HTTP/1.1 (no "Connection: close") but closes the socket after every answer,
+    # like a server whose keep-alive time ran out just before the next request
+    CONNFILE = '/tmp/clrest_conns_drop'
+
+    def handle(self):
+        self.handle_one_request()
+
+
 if __name__ == '__main__':
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    HTTPServer(('127.0.0.1', port), H).serve_forever()
+    mode = sys.argv[2] if len(sys.argv) > 2 else ''
+    if mode in ('keepalive', 'dropper'):
+        from http.server import ThreadingHTTPServer
+        ThreadingHTTPServer(('127.0.0.1', port), KeepAlive if mode == 'keepalive' else Dropper).serve_forever()
+    else:
+        HTTPServer(('127.0.0.1', port), H).serve_forever()

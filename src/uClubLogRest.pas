@@ -101,6 +101,13 @@ function ClRestHttp(const Method, Url, Token, UserAgent, ProxyHost, ProxyPort, P
                     TimeoutMs : Integer; const Body : String;
                     out Code : Integer; out Resp, Err : String; out RetryAfter : Integer) : Boolean;
 
+{ closes the kept HTTP connection (a new one is made by the next request) }
+procedure ClRestHttpReset;
+
+{ request pacing (Club Log: 60 requests per minute): at most MaxReq requests in any WindowMs;
+  ClRestHttp waits before a request that would go over it. Default 50 per 60000 ms. }
+procedure ClRestSetPace(MaxReq, WindowMs : Integer);
+
 { HTTP POST of a JSON body. Result False = no HTTP answer (Err says why), True = Code/Resp are valid.
   The token is only sent in the Authorization header. }
 function ClRestPost(const Url, Token, UserAgent, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
@@ -498,61 +505,144 @@ begin
     Result := 0
 end;
 
+var
+  //one HTTP/1.1 connection that is kept open between requests (keep-alive): a new TCP + TLS handshake costs
+  //1-3 round trips (0.5-0.75 s to clublog.org from Japan). Only the upload thread uses it (one run at a time).
+  GHttp     : THTTPSend = nil;
+  GHttpKey  : String = '';      //proxy settings the connection was made with
+  GHttpUsed : Boolean = False;  //at least one request went over it (the server may have closed it since)
+
+const
+  C_CLREST_CONNECT_TIMEOUT = 10000;   //ms for TCP connect + TLS handshake (synapse default 0 = wait for ever)
+
+var
+  GPaceMax    : Integer = 50;
+  GPaceWindow : Integer = 60000;
+  GPaceTimes  : array of QWord;   //ring of the start times of the last GPaceMax requests
+  GPaceNext   : Integer = 0;
+  GPaceCount  : Integer = 0;
+
+procedure ClRestSetPace(MaxReq, WindowMs : Integer);
+begin
+  if MaxReq < 1 then MaxReq := 1;
+  GPaceMax    := MaxReq;
+  GPaceWindow := WindowMs;
+  SetLength(GPaceTimes, 0);
+  GPaceNext  := 0;
+  GPaceCount := 0
+end;
+
+{ wait until one more request fits into the window, then record it }
+procedure PaceRequest;
+var
+  now, oldest : QWord;
+begin
+  if Length(GPaceTimes) <> GPaceMax then
+  begin
+    SetLength(GPaceTimes, GPaceMax);
+    GPaceNext  := 0;
+    GPaceCount := 0
+  end;
+  if GPaceCount >= GPaceMax then
+  begin
+    oldest := GPaceTimes[GPaceNext];   //the ring is full: the slot to be reused holds the oldest time
+    now := GetTickCount64;
+    if now - oldest < QWord(GPaceWindow) then
+      Sleep(GPaceWindow - (now - oldest) + 20)
+  end;
+  GPaceTimes[GPaceNext] := GetTickCount64;
+  GPaceNext := (GPaceNext + 1) mod GPaceMax;
+  if GPaceCount < GPaceMax then
+    Inc(GPaceCount)
+end;
+
+procedure ClRestHttpReset;
+begin
+  FreeAndNil(GHttp);
+  GHttpKey  := '';
+  GHttpUsed := False
+end;
+
 function ClRestHttp(const Method, Url, Token, UserAgent, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
                     TimeoutMs : Integer; const Body : String;
                     out Code : Integer; out Resp, Err : String; out RetryAfter : Integer) : Boolean;
 var
-  http : THTTPSend;
   n : Int64;
   i : Integer;
-  h : String;
+  h,
+  key : String;
+  attempt : Integer;
+  ok : Boolean;
 begin
   Result := False;
   Code := 0;
   Resp := '';
   Err := '';
   RetryAfter := 0;
-  http := THTTPSend.Create;
-  try
-    http.Timeout := TimeoutMs;
-    http.UserAgent := UserAgent;
-    http.Headers.Add('Accept: application/json');
-    http.Headers.Add('Authorization: Bearer ' + Token);
-    http.ProxyHost := ProxyHost;
-    http.ProxyPort := ProxyPort;
-    http.ProxyUser := ProxyUser;
-    http.ProxyPass := ProxyPass;
+  key := ProxyHost + '|' + ProxyPort + '|' + ProxyUser + '|' + ProxyPass;
+  if (GHttp <> nil) and (GHttpKey <> key) then
+    ClRestHttpReset;
+  ok := False;
+  PaceRequest;   //a large backlog never goes over Club Log's 60 requests per minute
+  for attempt := 1 to 2 do
+  begin
+    if GHttp = nil then
+    begin
+      GHttp := THTTPSend.Create;
+      GHttp.Protocol  := '1.1';   //HTTP/1.0 closes the socket after every answer
+      GHttp.ProxyHost := ProxyHost;
+      GHttp.ProxyPort := ProxyPort;
+      GHttp.ProxyUser := ProxyUser;
+      GHttp.ProxyPass := ProxyPass;
+      GHttp.Sock.ConnectionTimeout := C_CLREST_CONNECT_TIMEOUT;
+      GHttpKey  := key;
+      GHttpUsed := False
+    end;
+    GHttp.Clear;
+    GHttp.Timeout := TimeoutMs;
+    GHttp.UserAgent := UserAgent;
+    GHttp.Headers.Add('Accept: application/json');
+    GHttp.Headers.Add('Authorization: Bearer ' + Token);
     if Length(Body) > 0 then
     begin
-      http.MimeType := 'application/json';
-      http.Document.Write(Body[1], Length(Body))
+      GHttp.MimeType := 'application/json';
+      GHttp.Document.Write(Body[1], Length(Body))
     end;
-    if not http.HTTPMethod(Method, Url) then
+    ok := GHttp.HTTPMethod(Method, Url) and (GHttp.ResultCode > 0);
+    if ok then
+      break;
+    if GHttp.Sock.LastError <> 0 then
+      Err := GHttp.Sock.LastErrorDesc + ' (' + IntToStr(GHttp.Sock.LastError) + ')'
+    else
+      Err := 'no answer from the server';
+    //a kept connection may have been closed by the server just now: try once more on a new one
+    //(a repeated POST is answered as "duplicate", a repeated DELETE as 404 = not_found)
+    if not GHttpUsed then
     begin
-      if http.Sock.LastError <> 0 then
-        Err := http.Sock.LastErrorDesc + ' (' + IntToStr(http.Sock.LastError) + ')'
-      else
-        Err := 'no answer from the server';
+      ClRestHttpReset;
       exit
     end;
-    Code := http.ResultCode;
-    for i := 0 to http.Headers.Count - 1 do
-    begin
-      h := http.Headers[i];
-      if LowerCase(Copy(h, 1, 12)) = 'retry-after:' then
-        RetryAfter := ClRestRetryAfterSecs(Copy(h, 13, MaxInt))
-    end;
-    n := http.Document.Size;
-    SetLength(Resp, n);
-    if n > 0 then
-    begin
-      http.Document.Position := 0;
-      http.Document.Read(Resp[1], n)
-    end;
-    Result := True
-  finally
-    http.Free
-  end
+    ClRestHttpReset
+  end;
+  if not ok then
+    exit;
+  Err := '';
+  GHttpUsed := True;
+  Code := GHttp.ResultCode;
+  for i := 0 to GHttp.Headers.Count - 1 do
+  begin
+    h := GHttp.Headers[i];
+    if LowerCase(Copy(h, 1, 12)) = 'retry-after:' then
+      RetryAfter := ClRestRetryAfterSecs(Copy(h, 13, MaxInt))
+  end;
+  n := GHttp.Document.Size;
+  SetLength(Resp, n);
+  if n > 0 then
+  begin
+    GHttp.Document.Position := 0;
+    GHttp.Document.Read(Resp[1], n)
+  end;
+  Result := True
 end;
 
 function ClRestPost(const Url, Token, UserAgent, ProxyHost, ProxyPort, ProxyUser, ProxyPass : String;
@@ -565,39 +655,8 @@ begin
                        TimeoutMs, Body, Code, Resp, Err, ra)
 end;
 
-end.Create;
-  try
-    http.Timeout := TimeoutMs;
-    http.UserAgent := UserAgent;
-    http.Headers.Add('Accept: application/json');
-    http.Headers.Add('Authorization: Bearer ' + Token);
-    http.ProxyHost := ProxyHost;
-    http.ProxyPort := ProxyPort;
-    http.ProxyUser := ProxyUser;
-    http.ProxyPass := ProxyPass;
-    http.MimeType := 'application/json';
-    if Length(Body) > 0 then
-      http.Document.Write(Body[1], Length(Body));
-    if not http.HTTPMethod('POST', Url) then
-    begin
-      if http.Sock.LastError <> 0 then
-        Err := http.Sock.LastErrorDesc + ' (' + IntToStr(http.Sock.LastError) + ')'
-      else
-        Err := 'no answer from the server';
-      exit
-    end;
-    Code := http.ResultCode;
-    n := http.Document.Size;
-    SetLength(Resp, n);
-    if n > 0 then
-    begin
-      http.Document.Position := 0;
-      http.Document.Read(Resp[1], n)
-    end;
-    Result := True
-  finally
-    http.Free
-  end
-end;
+
+finalization
+  ClRestHttpReset;
 
 end.

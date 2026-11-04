@@ -93,6 +93,8 @@ type
     acUploadToClubLog: TAction;
     acClubLogLiveRT: TAction;
     acClubLogLiveOpen: TAction;
+    acClubLogHigh: TAction;
+    acClubLogHighReset: TAction;
     acUploadToHamQTH: TAction;
     acUploadToUDPLog: TAction;
     acUploadToQrzLog: TAction;
@@ -251,6 +253,9 @@ type
     mnuClubLogLive: TMenuItem;
     mnuClubLogLiveRT: TMenuItem;
     mnuClubLogLiveOpen: TMenuItem;
+    mnuClubLogHighSep: TMenuItem;
+    mnuClubLogHigh: TMenuItem;
+    mnuClubLogHighReset: TMenuItem;
     MenuItem63: TMenuItem;
     MenuItem84: TMenuItem;
     MenuItem94 : TMenuItem;
@@ -426,6 +431,8 @@ type
     procedure acClubLogLiveRTExecute(Sender: TObject);
     procedure sbNewQSODrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
     procedure acClubLogLiveOpenExecute(Sender: TObject);
+    procedure acClubLogHighExecute(Sender: TObject);
+    procedure acClubLogHighResetExecute(Sender: TObject);
     procedure acUploadToHamQTHExecute(Sender: TObject);
     procedure acUploadToHrdLogExecute(Sender: TObject);
     procedure acUploadToUDPLogExecute(Sender: TObject);
@@ -669,6 +676,12 @@ type
     adif : Word;
     WhatUpNext : TWhereToUpload;
     UploadAll  : Boolean;
+    fUploadAgain      : Boolean;    //a QSO was saved while tmrUploadAll was cycling: run the cycle once more
+    tmrClHigh         : TTimer;     //Club Log High-RealtimeUpload scheduler (1 s)
+    fClHighDirty      : Boolean;    //something was saved/deleted since the last High run started
+    fClHighDirtySince : TDateTime;
+    fClHighLastStart  : TDateTime;
+    fClHighPending    : Integer;    //not yet uploaded Club Log changes (shown in the status bar)
     WsjtxDecodeRunning : boolean;
     DiffCalls          : byte;
     RememberAutoMode : Boolean;
@@ -773,6 +786,11 @@ type
     property ViewQSO : Boolean read fViewQSO write fViewQSO default False;
     procedure ShowOperator;
     procedure RefreshClubLogLiveMenu;   //Online log > ClubLog (LiveStream): check mark + enabled state from the ini
+    procedure ClHighUpdatePending;      //re-count the not yet uploaded Club Log changes for the status bar
+    procedure tmrClHighTimer(Sender: TObject);
+    procedure ClHighEnsureTimer;
+    function  ClubLogHighActive : Boolean;
+    function  ClubLogRetryActive : Boolean;
 
     procedure DisableRemoteMode;   //Moved from private
     procedure SaveRemote;
@@ -2412,10 +2430,31 @@ begin
   end
 end;
 
+function UploadServiceOn(w : TWhereToUpload; All : Boolean) : Boolean;
+begin
+  if All then
+  begin
+    Result := True;
+    exit
+  end;
+  case w of
+    upHamQTH  : Result := cqrini.ReadBool('OnlineLog','HaUpOnline',False);
+    upClubLog : Result := cqrini.ReadBool('OnlineLog','ClUpOnline',False) and (not frmNewQSO.ClubLogHighActive);
+    upHrdLog  : Result := cqrini.ReadBool('OnlineLog','HrUpOnline',False);
+    upUDPLog  : Result := cqrini.ReadBool('OnlineLog','UdUpOnline',False);
+  else
+    Result := True   //upQrzLog: last step, ends the cycle
+  end
+end;
+
 procedure TfrmNewQSO.tmrUploadAllTimer(Sender: TObject);
 begin
+  tmrUploadAll.Interval := 500;   //UploadAllQSOOnline starts with a short first tick
   if (not frmLogUploadStatus.thRunning) then
   begin
+    //online logs without real-time upload are skipped in the same tick (each one used to cost 500 ms)
+    while (WhatUpNext <> upQrzLog) and (not UploadServiceOn(WhatUpNext,UploadAll)) do
+      WhatUpNext := Succ(WhatUpNext);
 
     case WhatUpNext of
       upHamQTH :  begin
@@ -2431,7 +2470,8 @@ begin
                     if UploadAll then
                       frmLogUploadStatus.UploadDataToClubLog(UploadAll)
                     else begin
-                      if cqrini.ReadBool('OnlineLog','ClUpOnline',False) then
+                      //with High-RealtimeUpload tmrClHigh sends to Club Log (at once, with retries, without the window)
+                      if cqrini.ReadBool('OnlineLog','ClUpOnline',False) and (not ClubLogHighActive) then
                         frmLogUploadStatus.UploadDataToClubLog
                     end;
                     WhatUpNext := upHrdLog
@@ -2463,9 +2503,12 @@ begin
                         frmLogUploadStatus.UploadDataToQrzLog;
                     end;
 
-                    tmrUploadAll.Enabled := False;
                     UploadAll            := False;
-                    WhatUpNext           := upHamQTH
+                    WhatUpNext           := upHamQTH;
+                    if fUploadAgain then
+                      fUploadAgain := False   //saved during the cycle: once more, else that QSO waits for the next save
+                    else
+                      tmrUploadAll.Enabled := False
                   end
     end //case
   end
@@ -5220,10 +5263,22 @@ end;
 
 procedure TfrmNewQSO.UploadAllQSOOnline;
 begin
+  if not fClHighDirty then
+    fClHighDirtySince := Now;
+  fClHighDirty := True;
   if not tmrUploadAll.Enabled then
   begin
-    UploadAll            := False;
-    tmrUploadAll.Enabled := True
+    UploadAll             := False;
+    tmrUploadAll.Interval := 100;    //first tick soon (the rest of the cycle runs every 500 ms)
+    tmrUploadAll.Enabled  := True
+  end
+  else if not UploadAll then
+    fUploadAgain := True;
+  if ClubLogHighActive then
+  begin
+    ClHighEnsureTimer;
+    ClHighUpdatePending;
+    RefreshClubLogLiveMenu
   end
 end;
 
@@ -5287,10 +5342,182 @@ begin
     exit;
   acClubLogLiveRT.Checked  := ClubLogLiveReady and cqrini.ReadBool('OnlineLog','ClUpOnline',False);
   acClubLogLiveOpen.Enabled := Trim(cqrini.ReadString('OnlineLog','ClUserName','')) <> '';
-  if acClubLogLiveRT.Checked then
+  acClubLogHigh.Checked     := acClubLogLiveRT.Checked and ClubLogHighActive;
+  acClubLogHighReset.Enabled := acClubLogHigh.Checked;
+  if acClubLogHigh.Checked and (frmLogUploadStatus <> nil) then
+    // HIGH + not yet uploaded changes + accepted / all changes picked up since the last reset
+    sbNewQSO.Panels[3].Text := 'HIGH unsent:' + IntToStr(fClHighPending) + ' ' +
+                               IntToStr(frmLogUploadStatus.ClHighOkCount) + '/' + IntToStr(frmLogUploadStatus.ClHighTargetCount)
+  else if acClubLogLiveRT.Checked then
     sbNewQSO.Panels[3].Text := 'CL LiveStream: ON'
   else
-    sbNewQSO.Panels[3].Text := 'CL LiveStream: OFF'
+    sbNewQSO.Panels[3].Text := 'CL LiveStream: OFF';
+  ClHighEnsureTimer;
+  sbNewQSO.Invalidate
+end;
+
+function ClRestReady : Boolean;
+begin
+  //Club Log REST real-time upload set up (the same as CheckUserUploadSettings, without its debug line: called every second)
+  Result := (cqrini <> nil) and cqrini.ReadBool('OnlineLog','ClUP',False) and
+            cqrini.ReadBool('OnlineLog','ClUpOnline',False) and
+            cqrini.ReadBool('OnlineLog','ClRest',False) and
+            (cqrini.ReadString('OnlineLog','ClUserName','') <> '') and
+            (cqrini.ReadString('OnlineLog','ClToken','') <> '')
+end;
+
+function TfrmNewQSO.ClubLogHighActive : Boolean;
+begin
+  //High-RealtimeUpload works only with the REST API and with real-time upload switched on
+  Result := ClRestReady and cqrini.ReadBool('OnlineLog','ClHighRT',False)
+end;
+
+function TfrmNewQSO.ClubLogRetryActive : Boolean;
+begin
+  //real-time upload with the REST API: a failed run is repeated automatically (High or not)
+  Result := ClRestReady
+end;
+
+procedure TfrmNewQSO.ClHighEnsureTimer;
+var
+  act : Boolean;
+begin
+  act := ClubLogRetryActive;
+  if (tmrClHigh = nil) and act then
+  begin
+    tmrClHigh := TTimer.Create(Self);
+    tmrClHigh.Enabled  := False;
+    tmrClHigh.Interval := 1000;
+    tmrClHigh.OnTimer  := @tmrClHighTimer;
+    if ClubLogHighActive then
+    begin
+      ClHighUpdatePending;   //first use (program start or switched on): show the real backlog ...
+      if fClHighPending > 0 then
+      begin
+        fClHighDirty      := True;   //... and send it
+        fClHighDirtySince := 0
+      end
+    end
+  end;
+  if tmrClHigh <> nil then
+    tmrClHigh.Enabled := act
+end;
+
+function ClubLogPendingIds(Ids : TStrings) : Boolean;
+//log_changes ids of the Club Log changes that are not uploaded yet (inserts, updates, deletes)
+var
+  Con : TSQLConnection = nil;
+  Tr  : TSQLTransaction = nil;
+  Q   : TSQLQuery = nil;
+begin
+  Result := False;
+  Ids.Clear;
+  try
+    try
+      Con := dmData.NewThreadConnection;
+      Tr  := TSQLTransaction.Create(nil);
+      Tr.DataBase := Con;
+      Q   := TSQLQuery.Create(nil);
+      Q.DataBase    := Con;
+      Q.Transaction := Tr;
+      Q.ParseSQL    := False;
+      Q.SQL.Text    := 'select id from log_changes where id > (select ifnull(max(id_log_changes),0) from upload_status '+
+                       'where logname="ClubLog") and cmd in ("INSERT","UPDATE","DELETE") order by id';
+      Tr.StartTransaction;
+      Q.Open;
+      while not Q.EOF do
+      begin
+        Ids.Add(Q.Fields[0].AsString);
+        Q.Next
+      end;
+      Q.Close;
+      Tr.Rollback;
+      Result := True
+    except
+      on E : Exception do
+        if dmData.DebugLevel >= 1 then
+          Writeln('ClubLog High: could not read the pending changes: ', E.Message)
+    end
+  finally
+    Q.Free;
+    Tr.Free;
+    Con.Free
+  end
+end;
+
+procedure TfrmNewQSO.ClHighUpdatePending;
+var
+  ids : TStringList;
+begin
+  ids := TStringList.Create;
+  try
+    if ClubLogPendingIds(ids) then
+    begin
+      fClHighPending := ids.Count;
+      //what is waiting belongs to the total too (success/total: total - success = not uploaded or rejected)
+      if ClubLogHighActive and Assigned(frmLogUploadStatus) then
+        frmLogUploadStatus.ClHighAddTargets(ids)
+    end
+  finally
+    ids.Free
+  end
+end;
+
+function ClHighSetting(const Key : String; Def, Min, Max : Integer) : Integer;
+begin
+  Result := cqrini.ReadInteger('OnlineLog',Key,Def);
+  if Result < Min then Result := Min;
+  if Result > Max then Result := Max
+end;
+
+procedure TfrmNewQSO.tmrClHighTimer(Sender: TObject);
+var
+  Rate, Delay, Retry, i : Integer;
+  RetryAt : TDateTime;
+  Due,
+  High    : Boolean;
+begin
+  if not ClubLogRetryActive then
+  begin
+    tmrClHigh.Enabled := False;
+    exit
+  end;
+  if not Assigned(frmLogUploadStatus) then
+    exit;
+  High := ClubLogHighActive;
+  if frmLogUploadStatus.thRunning then
+    exit;   //a run (any online log) is going on
+  if frmLogUploadStatus.ClRestTokenBlocked then
+    exit;   //Club Log refused this token: wait until the user changes it
+  if Now < frmLogUploadStatus.ClRestWaitingUntil then
+    exit;   //429 Retry-After / 5xx wait
+  Rate  := ClHighSetting('ClHighRate',5,2,600);      //at most one run every Rate s (Club Log: 60 requests/min, 1000/day)
+  Delay := ClHighSetting('ClHighDelay',0,0,600);     //send a QSO only when it was saved Delay s ago
+  //after a failed run try again after 30, 60, 120, 240, then every 300 s
+  Retry := 30;
+  for i := 2 to frmLogUploadStatus.ClHighFails do
+    if Retry < 300 then
+      Retry := Retry * 2;
+  if Retry > 300 then
+    Retry := 300;
+  if High and (fClHighLastStart > 0) and (Now < fClHighLastStart + Rate / SecsPerDay) then
+    exit;
+  //normal real-time upload: tmrUploadAll sends after a save, this timer only repeats a failed run
+  Due := High and fClHighDirty and (Now >= fClHighDirtySince + Delay / SecsPerDay);
+  if (not Due) and frmLogUploadStatus.ClHighLastFailed then
+  begin
+    RetryAt := frmLogUploadStatus.ClHighLastEnd + Retry / SecsPerDay;
+    if frmLogUploadStatus.ClRestWaitingUntil > frmLogUploadStatus.ClHighLastEnd then
+      RetryAt := frmLogUploadStatus.ClRestWaitingUntil;   //Club Log said when (Retry-After)
+    Due := Now >= RetryAt
+  end;
+  if not Due then
+    exit;
+  if frmLogUploadStatus.StartClubLogHigh then
+  begin
+    fClHighDirty     := False;
+    fClHighLastStart := Now
+  end
 end;
 
 // owner-drawn status bar panel 3 = CL LiveStream state in a round frame (green when ON); panel 4 (WPM) is plain text
@@ -5310,6 +5537,10 @@ begin
     c := clGray;
     if (Panel.Index = 3) and (acClubLogLiveRT <> nil) and acClubLogLiveRT.Checked then
       c := clGreen;
+    //High: red while the last run failed and something is still not uploaded
+    if (Panel.Index = 3) and (acClubLogHigh <> nil) and acClubLogHigh.Checked and (frmLogUploadStatus <> nil) and
+       frmLogUploadStatus.ClHighLastFailed and (fClHighPending > 0) then
+      c := clRed;
     Pen.Color  := c;
     Font.Color := c;
     RoundRect(r.Left, r.Top, r.Right, r.Bottom, r.Bottom - r.Top, r.Bottom - r.Top);
@@ -5326,6 +5557,7 @@ begin
   if acClubLogLiveRT.Checked then
   begin
     cqrini.WriteBool('OnlineLog','ClUpOnline',False);
+    cqrini.WriteBool('OnlineLog','ClHighRT',False);   //High-RealtimeUpload needs real-time upload
     cqrini.SaveToDisk;
     RefreshClubLogLiveMenu;
     exit
@@ -5353,6 +5585,61 @@ begin
 
   cqrini.WriteBool('OnlineLog','ClUpOnline',True);
   cqrini.SaveToDisk;
+  RefreshClubLogLiveMenu
+end;
+
+procedure TfrmNewQSO.acClubLogHighExecute(Sender: TObject);
+var
+  n : Integer;
+begin
+  if acClubLogHigh.Checked then
+  begin
+    cqrini.WriteBool('OnlineLog','ClHighRT',False);   //back to the normal real-time upload (LiveStream stays on)
+    cqrini.SaveToDisk;
+    RefreshClubLogLiveMenu;
+    exit
+  end;
+
+  if not ClubLogLiveReady then
+  begin
+    MessageDlg('Club Log upload is not set up. Enable it and enter the callsign and the API token in Preferences > Online log upload.',
+               mtInformation, [mbOK], 0);
+    RefreshClubLogLiveMenu;
+    exit
+  end;
+  if not cqrini.ReadBool('OnlineLog','ClRest',False) then
+  begin
+    MessageDlg('High-RealtimeUpload needs the Club Log REST API. Tick "Use REST API (token)" and enter the API token in ' +
+               'Preferences > Online log upload.', mtInformation, [mbOK], 0);
+    RefreshClubLogLiveMenu;
+    exit
+  end;
+
+  n := ClubLogLiveCountPending;
+  if n > 0 then
+    if MessageDlg(IntToStr(n) + IfThen(n = 1, ' change is', ' changes are') + ' not yet uploaded to Club Log. ' +
+                  'They will be sent now (up to 100 per request). Switch on High-RealtimeUpload?',
+                  mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    begin
+      RefreshClubLogLiveMenu;
+      exit
+    end;
+
+  cqrini.WriteBool('OnlineLog','ClUpOnline',True);
+  cqrini.WriteBool('OnlineLog','ClHighRT',True);
+  cqrini.SaveToDisk;
+  frmLogUploadStatus.ClHighReset;   //the counter starts again every time High is switched on
+  ClHighUpdatePending;              //the changes still waiting are the first targets
+  fClHighDirty      := True;        //send what is pending at once
+  fClHighDirtySince := 0;
+  fClHighLastStart  := 0;
+  RefreshClubLogLiveMenu
+end;
+
+procedure TfrmNewQSO.acClubLogHighResetExecute(Sender: TObject);
+begin
+  frmLogUploadStatus.ClHighReset;   //the changes still waiting stay in the total (ClHighUpdatePending)
+  ClHighUpdatePending;
   RefreshClubLogLiveMenu
 end;
 
@@ -5541,6 +5828,8 @@ begin
         frmRbnMonitor.acClear.Execute;
       if Assigned(frmBandMap) then
         frmBandMap.acClear.Execute;
+      if Assigned(frmLogUploadStatus) then
+        frmLogUploadStatus.ClHighReset;   //High-RealtimeUpload counter belongs to the log (log_changes ids)
       SaveSettings;
       dmData.CloseDatabases;
 

@@ -39,8 +39,17 @@ type
     mStatus   : TColorMemo;
     debug     : Boolean;
     procedure LoadFonts;
-    procedure UploadDataToOnlineLogs(where : TWhereToUpload; ToAll : Boolean = False);
+    procedure EnsureMemo;
+    procedure EnsureHighLists;
+    procedure UploadDataToOnlineLogs(where : TWhereToUpload; ToAll : Boolean = False; Quiet : Boolean = False);
   public
+    //Club Log High-RealtimeUpload counters (main thread only): log_changes ids since the last reset
+    ClHighTargets    : TStringList;   //every Club Log change (insert/update/delete) a High run picked up
+    ClHighOk         : TStringList;   //the ones Club Log accepted
+    ClHighLastFailed : Boolean;       //the last Club Log REST run stopped before everything was sent
+    ClHighLastEnd    : TDateTime;     //end of the last Club Log REST run
+    ClHighFails      : Integer;       //failed runs in a row (retry back-off)
+
     SyncMsg    : String;
     SyncColor  : TColor;
     SyncUpdate : String;
@@ -54,6 +63,13 @@ type
     //procedure UploadDataToAll;
     procedure SyncUploadInformation;
     procedure DoAutoCleanup;
+    function  StartClubLogHigh : Boolean;
+    procedure ClHighReset;
+    procedure ClHighAddTargets(Ids : TStrings);
+    function  ClHighOkCount : Integer;
+    function  ClHighTargetCount : Integer;
+    function  ClRestWaitingUntil : TDateTime;
+    function  ClRestTokenBlocked : Boolean;
   end; 
 
 type
@@ -67,7 +83,14 @@ type
     procedure AddQrzLogId(cqr_id,qrz_id:string);
     procedure ToMainThread(Message,Update : String);
     procedure ClubLogRestUpload;
+    procedure SyncHigh;
   protected
+    fCountHigh : Boolean;       //High-RealtimeUpload is on: report targets/successes to the status bar counter
+    fHighTgt,
+    fHighOk,
+    fHighIgn   : TStringList;   //changes not sent by the preferences (ignored edits): not counted
+    fRunFailed : Boolean;
+    fHighFinal : Boolean;
     procedure Execute; override;
   public
     WhereToUpload : TWhereToUpload;
@@ -263,7 +286,20 @@ begin
     if (WhereToUpload=upClubLog) and cqrini.ReadBool('OnlineLog','ClRest',False) then
     begin
       //Club Log REST API (token) instead of realtime.php/putlogs.php
-      ClubLogRestUpload;
+      fCountHigh := cqrini.ReadBool('OnlineLog','ClHighRT',False) and (not ToAll);
+      fHighTgt   := TStringList.Create;
+      fHighOk    := TStringList.Create;
+      fHighIgn   := TStringList.Create;
+      fRunFailed := True;   //ClubLogRestUpload clears it when everything was handled
+      try
+        ClubLogRestUpload
+      finally
+        fHighFinal := True;
+        Synchronize(@SyncHigh);  //result of the run: counter (High) and automatic retry after a failure
+        FreeAndNil(fHighTgt);
+        FreeAndNil(fHighOk);
+        FreeAndNil(fHighIgn)
+      end;
       exit
     end;
 
@@ -779,6 +815,10 @@ var
   delIds    : TStringList;
   nDel      : Integer;
   HaveTable : Boolean;
+  Defer     : Boolean = False;     // results of a batch: written in one transaction (CommitDefer)
+  defLast   : Integer = 0;
+  defCqr    : array of Integer;
+  defQso    : TStringList = nil;
 
   { do not send anything before Secs seconds have passed }
   procedure WaitFor(Secs : Integer);
@@ -802,13 +842,34 @@ var
     end
   end;
 
+  { one transaction for the qsoids and the "uploaded up to" mark of the results collected while Defer }
+  procedure CommitDefer;
+  begin
+    if (defLast > 0) or (defQso.Count > 0) then
+      dmLogUpload.ClBatchMark(GetLogName,defLast,defCqr,defQso,HaveTable);
+    defLast := 0;
+    defQso.Clear;
+    SetLength(defCqr,0)
+  end;
+
+  procedure DeferMark(idx : Integer; const QsoId : String);
+  begin
+    if QsoId <> '' then
+    begin
+      SetLength(defCqr,defQso.Count+1);
+      defCqr[defQso.Count] := items[idx].CqrId;
+      defQso.Add(QsoId)
+    end;
+    defLast := items[idx].LogId
+  end;
+
   { True = go on with the next contact }
   function Handle(idx : Integer; const r : TClRestResult; Quiet : Boolean = False) : Boolean;
   begin
     Result := False;
     case r.Kind of
       crkOk       : begin
-                      if HaveTable and (r.QsoId <> '') then
+                      if HaveTable and (r.QsoId <> '') and (not Defer) then
                         dmLogUpload.ClQsoIdSave(items[idx].CqrId,r.QsoId);   //needed to delete it later
                       if r.Status = 'duplicate' then
                         ToMainThread(items[idx].Call + ': already in Club Log (duplicate)','')
@@ -819,12 +880,20 @@ var
                         ToMainThread(items[idx].Call + ': ' + r.Warning,'');
                       if not Quiet then
                         ToMainThread('','OK');
-                      dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+                      if Defer then
+                        DeferMark(idx,r.QsoId)
+                      else
+                        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+                      fHighOk.Add(IntToStr(items[idx].LogId));
                       Result := True
                     end;
       crkRejected : begin
                       ToMainThread(items[idx].Call + ' rejected by Club Log: ' + r.Message,'');
-                      dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);  //it will never be accepted: do not block the rest
+                      //it will never be accepted: do not block the rest
+                      if Defer then
+                        DeferMark(idx,'')
+                      else
+                        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
                       Result := True
                     end;
       crkAuth     : begin
@@ -880,12 +949,21 @@ var
     rs   : TClRestResults;
     k,
     acc  : Integer;
+    lids,
+    cids : array of Integer;
   begin
     Result := False;
     ad := TStringList.Create;
     try
-      for k := first to first+cnt-1 do
-        ad.Add(Adif(sendIdx[k]));
+      //all ADIF of the batch with two selects (Adif() costs two per QSO)
+      SetLength(lids,cnt);
+      SetLength(cids,cnt);
+      for k := 0 to cnt-1 do
+      begin
+        lids[k] := items[sendIdx[first+k]].LogId;
+        cids[k] := items[sendIdx[first+k]].CqrId
+      end;
+      dmLogUpload.ClubLogAdifBatch(lids,cids,ad);
       ToMainThread('Sending ' + IntToStr(cnt) + ' QSOs in one request ...','');
       if not ClRestHttp('POST',BaseUrl + '/qso/batch',Token,UA,PxHost,PxPort,PxUser,PxPass,30000,
                         ClRestBatchBody(OwnCall,ad),Code,Resp,Err,HdrRetry) then
@@ -898,12 +976,18 @@ var
       if ClRestParseBatch(Code,Resp,cnt,rs) then
       begin
         acc := 0;
-        for k := 0 to cnt-1 do
-        begin
-          if not Handle(sendIdx[first+k],rs[k],True) then
-            exit;
-          if rs[k].Kind = crkOk then
-            Inc(acc)
+        Defer := True;
+        try
+          for k := 0 to cnt-1 do
+          begin
+            if not Handle(sendIdx[first+k],rs[k],True) then
+              exit;
+            if rs[k].Kind = crkOk then
+              Inc(acc)
+          end
+        finally
+          Defer := False;
+          CommitDefer   //also when a result stopped the run: what was handled is recorded
         end;
         ToMainThread(IntToStr(acc) + ' of ' + IntToStr(cnt) + ' QSOs accepted by Club Log','');
         Result := True
@@ -947,9 +1031,7 @@ var
         Result := False;
         exit
       end;
-      posi := posi + cnt;
-      if posi < nSend then
-        Sleep(1000)   //another request follows (backlog): do not hammer the server
+      posi := posi + cnt;   //no fixed pause: ClRestHttp keeps to at most 50 requests per minute
     end;
     nSend := 0
   end;
@@ -965,7 +1047,10 @@ var
         ToMainThread(items[idx].OldCall + ': deleted from Club Log','');
       dmLogUpload.ClQsoIdForget(items[idx].CqrId);
       if items[idx].Cmd = 'DELETE' then
+      begin
         dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+        fHighOk.Add(IntToStr(items[idx].LogId))
+      end;
       Result := True
     end
     else if r.Kind = crkRejected then
@@ -1071,9 +1156,7 @@ var
           ids.Free
         end
       end;
-      posi := posi + cnt;
-      if posi < nDel then
-        Sleep(1000)
+      posi := posi + cnt   //paced by ClRestHttp (at most 50 requests per minute)
     end;
     nDel := 0;
     delIds.Clear
@@ -1123,6 +1206,7 @@ begin
     dmLogUpload.Q.Open;
     if dmLogUpload.Q.Fields[0].IsNull then
     begin
+      fRunFailed := False;
       ToMainThread('All QSO already uploaded','');
       exit
     end;
@@ -1147,6 +1231,10 @@ begin
            (dmLogUpload.Q.FieldByName('qsodate').AsString   <> dmLogUpload.Q.FieldByName('old_qsodate').AsString)  or
            (Copy(dmLogUpload.Q.FieldByName('time_on').AsString,1,5) <> Copy(dmLogUpload.Q.FieldByName('old_time_on').AsString,1,5)) or
            (dmLogUpload.Q.FieldByName('band').AsString      <> dmLogUpload.Q.FieldByName('old_band').AsString) );
+      if (Command = 'INSERT') or (Command = 'UPDATE') or (Command = 'DELETE') then
+        fHighTgt.Add(IntToStr(items[nItems].LogId))
+      else if Command = 'IGNORE' then
+        fHighIgn.Add(IntToStr(items[nItems].LogId));
       Inc(nItems);
       dmLogUpload.Q.Next
     end
@@ -1157,11 +1245,14 @@ begin
 
   if debug then
     Writeln('ClubLog REST: ',nItems,' change(s) to handle');
+  if fCountHigh then
+    Synchronize(@SyncHigh);   //show the new targets at once
   SetLength(sendIdx,nItems);
   SetLength(delIdx,nItems);
   nDel := 0;
   HdrRetry := 0;
   delIds := TStringList.Create;
+  defQso := TStringList.Create;
   HaveTable := dmLogUpload.ClQsoIdPrepare;
   try
     for i := 0 to nItems-1 do
@@ -1254,11 +1345,55 @@ begin
   end;
 
   FreeAndNil(delIds);
+  FreeAndNil(defQso);
+  fRunFailed := Failed;
   if Failed then
     ToMainThread('Failed - check reason! (start from command console as: Cqrlog --debug=-256)','')
   else
     ToMainThread('Done ...','');
-  Sleep(500)
+  Sleep(100)   //was 500: the next online log (and the next Club Log run) waited for it
+end;
+
+procedure TUploadThread.SyncHigh;
+var
+  i, j : Integer;
+begin
+  //main thread
+  with frmLogUploadStatus do
+  begin
+    EnsureHighLists;
+    if fCountHigh then
+    begin
+      for i := 0 to fHighTgt.Count-1 do
+        ClHighTargets.Add(fHighTgt[i]);
+      for i := 0 to fHighOk.Count-1 do
+      begin
+        ClHighTargets.Add(fHighOk[i]);   //counted as a target too (a target from before a reset)
+        ClHighOk.Add(fHighOk[i])
+      end;
+      for i := 0 to fHighIgn.Count-1 do
+        if ClHighTargets.Find(fHighIgn[i],j) then
+          ClHighTargets.Delete(j)
+    end;
+    if fHighFinal then
+    begin
+      ClHighLastFailed := fRunFailed;
+      ClHighLastEnd    := Now;
+      if fRunFailed then
+        Inc(ClHighFails)
+      else
+        ClHighFails := 0
+    end
+  end;
+  fHighTgt.Clear;
+  fHighOk.Clear;
+  fHighIgn.Clear;
+  if frmNewQSO <> nil then
+  begin
+    if fHighFinal then
+      frmNewQSO.ClHighUpdatePending;
+    frmNewQSO.RefreshClubLogLiveMenu
+  end
 end;
 
 function TUploadThread.GetLogName : String;
@@ -1300,6 +1435,7 @@ begin
 
    if ((SyncUpdate<>'') or (SyncMsg<>'')) then
       tmrClose.Enabled:=False;
+   EnsureMemo;   //the window may be hidden (High-RealtimeUpload does not show it)
 
   if (SyncUpdate<>'') then
    begin
@@ -1316,7 +1452,7 @@ begin
 
   if (Pos('Done ...',SyncMsg)>0) or (Pos('All QSO already uploaded',SyncMsg)>0) then
     begin
-     if cqrini.ReadBool('OnlineLog','CloseAfterUpload',False) then
+     if Showing and cqrini.ReadBool('OnlineLog','CloseAfterUpload',False) then
        tmrClose.Enabled:=True; //tmr to prevent window close/open while several immediate uploads still running
     end
 
@@ -1381,16 +1517,93 @@ begin
   end;
 end;
 
+procedure TfrmLogUploadStatus.EnsureMemo;
+begin
+  if mFont = nil then
+    mFont := TFont.Create;
+  if mStatus = nil then
+  begin
+    mStatus            := TColorMemo.Create(pnlLogStatus);
+    mStatus.parent     := pnlLogStatus;
+    mStatus.AutoScroll := True;
+    mStatus.Align      := alClient;
+    LoadFonts
+  end
+end;
+
 procedure TfrmLogUploadStatus.FormShow(Sender: TObject);
 begin
-  mFont              := TFont.Create;
-  mStatus            := TColorMemo.Create(pnlLogStatus);
-  mStatus.parent     := pnlLogStatus;
-  mStatus.AutoScroll := True;
-  mStatus.Align      := alClient;
+  EnsureMemo;   //kept when it was made while the window was hidden (messages of a High-RealtimeUpload run)
   dmUtils.LoadWindowPos(Self);
   LoadFonts;
   tmrClose.Enabled:=False;
+end;
+
+procedure TfrmLogUploadStatus.EnsureHighLists;
+begin
+  if ClHighTargets = nil then
+  begin
+    ClHighTargets := TStringList.Create;
+    ClHighTargets.Sorted := True;
+    ClHighTargets.Duplicates := dupIgnore
+  end;
+  if ClHighOk = nil then
+  begin
+    ClHighOk := TStringList.Create;
+    ClHighOk.Sorted := True;
+    ClHighOk.Duplicates := dupIgnore
+  end
+end;
+
+procedure TfrmLogUploadStatus.ClHighReset;
+begin
+  EnsureHighLists;
+  ClHighTargets.Clear;
+  ClHighOk.Clear;
+  ClHighLastFailed := False;
+  ClHighLastEnd    := 0;
+  ClHighFails      := 0
+end;
+
+procedure TfrmLogUploadStatus.ClHighAddTargets(Ids : TStrings);
+var
+  i : Integer;
+begin
+  EnsureHighLists;
+  for i := 0 to Ids.Count-1 do
+    ClHighTargets.Add(Ids[i])
+end;
+
+function TfrmLogUploadStatus.ClHighOkCount : Integer;
+begin
+  EnsureHighLists;
+  Result := ClHighOk.Count
+end;
+
+function TfrmLogUploadStatus.ClHighTargetCount : Integer;
+begin
+  EnsureHighLists;
+  Result := ClHighTargets.Count
+end;
+
+function TfrmLogUploadStatus.ClRestWaitingUntil : TDateTime;
+begin
+  Result := GClRestWaitUntil
+end;
+
+function TfrmLogUploadStatus.ClRestTokenBlocked : Boolean;
+begin
+  Result := (GClRestBadToken <> '') and (GClRestBadToken = cqrini.ReadString('OnlineLog','ClToken',''))
+end;
+
+function TfrmLogUploadStatus.StartClubLogHigh : Boolean;
+begin
+  //High-RealtimeUpload: start a Club Log run without showing the status window and without the "still running" box
+  Result := False;
+  if thRunning then
+    exit;
+  UploadDataToOnlineLogs(upClubLog, False, True);
+  Result := True
 end;
 
 procedure TfrmLogUploadStatus.tmrCloseTimer(Sender: TObject);
@@ -1407,19 +1620,24 @@ begin
   mStatus.SetFont(mFont)
 end;
 
-procedure TfrmLogUploadStatus.UploadDataToOnlineLogs(where : TWhereToUpload; ToAll : Boolean = False);
+procedure TfrmLogUploadStatus.UploadDataToOnlineLogs(where : TWhereToUpload; ToAll : Boolean = False; Quiet : Boolean = False);
 var
   UploadThread : TUploadThread;
 begin
   if thRunning then
   begin
-    Application.MessageBox('Previous job is sill running, please try again later.','Info ...',mb_OK+mb_IconInformation)
+    if not Quiet then
+      Application.MessageBox('Previous job is sill running, please try again later.','Info ...',mb_OK+mb_IconInformation)
   end
   else begin
-    if not Showing then  //status window has to be visible when working
-      Show;
-    if cqrini.ReadBool('OnlineLog','KeepMin',False) then
-                                                    Self.WindowState:=wsMinimized;
+    if not Quiet then
+    begin
+      if not Showing then  //status window has to be visible when working
+        Show;
+      if cqrini.ReadBool('OnlineLog','KeepMin',False) then
+                                                      Self.WindowState:=wsMinimized
+    end;
+    thRunning := True;   //set here (main thread), not only in the thread: no second start in between
     UploadThread := TUploadThread.Create(True);
     UploadThread.WhereToUpload := where;
     UploadThread.ToAll         := ToAll;

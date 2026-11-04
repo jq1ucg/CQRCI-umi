@@ -256,15 +256,107 @@ begin
   Check('refused port gives a reason', err <> '')
 end;
 
+function ConnCount : Integer;
+var
+  t : TStringList;
+begin
+  Result := -1;
+  t := TStringList.Create;
+  try
+    try
+      t.LoadFromFile('/tmp/clrest_conns');
+      Result := StrToIntDef(Trim(t.Text), -1)
+    except
+    end
+  finally
+    t.Free
+  end
+end;
+
+{ keep-alive mock (port), dropper mock (port2), silent TCP server (port3) }
+procedure KeepAliveTests(const Port, Port2, Port3 : String);
+var
+  url, resp, err : String;
+  code, i, ra, c0 : Integer;
+  ok : Boolean;
+  t0 : QWord;
+begin
+  ClRestHttpReset;
+  url := 'http://127.0.0.1:' + Port + '/api/v1';
+  c0 := ConnCount;
+  if c0 < 0 then c0 := 0;
+  ok := True;
+  for i := 1 to 5 do
+    ok := ok and ClRestHttp('POST', url + '/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+                            ClRestSingleBody('G7VJR', '<CALL:5>KEEP' + IntToStr(i) + '<EOR>'), code, resp, err, ra) and ((code = 201) or (code = 200));
+  Check('keep-alive: 5 requests answered', ok);
+  Check('keep-alive: one TCP connection for 5 requests', ConnCount - c0 = 1);
+  // proxy settings changed -> new connection
+  ClRestHttp('POST', url + '/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+             ClRestSingleBody('G7VJR', '<CALL:5>KEEP9<EOR>'), code, resp, err, ra);
+  ClRestHttpReset;
+  ClRestHttp('POST', url + '/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+             ClRestSingleBody('G7VJR', '<CALL:5>KEEP8<EOR>'), code, resp, err, ra);
+  Check('keep-alive: reset makes a new connection', ConnCount - c0 = 2);
+  // server closes the kept connection after every answer: every request must still succeed
+  url := 'http://127.0.0.1:' + Port2 + '/api/v1';
+  ok := True;
+  for i := 1 to 4 do
+    ok := ok and ClRestHttp('POST', url + '/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+                            ClRestSingleBody('G7VJR', '<CALL:5>DROP' + IntToStr(i) + '<EOR>'), code, resp, err, ra) and ((code = 201) or (code = 200));
+  Check('closed keep-alive connection: all 4 requests answered', ok);
+  // a server that accepts but never answers the TLS handshake: no hang (10 s connect timeout + 5 s read)
+  ClRestHttpReset;
+  t0 := GetTickCount64;
+  ok := ClRestHttp('POST', 'https://127.0.0.1:' + Port3 + '/api/v1/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+                   '{}', code, resp, err, ra);
+  Check('stalled TLS handshake fails', not ok);
+  Writeln('  stalled TLS handshake gave up after ', (GetTickCount64 - t0) div 1000, ' s: ', err);
+  Check('stalled TLS handshake gives up within 20 s', GetTickCount64 - t0 < 20000)
+end;
+
+{ pacing: at most 5 requests per 2 s -> 12 requests need about 4 s, the first 5 go at once }
+procedure PaceTests(const Port : String);
+var
+  url, resp, err : String;
+  code, i, ra : Integer;
+  t0, t5, t12 : QWord;
+begin
+  ClRestSetPace(5, 2000);
+  url := 'http://127.0.0.1:' + Port + '/api/v1';
+  t0 := GetTickCount64;
+  t5 := 0;
+  for i := 1 to 12 do
+  begin
+    ClRestHttp('POST', url + '/qso', 'cl_good', 'clrtests', '', '', '', '', 5000,
+               ClRestSingleBody('G7VJR', '<CALL:6>PACE' + IntToStr(i) + 'X<EOR>'), code, resp, err, ra);
+    if i = 5 then
+      t5 := GetTickCount64
+  end;
+  t12 := GetTickCount64;
+  Writeln('  pacing 5/2 s: first 5 in ', t5 - t0, ' ms, 12 in ', t12 - t0, ' ms');
+  Check('pacing: the first 5 requests are not delayed', t5 - t0 < 1000);
+  Check('pacing: 12 requests take two windows (>= 4 s)', t12 - t0 >= 4000);
+  Check('pacing: but not much more (< 6 s)', t12 - t0 < 6000);
+  ClRestSetPace(50, 60000)
+end;
+
 begin
   DefaultSystemCodePage := CP_UTF8;
   Fails := 0;
   Total := 0;
   ParserTests;
   if ParamCount >= 1 then
-    NetTests(ParamStr(1))
+  begin
+    NetTests(ParamStr(1));
+    PaceTests(ParamStr(1))
+  end
   else
     Writeln('(no port given: network tests skipped)');
+  if ParamCount >= 4 then
+    KeepAliveTests(ParamStr(2), ParamStr(3), ParamStr(4))
+  else
+    Writeln('(keep-alive tests need 4 ports: rest keepalive dropper silent)');
   Writeln(Total - Fails, '/', Total, ' checks passed');
   if Fails > 0 then
     Halt(1)

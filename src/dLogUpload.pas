@@ -46,6 +46,8 @@ type
     function  GetAdifValue(Field,Value : String) : String;
     function  RemoveSpaces(s : String) : String;
     function  GetQSOInAdif(id_cqrlog_main : Integer) : String;
+    function  QsoAdifTail(D : TDataSet) : String;
+    function  AdifHeader(D : TDataSet) : String;
     function  EncodeBandForClubLog(band : String) : String;
     function  EncodeBandForUDPLog(band : String) : String;
     function  ParseHrdLogOutput(Output : String; var Response : String) : Integer;
@@ -71,6 +73,8 @@ type
     { Club Log REST: qsoid of an uploaded QSO (table clublog_qsoid of the log, made when missing) }
     function  ClQsoIdPrepare : Boolean;
     procedure ClQsoIdSave(id_cqrlog_main : Integer; const QsoId : String);
+    procedure ClubLogAdifBatch(const LogIds, CqrIds : array of Integer; Adifs : TStrings);
+    procedure ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean);
     function  ClQsoIdGet(id_cqrlog_main : Integer) : String;
     procedure ClQsoIdForget(id_cqrlog_main : Integer);
     procedure MarkAsUpDeleted(id_log_upload : Integer);
@@ -616,10 +620,139 @@ begin
 end;
 
 
-function TdmLogUpload.GetQSOInAdif(id_cqrlog_main : Integer) : String;
+function TdmLogUpload.QsoAdifTail(D : TDataSet) : String;
+//ADIF of one cqrlog_main row (D = select * from cqrlog_main), after the header from log_changes, with <EOR>
 var
   data : String;
   Rf,Tf: String;
+begin
+  Result := '';
+    {
+    data   := DateToStr(D.Fields[1].AsDateTime);
+    data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+    data   := GetAdifValue('QSO_DATE',data);
+    Result := data;
+
+    data   := D.Fields[2].AsString;
+    data   := copy(data,1,2) + copy(data,4,2);
+    data   := GetAdifValue('TIME_ON',data);
+    Result := Result + data;
+    }
+
+    data   := D.Fields[3].AsString;
+    data   := copy(data,1,2) + copy(data,4,2);
+    data   := GetAdifValue('TIME_OFF',data);
+    Result := Result + data;
+
+    {
+    data   := RemoveSpaces(D.Fields[4].AsString);
+    data   := GetAdifValue('CALL',data);
+    Result := Result + data;
+
+    Result := Result + GetAdifValue('FREQ',CurrToStr(D.Fields[5].AsCurrency));
+    Result := Result + GetAdifValue('BAND',D.FieldByName('band').AsString);
+    Result := Result + GetAdifValue('MODE',D.Fields[6].AsString);
+    }
+
+    Result := Result + GetAdifValue('RST_SENT',D.FieldByName('rst_s').AsString);
+    Result := Result + GetAdifValue('RST_RCVD',D.FieldByName('rst_r').AsString);
+    Result := Result + GetAdifValue('NAME',D.FieldByName('name').AsString);
+    Result := Result + GetAdifValue('QTH',D.FieldByName('qth').AsString);
+
+    if D.FieldByName('qsl_s').AsString <> '' then
+      data := GetAdifValue('QSL_SENT','Y')
+    else
+      data := GetAdifValue('QSL_SENT','N');
+    Result := Result + data;
+
+    if D.FieldByName('qsl_r').AsString <> '' then
+      data := GetAdifValue('QSL_RCVD','Y')
+    else
+      data := GetAdifValue('QSL_RCVD','N');
+    Result := Result + data;
+
+    Result := Result + GetAdifValue('QSL_VIA',D.FieldByName('qsl_via').AsString);
+    Result := Result + GetAdifValue('IOTA',D.FieldByName('iota').AsString);
+    Result := Result + GetAdifValue('GRIDSQUARE',D.FieldByName('loc').AsString);
+    Result := Result + GetAdifValue('MY_GRIDSQUARE',D.FieldByName('my_loc').AsString);
+    Result := Result + GetAdifValue('AWARD',D.FieldByName('award').AsString);
+    Result := Result + GetAdifValue('TX_PWR',D.FieldByName('pwr').AsString);
+    Result := Result + GetAdifValue('COMMENT',D.FieldByName('remarks').AsString);
+    Result := Result + GetAdifValue('ITUZ',D.FieldByName('itu').AsString);
+    Result := Result + GetAdifValue('CQZ',D.FieldByName('waz').AsString);
+    Result := Result + GetAdifValue('STATE',D.FieldByName('state').AsString);
+    Result := Result + GetAdifValue('CNTY',D.FieldByName('county').AsString);
+
+    if D.FieldByName('lotw_qsls').AsString<>'' then
+    begin
+      data   := D.FieldByName('lotw_qslsdate').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+      Result := Result + GetAdifValue('LOTW_QSL_SENT','Y');
+      Result := Result + GetAdifValue('LOTW_QSLSDATE',data)
+    end
+    else
+      Result := Result + GetAdifValue('LOTW_QSL_SENT','N');
+
+    if D.FieldByName('lotw_qslr').AsString<>'' then
+    begin
+      data   := D.FieldByName('lotw_qslrdate').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+      Result := Result + GetAdifValue('LOTW_QSL_RCVD','Y');
+      Result := Result + GetAdifValue('LOTW_QSLRDATE',data)
+    end
+    else
+      Result := Result + GetAdifValue('LOTW_QSL_RCVD','N');
+
+    Result := Result + GetAdifValue('CONT',D.FieldByName('cont').AsString);
+
+    if (D.FieldByName('qsls_date').AsString<>'') then
+    begin
+      data   := D.FieldByName('qsls_date').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+      Result := Result + GetAdifValue('QSLSDATE',data)
+    end;
+
+    if (D.FieldByName('qslr_date').AsString<>'') then
+    begin
+      data   := D.FieldByName('qslr_date').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+      Result := Result + GetAdifValue('QSLRDATE',data)
+    end;
+
+    if (D.FieldByName('eqsl_qsl_sent').AsString='Y') then
+    begin
+      data   := D.FieldByName('eqsl_qslsdate').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+
+      Result := Result + GetAdifValue('EQSL_QSL_SENT','Y');
+      Result := Result + GetAdifValue('EQSL_QSLSDATE',data)
+    end;
+
+    if (D.FieldByName('eqsl_qsl_rcvd').AsString='E') then
+    begin
+      data   := D.FieldByName('eqsl_qslrdate').AsString;
+      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
+
+      Result := Result + GetAdifValue('EQSL_QSL_RCVD','Y');
+      Result := Result + GetAdifValue('EQSL_QSLRDATE',data)
+    end;
+
+    if (D.FieldByName('satellite').AsString<>'')
+     and (D.FieldByName('prop_mode').AsString='SAT') then
+    begin
+      data   := D.FieldByName('satellite').AsString;
+      Result := Result + GetAdifValue('SAT_NAME',data);
+      Rf     := D.FieldByName('rxfreq').AsString;
+      Tf     := D.FieldByName('freq').AsString;
+      data   := dmSatellite.GetSatMode(Tf, Rf);
+      Result := Result + GetAdifValue('SAT_MODE',data);
+    end;
+
+    if (Result <> '') then
+      Result := Result + '<EOR>'
+end;
+
+function TdmLogUpload.GetQSOInAdif(id_cqrlog_main : Integer) : String;
 begin
   Result := '';
   Q1.Close;
@@ -637,129 +770,7 @@ begin
       Result := '<EOR>';
       exit
     end;
-    {
-    data   := DateToStr(Q1.Fields[1].AsDateTime);
-    data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-    data   := GetAdifValue('QSO_DATE',data);
-    Result := data;
-
-    data   := Q1.Fields[2].AsString;
-    data   := copy(data,1,2) + copy(data,4,2);
-    data   := GetAdifValue('TIME_ON',data);
-    Result := Result + data;
-    }
-
-    data   := Q1.Fields[3].AsString;
-    data   := copy(data,1,2) + copy(data,4,2);
-    data   := GetAdifValue('TIME_OFF',data);
-    Result := Result + data;
-
-    {
-    data   := RemoveSpaces(Q1.Fields[4].AsString);
-    data   := GetAdifValue('CALL',data);
-    Result := Result + data;
-
-    Result := Result + GetAdifValue('FREQ',CurrToStr(Q1.Fields[5].AsCurrency));
-    Result := Result + GetAdifValue('BAND',Q1.FieldByName('band').AsString);
-    Result := Result + GetAdifValue('MODE',Q1.Fields[6].AsString);
-    }
-
-    Result := Result + GetAdifValue('RST_SENT',Q1.FieldByName('rst_s').AsString);
-    Result := Result + GetAdifValue('RST_RCVD',Q1.FieldByName('rst_r').AsString);
-    Result := Result + GetAdifValue('NAME',Q1.FieldByName('name').AsString);
-    Result := Result + GetAdifValue('QTH',Q1.FieldByName('qth').AsString);
-
-    if Q1.FieldByName('qsl_s').AsString <> '' then
-      data := GetAdifValue('QSL_SENT','Y')
-    else
-      data := GetAdifValue('QSL_SENT','N');
-    Result := Result + data;
-
-    if Q1.FieldByName('qsl_r').AsString <> '' then
-      data := GetAdifValue('QSL_RCVD','Y')
-    else
-      data := GetAdifValue('QSL_RCVD','N');
-    Result := Result + data;
-
-    Result := Result + GetAdifValue('QSL_VIA',Q1.FieldByName('qsl_via').AsString);
-    Result := Result + GetAdifValue('IOTA',Q1.FieldByName('iota').AsString);
-    Result := Result + GetAdifValue('GRIDSQUARE',Q1.FieldByName('loc').AsString);
-    Result := Result + GetAdifValue('MY_GRIDSQUARE',Q1.FieldByName('my_loc').AsString);
-    Result := Result + GetAdifValue('AWARD',Q1.FieldByName('award').AsString);
-    Result := Result + GetAdifValue('TX_PWR',Q1.FieldByName('pwr').AsString);
-    Result := Result + GetAdifValue('COMMENT',Q1.FieldByName('remarks').AsString);
-    Result := Result + GetAdifValue('ITUZ',Q1.FieldByName('itu').AsString);
-    Result := Result + GetAdifValue('CQZ',Q1.FieldByName('waz').AsString);
-    Result := Result + GetAdifValue('STATE',Q1.FieldByName('state').AsString);
-    Result := Result + GetAdifValue('CNTY',Q1.FieldByName('county').AsString);
-
-    if Q1.FieldByName('lotw_qsls').AsString<>'' then
-    begin
-      data   := Q1.FieldByName('lotw_qslsdate').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-      Result := Result + GetAdifValue('LOTW_QSL_SENT','Y');
-      Result := Result + GetAdifValue('LOTW_QSLSDATE',data)
-    end
-    else
-      Result := Result + GetAdifValue('LOTW_QSL_SENT','N');
-
-    if Q1.FieldByName('lotw_qslr').AsString<>'' then
-    begin
-      data   := Q1.FieldByName('lotw_qslrdate').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-      Result := Result + GetAdifValue('LOTW_QSL_RCVD','Y');
-      Result := Result + GetAdifValue('LOTW_QSLRDATE',data)
-    end
-    else
-      Result := Result + GetAdifValue('LOTW_QSL_RCVD','N');
-
-    Result := Result + GetAdifValue('CONT',Q1.FieldByName('cont').AsString);
-
-    if (Q1.FieldByName('qsls_date').AsString<>'') then
-    begin
-      data   := Q1.FieldByName('qsls_date').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-      Result := Result + GetAdifValue('QSLSDATE',data)
-    end;
-
-    if (Q1.FieldByName('qslr_date').AsString<>'') then
-    begin
-      data   := Q1.FieldByName('qslr_date').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-      Result := Result + GetAdifValue('QSLRDATE',data)
-    end;
-
-    if (Q1.FieldByName('eqsl_qsl_sent').AsString='Y') then
-    begin
-      data   := Q1.FieldByName('eqsl_qslsdate').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-
-      Result := Result + GetAdifValue('EQSL_QSL_SENT','Y');
-      Result := Result + GetAdifValue('EQSL_QSLSDATE',data)
-    end;
-
-    if (Q1.FieldByName('eqsl_qsl_rcvd').AsString='E') then
-    begin
-      data   := Q1.FieldByName('eqsl_qslrdate').AsString;
-      data   := copy(data,1,4) + copy(data,6,2) + copy(data,9,2);
-
-      Result := Result + GetAdifValue('EQSL_QSL_RCVD','Y');
-      Result := Result + GetAdifValue('EQSL_QSLRDATE',data)
-    end;
-
-    if (Q1.FieldByName('satellite').AsString<>'')
-     and (Q1.FieldByName('prop_mode').AsString='SAT') then
-    begin
-      data   := Q1.FieldByName('satellite').AsString;
-      Result := Result + GetAdifValue('SAT_NAME',data);
-      Rf     := Q1.FieldByName('rxfreq').AsString;
-      Tf     := Q1.FieldByName('freq').AsString;
-      data   := dmSatellite.GetSatMode(Tf, Rf);
-      Result := Result + GetAdifValue('SAT_MODE',data);
-    end;
-
-    if (Result <> '') then
-      Result := Result + '<EOR>'
+    Result := QsoAdifTail(Q1)
   finally
     Q1.Close;
     trQ1.Rollback
@@ -991,13 +1002,152 @@ begin
   end //case
 end;
 
+function TdmLogUpload.AdifHeader(D : TDataSet) : String;
+//QSO_DATE..FREQ of one log_changes row (D = select * from log_changes)
+var
+  qsodate : String;
+  time_on : String;
+begin
+    qsodate := D.FieldByName('qsodate').AsString;
+    qsodate := copy(qsodate,1,4) + copy(qsodate,6,2) + copy(qsodate,9,2);
+    time_on := D.FieldByName('time_on').AsString;
+    time_on := copy(time_on,1,2) + copy(time_on,4,2);
+
+    //2022-05-05 OH1KH I do not know (I can not test) are mode+submode pairs needed with log uploads
+    // or is the CqrMode ok here ???????
+    //If mode+submode needed then  use dmUtils.ModeFromCqr to get mode and submode at this point
+    // (look sample from fLoTWExport.pas line 453-460)
+    Result := GetAdifValue('QSO_DATE',qsodate)+GetAdifValue('TIME_ON',time_on)+
+            GetAdifValue('CALL',D.FieldByName('callsign').AsString)+
+            GetAdifValue('BAND',D.FieldByName('band').AsString)+
+            GetAdifValue('MODE',D.FieldByName('mode').AsString)+
+            GetAdifValue('FREQ',CurrToStr(D.FieldByName('freq').AsCurrency))
+end;
+
+function IdList(const Ids : array of Integer) : String;
+var
+  i : Integer;
+begin
+  Result := '';
+  for i := 0 to High(Ids) do
+  begin
+    if Result <> '' then Result := Result + ',';
+    Result := Result + IntToStr(Ids[i])
+  end;
+  if Result = '' then
+    Result := '0'
+end;
+
+procedure TdmLogUpload.ClubLogAdifBatch(const LogIds, CqrIds : array of Integer; Adifs : TStrings);
+//The Club Log ADIF of many changes with two selects (instead of two per QSO, PrepareInsertHeader + GetQSOInAdif).
+//Adifs[i] is exactly what PrepareInsertHeader(upClubLog,LogIds[i],CqrIds[i]) gives ('' when the change is gone).
+var
+  i : Integer;
+  cq : array of Integer;
+  n : Integer;
+  adif : String;
+begin
+  Adifs.Clear;
+  SetLength(cq,Length(CqrIds));
+  n := 0;
+  for i := 0 to High(CqrIds) do
+    if CqrIds[i] > 0 then
+    begin
+      cq[n] := CqrIds[i];
+      Inc(n)
+    end;
+  SetLength(cq,n);
+  Q2.Close;
+  if trQ2.Active then trQ2.RollBack;
+  Q1.Close;
+  if trQ1.Active then trQ1.Rollback;
+  trQ1.StartTransaction;
+  try
+    Q2.SQL.Text := 'select * from log_changes where id in (' + IdList(LogIds) + ')';
+    Q2.Open;
+    Q1.SQL.Text := 'select * from cqrlog_main where id_cqrlog_main in (' + IdList(cq) + ')';
+    Q1.Open;
+    for i := 0 to High(LogIds) do
+    begin
+      if not Q2.Locate('id',LogIds[i],[]) then
+      begin
+        Adifs.Add('');
+        Continue
+      end;
+      adif := AdifHeader(Q2);
+      if CqrIds[i] > 0 then
+      begin
+        if Q1.Locate('id_cqrlog_main',CqrIds[i],[]) then
+          adif := adif + QsoAdifTail(Q1)
+        else
+          adif := adif + '<EOR>'
+      end
+      else
+        adif := adif + '<EOR>';
+      Adifs.Add(adif)
+    end
+  finally
+    Q1.Close;
+    Q2.Close;
+    trQ1.Rollback;
+    if trQ2.Active then trQ2.Rollback
+  end
+end;
+
+procedure TdmLogUpload.ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean);
+//results of one Club Log batch in ONE transaction: all new qsoids (one REPLACE) + the "uploaded up to" mark
+var
+  i : Integer;
+  vals : String;
+  err : Boolean = False;
+begin
+  vals := '';
+  if HaveTable then
+    for i := 0 to QsoIds.Count-1 do
+      if (CqrIds[i] > 0) and ClRestValidQsoId(QsoIds[i]) then
+      begin
+        if vals <> '' then vals := vals + ',';
+        vals := vals + Format('(%d,%s)',[CqrIds[i],QuotedStr(Copy(QsoIds[i],1,32))])
+      end;
+  Q2.Close;
+  if trQ2.Active then trQ2.RollBack;
+  try try
+    trQ2.StartTransaction;
+    if vals <> '' then
+    begin
+      Q2.SQL.Text := 'replace into clublog_qsoid (id_cqrlog_main,qsoid) values ' + vals;
+      if debug then
+        Writeln(Q2.SQL.Text);
+      Q2.ExecSQL
+    end;
+    if LastLogId > 0 then
+    begin
+      Q2.SQL.Text := Format('update upload_status set id_log_changes=%d where logname=%s',[LastLogId,QuotedStr(LogName)]);
+      if debug then
+        Writeln(Q2.SQL.Text);
+      Q2.ExecSQL
+    end
+  except
+    on E : Exception do
+    begin
+      err := True;
+      Writeln(E.Message)
+    end
+  end
+  finally
+    Q2.Close;
+    if err then
+      trQ2.Rollback
+    else
+      trQ2.Commit
+  end
+end;
+
 procedure TdmLogUpload.PrepareInsertHeader(where : TWhereToUpload; id_log_changes,id_cqrlog_main : Integer; data : TStringList;QRZIsReplace : Boolean=false);
 const
   C_SEL_LOG_CHANGES = 'select * from log_changes where id=%d';
 var
   adif    : String;
-  qsodate : String;
-  time_on : String;
 begin
   Q2.Close;
   if trQ2.Active then trQ2.RollBack;
@@ -1006,20 +1156,7 @@ begin
     Q2.Open;
     if Q2.Fields[0].IsNull then exit; //this shouldn't happen
 
-    qsodate := Q2.FieldByName('qsodate').AsString;
-    qsodate := copy(qsodate,1,4) + copy(qsodate,6,2) + copy(qsodate,9,2);
-    time_on := Q2.FieldByName('time_on').AsString;
-    time_on := copy(time_on,1,2) + copy(time_on,4,2);
-
-    //2022-05-05 OH1KH I do not know (I can not test) are mode+submode pairs needed with log uploads
-    // or is the CqrMode ok here ???????
-    //If mode+submode needed then  use dmUtils.ModeFromCqr to get mode and submode at this point
-    // (look sample from fLoTWExport.pas line 453-460)
-    adif := GetAdifValue('QSO_DATE',qsodate)+GetAdifValue('TIME_ON',time_on)+
-            GetAdifValue('CALL',Q2.FieldByName('callsign').AsString)+
-            GetAdifValue('BAND',Q2.FieldByName('band').AsString)+
-            GetAdifValue('MODE',Q2.FieldByName('mode').AsString)+
-            GetAdifValue('FREQ',CurrToStr(Q2.FieldByName('freq').AsCurrency));
+    adif := AdifHeader(Q2);
 
     if (id_cqrlog_main>0) then
       adif := adif + GetQSOInAdif(id_cqrlog_main)

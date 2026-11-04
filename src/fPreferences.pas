@@ -216,6 +216,10 @@ type
     chkClRest: TCheckBox;
     lblClToken: TLabel;
     edtClToken: TEdit;
+    lblClHighRate: TLabel;
+    edtClHighRate: TEdit;
+    lblClHighDelay: TLabel;
+    edtClHighDelay: TEdit;
     chkShow630M : TCheckBox;
     chkRBNAutoConn : TCheckBox;
     chkShowMiles : TCheckBox;
@@ -1095,6 +1099,8 @@ type
     procedure chkBlenByQsoExit(Sender: TObject);
     procedure chkClUpEnabledChange(Sender: TObject);
     procedure chkClRestChange(Sender: TObject);
+    procedure edtClHighRateExit(Sender: TObject);
+    procedure edtClHighDelayExit(Sender: TObject);
     procedure chkHamClockChange(Sender: TObject);
     procedure chkHaUpEnabledChange(Sender: TObject);
     procedure chkHrUpEnabledChange(Sender: TObject);
@@ -1758,6 +1764,10 @@ begin
   cqrini.WriteString('OnlineLog','ClEmail',edtClEmail.Text);
   cqrini.WriteBool('OnlineLog','ClRest',chkClRest.Checked);
   cqrini.WriteString('OnlineLog','ClToken',Trim(edtClToken.Text));
+  edtClHighRateExit(nil);
+  edtClHighDelayExit(nil);
+  cqrini.WriteInteger('OnlineLog','ClHighRate',StrToInt(edtClHighRate.Text));
+  cqrini.WriteInteger('OnlineLog','ClHighDelay',StrToInt(edtClHighDelay.Text));
   cqrini.WriteInteger('OnlineLog','ClColor',cmbClColor.Selected);
   cqrini.WriteString('OnlineLog','ClUrl',edtClubLogUrl.Text);
   cqrini.WriteString('OnlineLog','ClUrlDel',edtClubLogUrlDel.Text);
@@ -2541,6 +2551,28 @@ begin
   chkClRestChange(nil)
 end;
 
+procedure TfrmPreferences.edtClHighRateExit(Sender: TObject);
+var
+  v : Integer;
+begin
+  if not TryStrToInt(Trim(edtClHighRate.Text), v) then
+    v := 5;
+  if v < 2 then v := 2;
+  if v > 600 then v := 600;
+  edtClHighRate.Text := IntToStr(v)
+end;
+
+procedure TfrmPreferences.edtClHighDelayExit(Sender: TObject);
+var
+  v : Integer;
+begin
+  if not TryStrToInt(Trim(edtClHighDelay.Text), v) then
+    v := 0;
+  if v < 0 then v := 0;
+  if v > 600 then v := 600;
+  edtClHighDelay.Text := IntToStr(v)
+end;
+
 procedure TfrmPreferences.chkClRestChange(Sender: TObject);
 var
   en : Boolean;
@@ -2548,6 +2580,8 @@ begin
   en := chkClUpEnabled.Checked;
   chkClRest.Enabled  := en;
   edtClToken.Enabled := en and chkClRest.Checked;
+  edtClHighRate.Enabled  := en and chkClRest.Checked;   //High-RealtimeUpload works only with the REST API
+  edtClHighDelay.Enabled := en and chkClRest.Checked;
   lblClToken.Enabled := en and chkClRest.Checked;
   //REST API: callsign + token only; the e-mail/password and the three URLs belong to the old API
   edtClPasswd.Enabled       := en and (not chkClRest.Checked);
@@ -3877,6 +3911,8 @@ begin
   edtClEmail.Text        := cqrini.ReadString('OnlineLog','ClEmail','');
   chkClRest.Checked      := cqrini.ReadBool('OnlineLog','ClRest',False);
   edtClToken.Text        := cqrini.ReadString('OnlineLog','ClToken','');
+  edtClHighRate.Text     := IntToStr(cqrini.ReadInteger('OnlineLog','ClHighRate',5));
+  edtClHighDelay.Text    := IntToStr(cqrini.ReadInteger('OnlineLog','ClHighDelay',0));
   cmbClColor.Selected    := cqrini.ReadInteger('OnlineLog','ClColor',clRed);
   edtClubLogUrl.Text     := cqrini.ReadString('OnlineLog','ClUrl','https://clublog.org/realtime.php');
   edtClubLogUrlDel.Text  := cqrini.ReadString('OnlineLog','ClUrlDel','https://clublog.org/delete.php');
