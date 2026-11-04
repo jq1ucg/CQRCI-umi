@@ -292,6 +292,9 @@ type
         function  WkdGrid(loc, band, mode: string): integer;
         function  WkdCall(call, band, mode: string): integer;
         function  ContestDupeNameClause : String;
+        function  ModeCategory(const mode : String) : String;
+        function  ContestDupeSql(const call, band, mode : String; UseBand, UseMode : Boolean) : String;
+        function  ContestDupe(const call, band, mode : String) : Boolean;
         function  WkdState(state, band, mode: string): integer;
         procedure AddBandsToStatGrid(g:TStringGrid);
         procedure AdifAsciiTrim(var col:TEdit);
@@ -6421,6 +6424,56 @@ begin
   Result := ' and upper(trim(contestname)) = upper('+QuotedSqlStr(nm)+')';
 end;
 
+//Mode category used by the contest dupe check and the Band Map "*": CW, PHONE or DIGI (same split as the New QSO
+//statistic grid rows PHO/CW/DIGI: everything that is not CW or voice is DIGI).
+function TdmUtils.ModeCategory(const mode : String) : String;
+var
+  m : String;
+begin
+  m := UpperCase(Trim(mode));
+  if (m = 'CW') or (m = 'CWR') then Result := 'CW'
+  else if (m = 'SSB') or (m = 'USB') or (m = 'LSB') or (m = 'FM') or (m = 'AM') or (m = 'DIGITALVOICE') then Result := 'PHONE'
+  else Result := 'DIGI';
+end;
+
+//ONE select for the contest dupe: callsign [+ band] [+ mode category] from "Dupe check from" on [+ same contest name].
+//Shared by ContestDupe (red Call field, /Dupe marker) and IsCallWorkedInContest (Band Map "*") so they cannot disagree.
+//UseBand/UseMode both False = call only (once per contest). The result is also the cache key of the Band Map check.
+function TdmUtils.ContestDupeSql(const call, band, mode : String; UseBand, UseMode : Boolean) : String;
+const
+  C_PHONE = '''SSB'',''USB'',''LSB'',''FM'',''AM'',''DIGITALVOICE''';
+begin
+  Result := 'select id_cqrlog_main from '+LogTable+' where callsign='+QuotedStr(call);
+  if UseBand then
+    Result := Result + ' and band='+QuotedStr(band);
+  if UseMode then
+    begin
+      if ModeCategory(mode) = 'CW' then Result := Result + ' and mode in (''CW'',''CWR'')'
+      else if ModeCategory(mode) = 'PHONE' then Result := Result + ' and mode in ('+C_PHONE+')'
+      else Result := Result + ' and mode not in (''CW'',''CWR'','+C_PHONE+')';
+    end;
+  Result := Result + ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+
+                     ContestDupeNameClause + ' limit 1';
+end;
+
+//Contest dupe for the red Call field / "/Dupe" marker: the Band and Mode check boxes of the Contest window decide.
+function TdmUtils.ContestDupe(const call, band, mode : String) : Boolean;
+begin
+  Result := False;
+  dmData.W.Close;
+  if dmData.trW.Active then dmData.trW.Rollback;
+  try
+    dmData.W.ParseSQL := False;   //a plain select would make sqldb send SHOW INDEX before every Open (a UNION query did not)
+    dmData.W.SQL.Text := ContestDupeSql(call, band, mode, frmContest.chkDupeBand.Checked, frmContest.chkDupeMode.Checked);
+    dmData.W.Open;
+    Result := not dmData.W.Eof;
+    dmData.W.Close;
+  finally
+    dmData.W.ParseSQL := True;
+    dmData.trW.Rollback;
+  end;
+end;
+
 function TdmUtils.WkdCall(call, band, mode: string): integer;
 //returns 0=not wkd
 //        1= this band and mode
@@ -6434,7 +6487,7 @@ var
 begin
   if LocalDbg then Writeln('Start WkdCall');
   //in case we were called from contest form open
-  if (((frmContest <> nil) and frmContest.Showing) and ((frmContest.rbDupeCheck.Checked) or (frmContest.rbNoMode4Dupe.Checked)))
+  if (((frmContest <> nil) and frmContest.Showing) and (frmContest.rbDupeCheck.Checked))
       then
             daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+ //default date check all qsos
                         ContestDupeNameClause                                                                    //+ same contest name

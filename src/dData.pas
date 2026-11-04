@@ -332,7 +332,7 @@ type
     function  WsjtMonDXCCInfo(adif : Word; band, mode : String;DxccWithLoTW:Boolean;  var index : integer) : String;
     function  IsCallInLogB(callsign,band,mode,LastDate,LastTime : String) : Boolean;
     function  IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;
-    function  IsCallWorkedInContest(callsign,band,mode : String; ModeSpecific : Boolean) : Boolean;
+    function  IsCallWorkedInContest(callsign,band,mode : String; UseBand, UseMode : Boolean) : Boolean;
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
     procedure RbnBatchBegin;   //the RBN monitor processes a batch of spots: no START/ROLLBACK per look-up
@@ -2001,7 +2001,7 @@ begin
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
      and frmContest.QsoCountsForStar(contestname, date) then
-    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.StarModeSpecific);
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.chkDupeBand.Checked, frmContest.chkDupeMode.Checked);
 end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
@@ -2099,7 +2099,7 @@ begin
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
      and frmContest.QsoCountsForStar(contestname, date) then
-    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.StarModeSpecific);
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.chkDupeBand.Checked, frmContest.chkDupeMode.Checked);
 end;
 
 procedure TdmData.SaveComment(call,text : String);
@@ -5174,35 +5174,21 @@ begin
     trQCallInLogB.RollBack;
 end;
 
-function TdmData.IsCallWorkedInContest(callsign,band,mode : String; ModeSpecific : Boolean) : Boolean;
-// Has this call already been worked on this band (and mode when
-// ModeSpecific -- driven by the Contest window's own rbNoMode4Dupe setting)?
-// This mirrors WkdCall's (dUtils.pas) own date-range dupe rule EXACTLY
-// (same 'qsodate >= DupeFrom' window, no contestname filter) so that a
-// station Contest Window/NewQSO's CheckDupe flags as a dupe is guaranteed
-// to also get the Band Map's "*" marker. An earlier version of this
-// function additionally required an exact contestname match, which silently
-// diverged from CheckDupe/WkdCall whenever a QSO's stored contestname
-// differed from the Contest window's current cmbContestName.Text (e.g. a
-// multi-day contest whose name carries that day's date) -- CheckDupe would
-// call it a dupe (it never looks at contestname at all) while this function
-// said "not worked", so no "*" appeared even though the station was a
-// genuine dupe. Reuses the BandMap-dedicated QCallInLogB/trQCallInLogB
-// connection (already idle/unused elsewhere) so it never contends with the
-// Contest window's own CQ/trCQ queries or WkdCall's W/trW.
+function TdmData.IsCallWorkedInContest(callsign,band,mode : String; UseBand, UseMode : Boolean) : Boolean;
+// Has this call already been worked in the contest, by the Contest window's own dupe rule: same band when UseBand,
+// same mode category (CW/PHONE/DIGI) when UseMode (check boxes "Band"/"Mode"), neither = call only?
+// The select comes from dmUtils.ContestDupeSql, the same builder the red Call field uses (ContestDupe), so a station
+// flagged as a dupe also gets the "*". The select text (call, band/category, DupeFrom, contest name clause) is the
+// cache key. Uses the BandMap-dedicated QCallInLogB/trQCallInLogB connection so it never contends with the Contest
+// window's own CQ/trCQ queries or the W/trW of the Call field check.
 var
   sql      : String;
-  daylimit : String;
-  cacheKey : String;
   cached   : Boolean;
 begin
     Result := False;
 
-    daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+
-                dmUtils.ContestDupeNameClause;   //same contest name only (Contest window "By name"); part of the cache key
-
-    cacheKey := UpperCase(callsign)+'|'+band+'|'+daylimit+'|'+BoolToStr(ModeSpecific,True)+'|'+mode;
-    if Assigned(FIsCallWorkedInContestCache) and FIsCallWorkedInContestCache.TryGetValue(cacheKey, cached) then
+    sql := dmUtils.ContestDupeSql(callsign, band, mode, UseBand, UseMode);
+    if Assigned(FIsCallWorkedInContestCache) and FIsCallWorkedInContestCache.TryGetValue(sql, cached) then
     begin
       Result := cached;
       exit
@@ -5211,23 +5197,19 @@ begin
     if trQCallInLogB.Active then trQCallInLogB.Rollback;
     QCallInLogB.Close;
 
-    sql := 'select id_cqrlog_main from cqrlog_main where (callsign = '+QuotedStr(callsign)+') '+
-           'and (band = '+QuotedStr(band)+')'+daylimit;
-    if ModeSpecific then
-      sql := sql + ' and (mode = '+QuotedStr(mode)+')';
     QCallInLogB.SQL.Text := sql;
     if fDebugLevel>=1 then
                       Writeln(QCallInLogB.SQL.Text);
     QCallInLogB.Open;
-    Result := QCallInLogB.RecordCount > 0 ;
+    Result := not QCallInLogB.Eof;
     if fDebugLevel>=1 then
                       writeln ('IsCallWorkedInContest call:',callsign,' Band:',band,' mode:',mode,
-                               ' ModeSpecific:',ModeSpecific,' ',Result);
+                               ' UseBand:',UseBand,' UseMode:',UseMode,' ',Result);
     QCallInLogB.Close;
     trQCallInLogB.RollBack;
 
     if Assigned(FIsCallWorkedInContestCache) then
-      FIsCallWorkedInContestCache.AddOrSetValue(cacheKey, Result);
+      FIsCallWorkedInContestCache.AddOrSetValue(sql, Result);
 end;
 
 //Is there a QSO with this call on this band and mode later than LastDate LastTime? The answer used to be cached together

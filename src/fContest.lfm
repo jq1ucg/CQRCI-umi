@@ -15687,29 +15687,48 @@ object frmContest: TfrmContest
     TabOrder = 25
     TabStop = True
   end
-  object rbNoMode4Dupe: TRadioButton
+  object chkDupeBand: TCheckBox
     AnchorSideLeft.Control = btDupChkStart
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = rbDupeCheck
     Left = 252
     Height = 23
-    Hint = 'This selection allows same station to be worked in same band'#10' if QSO mode is different.'#10#10'Otherwise like "Dupe check" selction.'
+    Hint = 'Dupe criteria (red Call field and Band map "*"):'#10'Band only (default): same call on the same band is a dupe.'#10'Band + Mode: same call, band and mode type.'#10'Mode only: same call and mode type on any band.'#10'Neither: the call counts once in the contest.'#10'Mode type = CW, PHONE (SSB/FM/AM) or DIGI (everything else).'#10'With "Ignore dupes" these boxes still decide the Band map "*".'
     Top = 192
-    Width = 122
+    Width = 60
     BorderSpacing.Left = 3
-    Caption = 'NoMode4Dupe'
+    Caption = 'Band'
+    Checked = True
     ParentShowHint = False
     ShowHint = True
+    State = cbChecked
     TabOrder = 21
-    OnChange = rbNoMode4DupeChange
+    TabStop = False
+    OnChange = chkDupeBandChange
   end
-  object rbIgnoreDupes: TRadioButton
-    AnchorSideLeft.Control = rbNoMode4Dupe
+  object chkDupeMode: TCheckBox
+    AnchorSideLeft.Control = chkDupeBand
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = rbDupeCheck
-    Left = 377
+    Left = 312
     Height = 23
-    Hint = 'No duplicate checking: the Call field is never red.'#10'Band map "*" still marks stations worked in this contest (band + mode).'
+    Hint = 'Dupe criteria (red Call field and Band map "*"):'#10'Band only (default): same call on the same band is a dupe.'#10'Band + Mode: same call, band and mode type.'#10'Mode only: same call and mode type on any band.'#10'Neither: the call counts once in the contest.'#10'Mode type = CW, PHONE (SSB/FM/AM) or DIGI (everything else).'#10'With "Ignore dupes" these boxes still decide the Band map "*".'
+    Top = 192
+    Width = 60
+    Caption = 'Mode'
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 29
+    TabStop = False
+    OnChange = chkDupeModeChange
+  end
+  object rbIgnoreDupes: TRadioButton
+    AnchorSideLeft.Control = chkDupeMode
+    AnchorSideLeft.Side = asrBottom
+    AnchorSideTop.Control = rbDupeCheck
+    Left = 375
+    Height = 23
+    Hint = 'No duplicate checking: the Call field is never red.'#10'Band map "*" still marks stations worked in this contest (by the Band / Mode boxes).'
     Top = 192
     Width = 110
     BorderSpacing.Left = 3

@@ -12,7 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzq</li><ul>
+    <li>(143)zzr</li><ul>
+    <li>Contest:the dupe radio button "NoMode4Dupe" is replaced by two check boxes, "Band" (on by default) and "Mode" (off). Band only = same call on the same band, Band + Mode = same band and mode type, Mode only = same mode type on any band, neither = the call counts once in the contest. Mode type is CW, PHONE (SSB/FM/AM) or DIGI (everything else). "Dupe check" and "Ignore dupes" stay; with "Ignore dupes" the boxes still decide the Band map "*". The Call field check and the Band map "*" now use one shared single-query dupe check (faster than the three-part query). An old "NoMode4Dupe" setting becomes the Mode box.</li>
+    </ul>    <li>(143)zzq</li><ul>
     <li>Contest:Fix: with "Ignore dupes" the Call field is still never red, but the Band map "*" now marks stations worked in this contest (same band and mode, same contest name when "Name" is on, not older than "Dupe check from"). The "Dupe check from" button is no longer hidden with "Ignore dupes" (it is needed for that), so the dupe row no longer shifts to the left. The "*" of the stations already on the Band map is now recalculated at once when the dupe radio buttons, the "Name" check box, the contest name or "Dupe check from" change (before, old marks stayed until the spot arrived again).</li>
     <li>Contest:Fix: saving or editing a QSO no longer puts a Band map "*" on its slot when the QSO has another contest name than the one in the Contest window ("Name" on) or is older than "Dupe check from".</li>
     </ul>    <li>(143)zzp</li><ul>

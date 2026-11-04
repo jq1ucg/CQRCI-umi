@@ -2605,18 +2605,13 @@ var
   end;
 //...................................................................
   procedure DupeInContest;
-  var
-     ContestDupe : integer;
      begin
        if (frmContest <> nil)
           and frmContest.Showing
           and ( not frmContest.rbIgnoreDupes.Checked )
           and frmContest.chkMarkDupe.Checked then
            Begin
-             ContestDupe:=dmUtils.WkdCall(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text) ,frmNewQSO.cmbMode.Text);
-             if frmContest.rbNoMode4Dupe.Checked and ( ContestDupe=2) then
-                                                  ContestDupe:=0;
-             if (ContestDupe=1) or (ContestDupe=2)  then
+             if dmUtils.ContestDupe(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text), frmNewQSO.cmbMode.Text) then
                                                   edtHisRST.Text := edtHisRST.Text+'/Dupe';
            end;
   end;

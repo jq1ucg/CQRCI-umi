@@ -106,7 +106,8 @@ type
     popSetMsg: TPopupMenu;
     popCommonStatus: TPopupMenu;
     rbDupeCheck: TRadioButton;
-    rbNoMode4Dupe: TRadioButton;
+    chkDupeBand: TCheckBox;
+    chkDupeMode: TCheckBox;
     rbIgnoreDupes: TRadioButton;
     chkDupeByName: TCheckBox;
     SaveDialog1: TSaveDialog;
@@ -179,7 +180,8 @@ type
     procedure mnuNameClick(Sender: TObject);
     procedure rbIgnoreDupesChange(Sender: TObject);
     procedure chkDupeByNameChange(Sender: TObject);
-    procedure rbNoMode4DupeChange(Sender: TObject);
+    procedure chkDupeBandChange(Sender: TObject);
+    procedure chkDupeModeChange(Sender: TObject);
     procedure SaveClick(Sender: TObject);
     procedure sgStatusMouseUp(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
@@ -242,7 +244,6 @@ type
     { public declarations }
     ContestReady: Boolean;
     procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
-    function  StarModeSpecific : Boolean;   // Band map "*": mode must match too (NoMode4Dupe, and "Ignore dupes" = band+mode)
     function  QsoCountsForStar(const QsoContest : String; QsoDate : TDateTime) : Boolean;  // a just saved/edited QSO makes its slots "worked"?
     procedure RefreshBandMapStars;          // rule/name/date changed: recompute the "*" of the slots already on the map
     procedure SaveSettings;
@@ -574,7 +575,8 @@ begin
   chkSetFilter.Checked:=False;
 
   rbDupeCheck.Checked := True;
-  rbNoMode4Dupe.Checked := False;
+  chkDupeBand.Checked := True;
+  chkDupeMode.Checked := False;
   rbIgnoreDupes.Checked := False;
 
   chkSpace.Checked :=  False;
@@ -777,7 +779,8 @@ begin
     btnCQStart.ShowHint:=not b;
     rbDupeCheck.ShowHint:=not b;
     btDupChkStart.ShowHint:=not b;
-    rbNoMode4Dupe.ShowHint:=not b;
+    chkDupeBand.ShowHint:=not b;
+    chkDupeMode.ShowHint:=not b;
     rbIgnoreDupes.ShowHint:=not b;;
     chkDupeByName.ShowHint:=not b;
     cmbContestName.ShowHint:=not b;
@@ -1399,7 +1402,8 @@ begin
   cqrini.WriteInteger('frmContest','CQrepeat',spCQrepeat.Value);
 
   cqrini.WriteBool('frmContest', 'DupeCheck', rbDupeCheck.Checked);
-  cqrini.WriteBool('frmContest', 'NoMode4Dupe', rbNoMode4Dupe.Checked);
+  cqrini.WriteBool('frmContest', 'DupeBand', chkDupeBand.Checked);
+  cqrini.WriteBool('frmContest', 'NoMode4Dupe', chkDupeMode.Checked);   //old key reused as the Mode flag
   cqrini.WriteBool('frmContest', 'IgnoreDupes', rbIgnoreDupes.Checked);
   cqrini.WriteBool('frmContest', 'DupeByName', chkDupeByName.Checked);
   cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
@@ -1483,8 +1487,11 @@ begin
   spCQrepeat.Value          :=cqrini.ReadInteger('frmContest','CQrepeat',1);
 
   rbDupeCheck.Checked       := cqrini.ReadBool('frmContest', 'DupeCheck', True);
-  rbNoMode4Dupe.Checked     := cqrini.ReadBool('frmContest', 'NoMode4Dupe', False);
+  chkDupeBand.Checked       := cqrini.ReadBool('frmContest', 'DupeBand', True);
+  chkDupeMode.Checked       := cqrini.ReadBool('frmContest', 'NoMode4Dupe', False);
   rbIgnoreDupes.Checked     := cqrini.ReadBool('frmContest', 'IgnoreDupes', False);
+  if not rbIgnoreDupes.Checked then
+    rbDupeCheck.Checked := True;   //old configs stored NoMode4Dupe as a third radio (DupeCheck=0): it is now the Mode check box
   chkDupeByName.Checked     := cqrini.ReadBool('frmContest', 'DupeByName', True);
   DupeFromDate              := cqrini.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',dmUtils.GetDateTime(0) )); //QSO dates in the log are UTC
   chkMarkDupe.Checked       := cqrini.ReadBool('frmContest', 'MarkDupe', True);
@@ -1656,7 +1663,8 @@ begin
       CTST.WriteInteger('frmContest','CQrepeat',spCQrepeat.Value);
 
       CTST.WriteBool('frmContest', 'DupeCheck', rbDupeCheck.Checked);
-      CTST.WriteBool('frmContest', 'NoMode4Dupe', rbNoMode4Dupe.Checked);
+      CTST.WriteBool('frmContest', 'DupeBand', chkDupeBand.Checked);
+      CTST.WriteBool('frmContest', 'NoMode4Dupe', chkDupeMode.Checked);
       CTST.WriteBool('frmContest', 'IgnoreDupes', rbIgnoreDupes.Checked);
       CTST.WriteBool('frmContest', 'DupeByName', chkDupeByName.Checked);
       CTST.WriteString('frmContest', 'DupeFrom', DupeFromDate);
@@ -1773,8 +1781,11 @@ begin
       spCQperiod.Value          := CTST.ReadInteger('frmContest','CQperiod',5000);
       spCQrepeat.Value          := CTST.ReadInteger('frmContest','CQrepeat',1);
       rbDupeCheck.Checked       := CTST.ReadBool('frmContest', 'DupeCheck', True);
-      rbNoMode4Dupe.Checked     := CTST.ReadBool('frmContest', 'NoMode4Dupe', False);
+      chkDupeBand.Checked       := CTST.ReadBool('frmContest', 'DupeBand', True);
+      chkDupeMode.Checked       := CTST.ReadBool('frmContest', 'NoMode4Dupe', False);
       rbIgnoreDupes.Checked     := CTST.ReadBool('frmContest', 'IgnoreDupes', False);
+      if not rbIgnoreDupes.Checked then
+        rbDupeCheck.Checked := True;
       chkDupeByName.Checked     := CTST.ReadBool('frmContest', 'DupeByName', True);
       DupeFromDate              := CTST.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',now() ));
       chkMarkDupe.Checked       := CTST.ReadBool('frmContest', 'MarkDupe', True);
@@ -1889,8 +1900,15 @@ begin
   RefreshBandMapStars;                                                  //Band map "*" is recomputed with the new rule
 end;
 
-procedure TfrmContest.rbNoMode4DupeChange(Sender: TObject);
+procedure TfrmContest.chkDupeBandChange(Sender: TObject);
 begin
+  cqrini.WriteBool('frmContest', 'DupeBand', chkDupeBand.Checked);   //ContestDupe/IsCallWorkedInContest read the check boxes directly
+  RefreshBandMapStars;
+end;
+
+procedure TfrmContest.chkDupeModeChange(Sender: TObject);
+begin
+  cqrini.WriteBool('frmContest', 'NoMode4Dupe', chkDupeMode.Checked);   //old key = the Mode flag
   RefreshBandMapStars;
 end;
 
@@ -1898,11 +1916,6 @@ procedure TfrmContest.rbIgnoreDupesChange(Sender: TObject);
 begin
   //the "Dupe check from" button stays visible and usable: the Band map "*" still depends on that date with "Ignore dupes"
   RefreshBandMapStars;
-end;
-
-function TfrmContest.StarModeSpecific : Boolean;
-begin
-  Result := rbNoMode4Dupe.Checked or rbIgnoreDupes.Checked;
 end;
 
 //Same rule as IsCallWorkedInContest for the QSO that was just saved/edited: it must carry a contest name, the same one as the
@@ -1924,7 +1937,7 @@ var
 begin
   if (not Showing) or (frmBandMap = nil) or (dmData = nil) then exit;
   key := cmbContestName.Text + '|' + DupeFromDate + '|' + BoolToStr(chkDupeByName.Checked, True) + '|' +
-         BoolToStr(StarModeSpecific, True);
+         BoolToStr(chkDupeBand.Checked, True) + '|' + BoolToStr(chkDupeMode.Checked, True);
   if key = FStarKey then exit;
   FStarKey := key;
   dmData.ClearContestWorkedCache;
@@ -2139,7 +2152,8 @@ Begin
     btClearQso.TabOrder := 8;
 
     rbDupeCheck.TabStop:=false;
-    rbNoMode4Dupe.TabStop:=false;
+    chkDupeBand.TabStop:=false;
+    chkDupeMode.TabStop:=false;
     rbIgnoreDupes.TabStop:=false;
     btClearAll.TabStop:=false;
     chkTabAll.TabStop:=false;
@@ -2200,18 +2214,12 @@ Begin
 end;
 
 function TfrmContest.CheckDupe(call:string):boolean;
-var
-   dupe:integer;
 Begin
    Result:=false;
    if not (rbIgnoreDupes.Checked) then
    begin
      //dupe check
-     dupe := dmUtils.WkdCall(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text) ,frmNewQSO.cmbMode.Text);
-     // 1= wkd this band and mode
-     // 2= wkd this band but NOT this mode
-     if  ( (rbNoMode4Dupe.Checked) and (dupe = 1) )
-      or ( (not rbNoMode4Dupe.Checked) and ((dupe = 1) or (dupe=2)) )then
+     if dmUtils.ContestDupe(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text), frmNewQSO.cmbMode.Text) then
         Begin
           edtCall.Font.Color:=clRed;
           edtCall.Font.Style:= [fsBold];

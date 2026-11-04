@@ -198,7 +198,7 @@ type
     procedure AddToBandMap(Freq : Double; Call, Mode, Band, SplitInfo : String; Lat,Long : Double; ItemColor, BgColor : LongInt;
                            fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
     procedure DeleteFromBandMap(const call, mode, band : String);
-    procedure MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
+    procedure MarkCallWorkedInContest(const ACall, ABand, AMode : String; UseBand, UseMode : Boolean);
     procedure RefreshContestWorked;   //recompute the contest-worked "*" of the slots on the map (Contest window rule/name changed)
     procedure SyncBandMap;
     procedure SyncBandMapColors;
@@ -236,15 +236,15 @@ var
   i : Integer;
   ContestWorked : Boolean;
 begin
-  // Contest window's own dupe-rule (band, or band+mode when rbNoMode4Dupe is
-  // checked) decides what counts as "already worked" here too, so the Band
+  // Contest window's own dupe-rule (check boxes Band / Mode, mode = CW/PHONE/DIGI
+  // category) decides what counts as "already worked" here too, so the Band
   // Map marking always agrees with what the operator configured for this
   // contest. Done before taking BandMapCrit so a DB round-trip never holds
   // up the BandMap worker thread.
   ContestWorked := False;
-  // "Ignore dupes" only switches the red Call field off; the "*" still marks worked stations (band + mode then)
+  // "Ignore dupes" only switches the red Call field off; the "*" still follows the Band / Mode check boxes
   if (frmContest <> nil) and frmContest.Showing and (frmContest.cmbContestName.Text <> '') then
-    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.StarModeSpecific);
+    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.chkDupeBand.Checked, frmContest.chkDupeMode.Checked);
 
   EnterCriticalSection(BandMapCrit);
   try
@@ -313,20 +313,22 @@ end;
 // SaveQSO runs; if left alone, the background thread would later promote
 // that stale queued entry over the slot we just marked here, silently
 // reverting the "*" a few hundred ms after it appeared.
-procedure TfrmBandMap.MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
+procedure TfrmBandMap.MarkCallWorkedInContest(const ACall, ABand, AMode : String; UseBand, UseMode : Boolean);
 var
   i : Integer;
   AnyMarked : Boolean;
+  AModeCat  : String;
 begin
   AnyMarked := False;
+  AModeCat := dmUtils.ModeCategory(AMode);
   EnterCriticalSection(BandMapCrit);
   try
     for i := 1 to MAX_ITEMS do
     begin
       if BandMapItems[i].Freq = 0 then Continue;
       if BandMapItems[i].Call <> ACall then Continue;
-      if BandMapItems[i].Band <> ABand then Continue;
-      if ModeSpecific and (BandMapItems[i].Mode <> AMode) then Continue;
+      if UseBand and (BandMapItems[i].Band <> ABand) then Continue;
+      if UseMode and (dmUtils.ModeCategory(BandMapItems[i].Mode) <> AModeCat) then Continue;
       if BandMapItems[i].ContestWorked then Continue;
       BandMapItems[i].ContestWorked := True;
       AnyMarked := True;
@@ -334,8 +336,8 @@ begin
     for i := 0 to AddToBandMapArrCount - 1 do
     begin
       if AddToBandMapArr[i].Call <> ACall then Continue;
-      if AddToBandMapArr[i].Band <> ABand then Continue;
-      if ModeSpecific and (AddToBandMapArr[i].Mode <> AMode) then Continue;
+      if UseBand and (AddToBandMapArr[i].Band <> ABand) then Continue;
+      if UseMode and (dmUtils.ModeCategory(AddToBandMapArr[i].Mode) <> AModeCat) then Continue;
       AddToBandMapArr[i].ContestWorked := True;
     end;
   finally
@@ -359,11 +361,12 @@ type
 var
   Snap    : array of TSnap;
   i, n    : Integer;
-  Spec    : Boolean;
+  UseB, UseM : Boolean;
   AnyChange : Boolean;
 begin
   if (frmContest = nil) or (not frmContest.Showing) or (frmContest.cmbContestName.Text = '') then exit;
-  Spec := frmContest.StarModeSpecific;
+  UseB := frmContest.chkDupeBand.Checked;
+  UseM := frmContest.chkDupeMode.Checked;
   SetLength(Snap, 0);
   n := 0;
   EnterCriticalSection(BandMapCrit);
@@ -383,7 +386,7 @@ begin
     LeaveCriticalSection(BandMapCrit)
   end;
   for i := 0 to n - 1 do
-    Snap[i].Worked := dmData.IsCallWorkedInContest(Snap[i].Call, Snap[i].Band, Snap[i].Mode, Spec);
+    Snap[i].Worked := dmData.IsCallWorkedInContest(Snap[i].Call, Snap[i].Band, Snap[i].Mode, UseB, UseM);
   AnyChange := False;
   EnterCriticalSection(BandMapCrit);
   try
