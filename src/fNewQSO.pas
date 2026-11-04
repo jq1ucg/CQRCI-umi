@@ -91,6 +91,8 @@ type
     acUploadToAll: TAction;
     acUploadToHrdLog: TAction;
     acUploadToClubLog: TAction;
+    acClubLogLiveRT: TAction;
+    acClubLogLiveOpen: TAction;
     acUploadToHamQTH: TAction;
     acUploadToUDPLog: TAction;
     acUploadToQrzLog: TAction;
@@ -246,6 +248,9 @@ type
     MenuItem56: TMenuItem;
     MenuItem57: TMenuItem;
     MenuItem58: TMenuItem;
+    mnuClubLogLive: TMenuItem;
+    mnuClubLogLiveRT: TMenuItem;
+    mnuClubLogLiveOpen: TMenuItem;
     MenuItem63: TMenuItem;
     MenuItem84: TMenuItem;
     MenuItem94 : TMenuItem;
@@ -418,6 +423,8 @@ type
     procedure acTuneExecute(Sender : TObject);
     procedure acUploadToAllExecute(Sender: TObject);
     procedure acUploadToClubLogExecute(Sender: TObject);
+    procedure acClubLogLiveRTExecute(Sender: TObject);
+    procedure acClubLogLiveOpenExecute(Sender: TObject);
     procedure acUploadToHamQTHExecute(Sender: TObject);
     procedure acUploadToHrdLogExecute(Sender: TObject);
     procedure acUploadToUDPLogExecute(Sender: TObject);
@@ -764,6 +771,7 @@ type
     property SkipRecentReopen : Boolean read fSkipRecentReopen write fSkipRecentReopen default False;
     property ViewQSO : Boolean read fViewQSO write fViewQSO default False;
     procedure ShowOperator;
+    procedure RefreshClubLogLiveMenu;   //Online log > ClubLog (LiveStream): check mark + enabled state from the ini
 
     procedure DisableRemoteMode;   //Moved from private
     procedure SaveRemote;
@@ -1560,7 +1568,7 @@ begin
   sbNewQSO.Panels[1].Width := 200;
   sbNewQSO.Panels[2].Width := 200;
   sbNewQSO.Panels[3].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
-  sbNewQSO.Panels[3].Width := 310;   //wider than the version text so that the WPM panel is not glued to it
+  sbNewQSO.Panels[3].Width := 350;   //wider than the version text so that the WPM panel (4) is well apart from it
   sbNewQSO.Panels[4].Width :=  50;
 
   dmUtils.LoadWindowPos(Self);
@@ -1591,6 +1599,7 @@ begin
     cqrini.WriteString('TMPQSO','OP',Op);
     ShowOperator;
    end;
+  RefreshClubLogLiveMenu;
 
   if dbgrdQSOBefore.Visible then
      acShowRecentQSOs.Checked := True
@@ -1873,6 +1882,7 @@ begin
 
   if not (Sender = nil) then
     LoadSettings;
+  RefreshClubLogLiveMenu;
 
   frmBandMap.OnBandMapClick := @OnBandMapClick;
 
@@ -5217,6 +5227,119 @@ end;
 procedure TfrmNewQSO.acUploadToClubLogExecute(Sender: TObject);
 begin
   frmLogUploadStatus.UploadDataToClubLog
+end;
+
+function ClubLogLiveCountPending : Integer;
+const
+  C_COUNT_PENDING = 'select ((select count(id) from log_changes where id > (select id_log_changes from upload_status where logname="ClubLog"))-'+
+                    '(select count(cmd) from log_changes where ((LOCATE("LogDONE",cmd)>0) or (LOCATE("HamQTHDONE",cmd)>0)) and '+
+                    '(id > (select id_log_changes from upload_status where logname="ClubLog")))) as act_count';
+var
+  Con : TSQLConnection = nil;
+  Tr  : TSQLTransaction = nil;
+  Q   : TSQLQuery = nil;
+begin
+  //Own connection, so no other window's query or transaction is disturbed. Same count as the Club Log upload thread uses.
+  Result := 0;
+  try
+    try
+      Con := dmData.NewThreadConnection;
+      Tr  := TSQLTransaction.Create(nil);
+      Tr.DataBase := Con;
+      Q   := TSQLQuery.Create(nil);
+      Q.DataBase    := Con;
+      Q.Transaction := Tr;
+      Q.SQL.Text    := C_COUNT_PENDING;
+      Tr.StartTransaction;
+      Q.Open;
+      if not Q.Fields[0].IsNull then
+        Result := Q.Fields[0].AsInteger;
+      Q.Close;
+      Tr.Rollback
+    except
+      on E : Exception do
+      begin
+        Result := 0;
+        if dmData.DebugLevel >= 1 then
+          Writeln('ClubLog live: could not count pending changes: ', E.Message)
+      end
+    end
+  finally
+    Q.Free;
+    Tr.Free;
+    Con.Free
+  end
+end;
+
+function ClubLogLiveReady : Boolean;
+begin
+  //Same test as the real upload thread (side-effect free); Club Log upload must also be enabled in Preferences
+  Result := cqrini.ReadBool('OnlineLog','ClUP',False) and
+            (dmLogUpload.CheckUserUploadSettings(upClubLog) = '')
+end;
+
+procedure TfrmNewQSO.RefreshClubLogLiveMenu;
+begin
+  if (cqrini = nil) or (acClubLogLiveRT = nil) then
+    exit;
+  acClubLogLiveRT.Checked  := ClubLogLiveReady and cqrini.ReadBool('OnlineLog','ClUpOnline',False);
+  acClubLogLiveOpen.Enabled := Trim(cqrini.ReadString('OnlineLog','ClUserName','')) <> ''
+end;
+
+procedure TfrmNewQSO.acClubLogLiveRTExecute(Sender: TObject);
+var
+  n : Integer;
+begin
+  if acClubLogLiveRT.Checked then
+  begin
+    cqrini.WriteBool('OnlineLog','ClUpOnline',False);
+    cqrini.SaveToDisk;
+    RefreshClubLogLiveMenu;
+    exit
+  end;
+
+  if not ClubLogLiveReady then
+  begin
+    MessageDlg('Club Log upload is not set up. Enable it and enter callsign, e-mail and password in Preferences > Online log upload.',
+               mtInformation, [mbOK], 0);
+    RefreshClubLogLiveMenu;
+    exit
+  end;
+
+  n := ClubLogLiveCountPending;
+  if n > 0 then
+    if MessageDlg(IntToStr(n) + IfThen(n = 1, ' change is', ' changes are') + ' not yet uploaded to Club Log. They will be sent together with the next saved QSO ' +
+                  '(as a bulk upload when there are more than 3, which is not shown live on the Live Stream). ' +
+                  'Switch on real-time upload anyway?', mtConfirmation, [mbYes, mbNo], 0) <> mrYes then
+    begin
+      RefreshClubLogLiveMenu;
+      exit
+    end;
+
+  cqrini.WriteBool('OnlineLog','ClUpOnline',True);
+  cqrini.SaveToDisk;
+  RefreshClubLogLiveMenu
+end;
+
+procedure TfrmNewQSO.acClubLogLiveOpenExecute(Sender: TObject);
+var
+  Call : String;
+  i    : Integer;
+begin
+  Call := UpperCase(Trim(cqrini.ReadString('OnlineLog','ClUserName','')));
+  if Call = '' then
+  begin
+    MessageDlg('Club Log callsign is not set. Enter it in Preferences > Online log upload.', mtInformation, [mbOK], 0);
+    exit
+  end;
+  for i := 1 to Length(Call) do
+    if not (Call[i] in ['A'..'Z','0'..'9','/']) then
+    begin
+      MessageDlg('The Club Log callsign contains characters that are not allowed in the Live Stream address (only A-Z, 0-9 and /). ' +
+                 'Please check Preferences > Online log upload.', mtWarning, [mbOK], 0);
+      exit
+    end;
+  dmUtils.OpenInApp('https://clublog.org/livestream/' + Call)
 end;
 
 procedure TfrmNewQSO.acUploadToHamQTHExecute(Sender: TObject);

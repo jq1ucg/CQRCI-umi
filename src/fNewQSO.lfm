@@ -18183,6 +18183,15 @@ object frmNewQSO: TfrmNewQSO
           Action = acUploadToClubLog
         end
       end
+      object mnuClubLogLive: TMenuItem
+        Caption = 'ClubLog (LiveStream)'
+        object mnuClubLogLiveRT: TMenuItem
+          Action = acClubLogLiveRT
+        end
+        object mnuClubLogLiveOpen: TMenuItem
+          Action = acClubLogLiveOpen
+        end
+      end
       object MenuItem86: TMenuItem
         Caption = 'HRDLog.net'
         object MenuItem87: TMenuItem
@@ -18671,6 +18680,17 @@ object frmNewQSO: TfrmNewQSO
       Category = 'OnlineLog'
       Caption = 'Upload all changes'
       OnExecute = acUploadToClubLogExecute
+    end
+    object acClubLogLiveRT: TAction
+      Category = 'OnlineLog'
+      AutoCheck = False
+      Caption = 'Real-time upload to Club Log'
+      OnExecute = acClubLogLiveRTExecute
+    end
+    object acClubLogLiveOpen: TAction
+      Category = 'OnlineLog'
+      Caption = 'Open Live Stream page'
+      OnExecute = acClubLogLiveOpenExecute
     end
     object acUploadToHrdLog: TAction
       Category = 'OnlineLog'

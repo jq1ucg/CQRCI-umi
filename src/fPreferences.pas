@@ -1874,6 +1874,7 @@ begin
   frmNewQSO.Op:=edtOperator.text;
   cqrini.WriteString('TMPQSO','OP',edtOperator.text);
   frmNewQSO.ShowOperator;
+  frmNewQSO.RefreshClubLogLiveMenu;
 
   frmTRXControl.SetDebugMode(chkTrxControlDebug.Checked or (dmData.DebugLevel>0));
 
