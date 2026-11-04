@@ -1560,7 +1560,7 @@ begin
   sbNewQSO.Panels[1].Width := 200;
   sbNewQSO.Panels[2].Width := 200;
   sbNewQSO.Panels[3].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
-  sbNewQSO.Panels[3].Width := 290;
+  sbNewQSO.Panels[3].Width := 310;   //wider than the version text so that the WPM panel is not glued to it
   sbNewQSO.Panels[4].Width :=  50;
 
   dmUtils.LoadWindowPos(Self);

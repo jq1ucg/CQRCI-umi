@@ -450,6 +450,7 @@ var
   btn : TButton;
   txt : String;
   pw, ph, i : Integer;
+  pw2, ph2 : Integer;
   sl : TStringList;
 begin
   if fNgDialogDone then exit;
@@ -484,7 +485,7 @@ begin
     pw := 0;
     for i := 0 to sl.Count - 1 do
       if fNgDlg.Canvas.TextWidth(sl[i]) > pw then pw := fNgDlg.Canvas.TextWidth(sl[i]);
-    ph := sl.Count * fNgDlg.Canvas.TextHeight('Wg');
+    ph := sl.Count * (fNgDlg.Canvas.TextHeight('Wg') * 5 div 4);   //+25 %: the line spacing of the label is bigger than the glyph height
   finally
     sl.Free;
   end;
@@ -495,6 +496,19 @@ begin
   btn.Left := (fNgDlg.ClientWidth - btn.Width) div 2;
   btn.Top  := fNgDlg.ClientHeight - btn.Height - 16;
   fNgDlg.Show;
+  //the handle exists now: the label can tell its real size (fonts differ between machines); never smaller than measured
+  lbl.GetPreferredSize(pw2, ph2);
+  if (pw2 > pw) or (ph2 > ph) then
+  begin
+    if pw2 > pw then pw := pw2;
+    if ph2 > ph then ph := ph2;
+    lbl.SetBounds(16, 16, pw, ph);
+    fNgDlg.ClientWidth  := pw + 32;
+    if fNgDlg.ClientWidth < 300 then fNgDlg.ClientWidth := 300;
+    fNgDlg.ClientHeight := lbl.Top + ph + 16 + btn.Height + 16;
+    btn.Left := (fNgDlg.ClientWidth - btn.Width) div 2;
+    btn.Top  := fNgDlg.ClientHeight - btn.Height - 16;
+  end;
   fNgDlg.BringToFront;
   fNgDlgTick := GetTickCount64;
   fNgDlgRaised := False;
