@@ -17882,7 +17882,11 @@ object frmNewQSO: TfrmNewQSO
         Width = 50
       end    
       item
-        Width = 50
+        Style = psOwnerDraw
+        Width = 170
+      end    
+      item
+        Width = 80
       end    
       item
         Width = 50
@@ -17893,6 +17897,7 @@ object frmNewQSO: TfrmNewQSO
       end>
     ParentColor = False
     SimplePanel = False
+    OnDrawPanel = sbNewQSODrawPanel
   end
   object tmrStart: TTimer
     Enabled = False

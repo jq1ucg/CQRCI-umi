@@ -351,7 +351,7 @@ begin
     s := 'TRX-NG(' + IntToStr(rem) + '/' + IntToStr(fNgTotal) + ')';
     if s <> fLastPollStatusText then
     begin
-      frmNewQSO.sbNewQSO.Panels[5].Text := s;
+      frmNewQSO.sbNewQSO.Panels[6].Text := s;
       fLastPollStatusText := s;
       frmNewQSO.sbNewQSO.Hint := 'Radio is not responding.' + LineEnding +
                                  'Polling again automatically in ' + IntToStr(rem) + ' s';
@@ -369,7 +369,7 @@ begin
        s := 'TRX-Retry ' + IntToStr(radio.ReconnectIn) + 's'
     else
        s := 'TRX-Retry';
-    frmNewQSO.sbNewQSO.Panels[5].Text := s;
+    frmNewQSO.sbNewQSO.Panels[6].Text := s;
     fLastPollStatusText := s;
     frmNewQSO.sbNewQSO.Hint := 'Connection to rigctld lost: ' + radio.LossReason + LineEnding;
     if (radio.SocketError <> '') and (radio.SocketError <> radio.LossReason) then
@@ -395,14 +395,14 @@ begin
     // 正常時: TRX-OKで安定している間は再描画しない(TRX-OKへの遷移時のみ書き込み)
     if s <> fLastPollStatusText then
     begin
-      frmNewQSO.sbNewQSO.Panels[5].Text := s;
+      frmNewQSO.sbNewQSO.Panels[6].Text := s;
       fLastPollStatusText := s;
     end;
   end
   else
   begin
     // ▲(リトライ中)・×(NG)の間は、●に戻るまで毎ポーリングでリアルタイムに書き込む
-    frmNewQSO.sbNewQSO.Panels[5].Text := s;
+    frmNewQSO.sbNewQSO.Panels[6].Text := s;
     fLastPollStatusText := s;
   end;
 end;

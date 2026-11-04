@@ -424,6 +424,7 @@ type
     procedure acUploadToAllExecute(Sender: TObject);
     procedure acUploadToClubLogExecute(Sender: TObject);
     procedure acClubLogLiveRTExecute(Sender: TObject);
+    procedure sbNewQSODrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
     procedure acClubLogLiveOpenExecute(Sender: TObject);
     procedure acUploadToHamQTHExecute(Sender: TObject);
     procedure acUploadToHrdLogExecute(Sender: TObject);
@@ -1567,9 +1568,11 @@ begin
   sbNewQSO.Panels[0].Width := 180;
   sbNewQSO.Panels[1].Width := 200;
   sbNewQSO.Panels[2].Width := 200;
-  sbNewQSO.Panels[3].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
-  sbNewQSO.Panels[3].Width := 350;   //wider than the version text so that the WPM panel (4) is well apart from it
-  sbNewQSO.Panels[4].Width :=  50;
+  // panels: 0 Loc, 1 Ref. call, 2 Operator, 3 CL LiveStream (round frame), 4 WPM (plain text), 5 Version, 6 TRX status
+  sbNewQSO.Panels[3].Width := 170;
+  sbNewQSO.Panels[4].Width :=  80;
+  sbNewQSO.Panels[5].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
+  sbNewQSO.Panels[5].Width := 290;
 
   dmUtils.LoadWindowPos(Self);
   // The SOTA row (build 59) made the form 26 px taller. A window height saved by an older build is restored as it was
@@ -5283,7 +5286,37 @@ begin
   if (cqrini = nil) or (acClubLogLiveRT = nil) then
     exit;
   acClubLogLiveRT.Checked  := ClubLogLiveReady and cqrini.ReadBool('OnlineLog','ClUpOnline',False);
-  acClubLogLiveOpen.Enabled := Trim(cqrini.ReadString('OnlineLog','ClUserName','')) <> ''
+  acClubLogLiveOpen.Enabled := Trim(cqrini.ReadString('OnlineLog','ClUserName','')) <> '';
+  if acClubLogLiveRT.Checked then
+    sbNewQSO.Panels[3].Text := 'CL LiveStream: ON'
+  else
+    sbNewQSO.Panels[3].Text := 'CL LiveStream: OFF'
+end;
+
+// owner-drawn status bar panel 3 = CL LiveStream state in a round frame (green when ON); panel 4 (WPM) is plain text
+procedure TfrmNewQSO.sbNewQSODrawPanel(StatusBar: TStatusBar; Panel: TStatusPanel; const Rect: TRect);
+var
+  r : TRect;
+  c : TColor;
+  x, y : Integer;
+begin
+  r := Rect;
+  r.Left := r.Left + 2; r.Top := r.Top + 2; r.Right := r.Right - 2; r.Bottom := r.Bottom - 2;
+  with StatusBar.Canvas do
+  begin
+    Brush.Style := bsClear;
+    Pen.Style   := psSolid;
+    Pen.Width   := 1;
+    c := clGray;
+    if (Panel.Index = 3) and (acClubLogLiveRT <> nil) and acClubLogLiveRT.Checked then
+      c := clGreen;
+    Pen.Color  := c;
+    Font.Color := c;
+    RoundRect(r.Left, r.Top, r.Right, r.Bottom, r.Bottom - r.Top, r.Bottom - r.Top);
+    x := r.Left + ((r.Right - r.Left) - TextWidth(Panel.Text)) div 2;
+    y := r.Top  + ((r.Bottom - r.Top) - TextHeight('Wg')) div 2;
+    TextOut(x, y, Panel.Text)
+  end
 end;
 
 procedure TfrmNewQSO.acClubLogLiveRTExecute(Sender: TObject);
