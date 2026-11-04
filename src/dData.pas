@@ -2000,8 +2000,8 @@ begin
   ClearContestWorkedCache;
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
-     and (contestname <> '') and (not frmContest.rbIgnoreDupes.Checked) then
-    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.rbNoMode4Dupe.Checked);
+     and frmContest.QsoCountsForStar(contestname, date) then
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.StarModeSpecific);
 end;
 
 procedure TdmData.EditQSO(date : TDateTime; time_on,time_off,call : String; freq : Currency;mode,rst_s,
@@ -2098,8 +2098,8 @@ begin
   ClearContestWorkedCache;
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
-     and (contestname <> '') and (not frmContest.rbIgnoreDupes.Checked) then
-    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.rbNoMode4Dupe.Checked);
+     and frmContest.QsoCountsForStar(contestname, date) then
+    frmBandMap.MarkCallWorkedInContest(call, band, mode, frmContest.StarModeSpecific);
 end;
 
 procedure TdmData.SaveComment(call,text : String);
@@ -5198,7 +5198,8 @@ var
 begin
     Result := False;
 
-    daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'));
+    daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+
+                dmUtils.ContestDupeNameClause;   //same contest name only (Contest window "By name"); part of the cache key
 
     cacheKey := UpperCase(callsign)+'|'+band+'|'+daylimit+'|'+BoolToStr(ModeSpecific,True)+'|'+mode;
     if Assigned(FIsCallWorkedInContestCache) and FIsCallWorkedInContestCache.TryGetValue(cacheKey, cached) then

@@ -12,7 +12,12 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
-    <li>(143)zzo</li><ul>
+    <li>(143)zzq</li><ul>
+    <li>Contest:Fix: with "Ignore dupes" the Call field is still never red, but the Band map "*" now marks stations worked in this contest (same band and mode, same contest name when "Name" is on, not older than "Dupe check from"). The "Dupe check from" button is no longer hidden with "Ignore dupes" (it is needed for that), so the dupe row no longer shifts to the left. The "*" of the stations already on the Band map is now recalculated at once when the dupe radio buttons, the "Name" check box, the contest name or "Dupe check from" change (before, old marks stayed until the spot arrived again).</li>
+    <li>Contest:Fix: saving or editing a QSO no longer puts a Band map "*" on its slot when the QSO has another contest name than the one in the Contest window ("Name" on) or is older than "Dupe check from".</li>
+    </ul>    <li>(143)zzp</li><ul>
+    <li>Contest:Fix: a station worked in another contest on the same day is no longer shown as a DUPE (red call, Band map "*"). The new check box "Name" (right of "Show hint", on by default) makes the dupe check count only QSOs with the same contest name as the one selected in the Contest window (the name is compared without case and spaces) and not older than "Dupe check from". Switch it off to get the old behaviour (every QSO from the "Dupe check from" date counts); an empty contest name always uses the date only.</li>
+    </ul>    <li>(143)zzo</li><ul>
     <li>TRX control:Fix: when the connection to rigctld is lost after it worked (rigctld stopped or restarted, rigctld dies, the rig's USB link drops and rigctld is restarted) cqrlog no longer throws away the radio and shows the modal "Radio did not respond within timeout" dialog. The status line shows "TRX-Retry 12s" (countdown) and cqrlog reconnects by itself (at once, then after 5, 10, 20, 40 s and then every 60 s until it works; if cqrlog started rigctld itself and the process is gone it is started again). Hover the status line to read the real error. After reconnecting the rig is initialised again and polling continues. How often the connection is checked is set in Preferences > TRX control > "Link check (ms)" (200-60000, default 1000; a lost connection is noticed within that time).</li>
     <li>TRX control:the "Radio did not respond within timeout" dialog (real timeouts and the first start) now also shows the last error text from the rigctld connection when there is one. Unchanged: a real response timeout still shows the dialog; a failing first connection at start still shows "Could not connect to rigctld".</li>
     </ul>    <li>(143)zzn</li><ul>

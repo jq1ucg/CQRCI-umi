@@ -291,6 +291,7 @@ type
         function  WkdMainGrid(loc, band, mode: string): integer;
         function  WkdGrid(loc, band, mode: string): integer;
         function  WkdCall(call, band, mode: string): integer;
+        function  ContestDupeNameClause : String;
         function  WkdState(state, band, mode: string): integer;
         procedure AddBandsToStatGrid(g:TStringGrid);
         procedure AdifAsciiTrim(var col:TEdit);
@@ -6406,6 +6407,20 @@ begin
    if LocalDbg then  Writeln('WkdGrid is:', WkdGrid);
 end;
 
+//SQL part that limits the contest dupe check to QSOs with the contest name now selected in the Contest window
+//(UPPER/TRIM: the column is utf8mb4_bin = case sensitive). '' (= date rule only) when the Contest window is not shown,
+//"By name" is off or the contest name is empty.
+function TdmUtils.ContestDupeNameClause : String;
+var
+  nm : String;
+begin
+  Result := '';
+  if (frmContest = nil) or (not frmContest.Showing) or (not frmContest.chkDupeByName.Checked) then exit;
+  nm := Trim(frmContest.cmbContestName.Text);
+  if nm = '' then exit;
+  Result := ' and upper(trim(contestname)) = upper('+QuotedSqlStr(nm)+')';
+end;
+
 function TdmUtils.WkdCall(call, band, mode: string): integer;
 //returns 0=not wkd
 //        1= this band and mode
@@ -6421,7 +6436,8 @@ begin
   //in case we were called from contest form open
   if (((frmContest <> nil) and frmContest.Showing) and ((frmContest.rbDupeCheck.Checked) or (frmContest.rbNoMode4Dupe.Checked)))
       then
-            daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01')) //default date check all qsos
+            daylimit := ' and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+ //default date check all qsos
+                        ContestDupeNameClause                                                                    //+ same contest name
    else
      Begin
         if cqrini.ReadBool('wsjt','wb4CCall', False) then

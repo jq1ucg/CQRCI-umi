@@ -15701,6 +15701,7 @@ object frmContest: TfrmContest
     ParentShowHint = False
     ShowHint = True
     TabOrder = 21
+    OnChange = rbNoMode4DupeChange
   end
   object rbIgnoreDupes: TRadioButton
     AnchorSideLeft.Control = rbNoMode4Dupe
@@ -15708,7 +15709,7 @@ object frmContest: TfrmContest
     AnchorSideTop.Control = rbDupeCheck
     Left = 377
     Height = 23
-    Hint = 'No duplicate cheking'
+    Hint = 'No duplicate checking: the Call field is never red.'#10'Band map "*" still marks stations worked in this contest (band + mode).'
     Top = 192
     Width = 110
     BorderSpacing.Left = 3
@@ -15881,6 +15882,25 @@ object frmContest: TfrmContest
     ShowHint = True
     TabOrder = 26
     TabStop = False
+  end
+  object chkDupeByName: TCheckBox
+    AnchorSideLeft.Control = chkHint
+    AnchorSideLeft.Side = asrBottom
+    AnchorSideTop.Control = rbDupeCheck
+    Left = 612
+    Height = 23
+    Hint = 'Dupe check by contest name: (red call, Band map "*") counts only QSOs that have the same contest name as now selected (and are not older than "Dupe check from").'#10'Off: any QSO from "Dupe check from" date counts, whatever its contest name.'#10'An empty contest name always uses the date only.'
+    Top = 192
+    Width = 62
+    BorderSpacing.Left = 2
+    Caption = 'Name'
+    Checked = True
+    ParentShowHint = False
+    ShowHint = True
+    State = cbChecked
+    TabOrder = 28
+    TabStop = False
+    OnChange = chkDupeByNameChange
   end
   object chkHint: TCheckBox
     AnchorSideLeft.Control = chkMarkDupe

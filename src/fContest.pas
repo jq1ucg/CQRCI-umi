@@ -108,6 +108,7 @@ type
     rbDupeCheck: TRadioButton;
     rbNoMode4Dupe: TRadioButton;
     rbIgnoreDupes: TRadioButton;
+    chkDupeByName: TCheckBox;
     SaveDialog1: TSaveDialog;
     sbContest: TStatusBar;
     Separator1: TMenuItem;
@@ -177,6 +178,8 @@ type
     procedure mnuCommentClick(Sender: TObject);
     procedure mnuNameClick(Sender: TObject);
     procedure rbIgnoreDupesChange(Sender: TObject);
+    procedure chkDupeByNameChange(Sender: TObject);
+    procedure rbNoMode4DupeChange(Sender: TObject);
     procedure SaveClick(Sender: TObject);
     procedure sgStatusMouseUp(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
@@ -187,6 +190,7 @@ type
     procedure tmrESC2Timer(Sender: TObject);
     procedure tmrScoreTimer(Sender: TObject);
   private
+    FStarKey : String;     // rule/name/date of the last Band map star refresh (RefreshBandMapStars)
     { private declarations }
       btnALLJAMult : TButton; // 【新機能】マルチ表別ウィンドウ用トグルボタン(動的生成、.lfmは無変更)
       AllQsos,
@@ -238,6 +242,9 @@ type
     { public declarations }
     ContestReady: Boolean;
     procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
+    function  StarModeSpecific : Boolean;   // Band map "*": mode must match too (NoMode4Dupe, and "Ignore dupes" = band+mode)
+    function  QsoCountsForStar(const QsoContest : String; QsoDate : TDateTime) : Boolean;  // a just saved/edited QSO makes its slots "worked"?
+    procedure RefreshBandMapStars;          // rule/name/date changed: recompute the "*" of the slots already on the map
     procedure SaveSettings;
   end;
 
@@ -278,7 +285,7 @@ implementation
 
 {$R *.lfm}
 
-uses dData, dUtils, dDXCC, fNewQSO, fMain, fWorkedGrids, fTRXControl, fCWKeys, fCWType, uMyIni;
+uses dData, dUtils, dDXCC, fNewQSO, fMain, fWorkedGrids, fTRXControl, fCWKeys, fCWType, uMyIni, fBandMap, LazUTF8;
 
 procedure TfrmContest.FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
 var
@@ -594,6 +601,7 @@ begin
       DupeFromDate:=FormatDateTime( 'yyyy-mm-dd',cdDupeDate.Date );
       cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
       btDupChkStart.Caption:=DupeFromDate;
+      RefreshBandMapStars;
       WarnIfDupeFromTooLate
     end
 
@@ -607,8 +615,6 @@ var
   utcToday, firstDate, key, msg : String;
   cnt : Integer;
 begin
-  if rbIgnoreDupes.Checked then
-    exit;
   //checked once per contest name + date: cmbContestNameExit also runs on every tmrScore tick (5 s) and the query
   //below is a full table scan, so it must not run again for the same name and date
   key := cmbContestName.Text + '|' + DupeFromDate;
@@ -649,7 +655,8 @@ begin
       DupeFromDate := firstDate;
       cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
       btDupChkStart.Caption := DupeFromDate;
-      dmData.ClearContestWorkedCache
+      dmData.ClearContestWorkedCache;
+      RefreshBandMapStars
     end
   end
   else
@@ -772,6 +779,7 @@ begin
     btDupChkStart.ShowHint:=not b;
     rbNoMode4Dupe.ShowHint:=not b;
     rbIgnoreDupes.ShowHint:=not b;;
+    chkDupeByName.ShowHint:=not b;
     cmbContestName.ShowHint:=not b;
     mStatus.ShowHint:=not b;
     lblCqMode.ShowHint:=not b;
@@ -935,6 +943,7 @@ begin
 
     gbStatus.Visible:=True;
     WarnIfDupeFromTooLate;
+    RefreshBandMapStars;    //no-op unless the contest name / rule / date changed since the last refresh
 
     //this happen when Contest window is opened with saved value of SetFilter and ContestName
     if  chkSetFilter.Checked and (not dmData.IsFilter) and ContestReady then
@@ -1392,6 +1401,7 @@ begin
   cqrini.WriteBool('frmContest', 'DupeCheck', rbDupeCheck.Checked);
   cqrini.WriteBool('frmContest', 'NoMode4Dupe', rbNoMode4Dupe.Checked);
   cqrini.WriteBool('frmContest', 'IgnoreDupes', rbIgnoreDupes.Checked);
+  cqrini.WriteBool('frmContest', 'DupeByName', chkDupeByName.Checked);
   cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);
   cqrini.WriteBool('frmContest', 'MarkDupe', chkMarkDupe.Checked);
 
@@ -1475,6 +1485,7 @@ begin
   rbDupeCheck.Checked       := cqrini.ReadBool('frmContest', 'DupeCheck', True);
   rbNoMode4Dupe.Checked     := cqrini.ReadBool('frmContest', 'NoMode4Dupe', False);
   rbIgnoreDupes.Checked     := cqrini.ReadBool('frmContest', 'IgnoreDupes', False);
+  chkDupeByName.Checked     := cqrini.ReadBool('frmContest', 'DupeByName', True);
   DupeFromDate              := cqrini.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',dmUtils.GetDateTime(0) )); //QSO dates in the log are UTC
   chkMarkDupe.Checked       := cqrini.ReadBool('frmContest', 'MarkDupe', True);
   chkSpace.Checked          := cqrini.ReadBool('frmContest', 'SpaceIsTab', False);
@@ -1525,7 +1536,6 @@ begin
   lblSpeed.Caption:= frmNewQSO.sbNewQSO.Panels[4].Text;
   cmbContestName.Text := cqrini.ReadString('frmContest', 'ContestName','');
   btDupChkStart.Caption := DupeFromDate;
-  btDupChkStart.Visible:=not(rbIgnoreDupes.Checked);
   MWC40:=0;
   MWC80:=0;
 
@@ -1648,6 +1658,7 @@ begin
       CTST.WriteBool('frmContest', 'DupeCheck', rbDupeCheck.Checked);
       CTST.WriteBool('frmContest', 'NoMode4Dupe', rbNoMode4Dupe.Checked);
       CTST.WriteBool('frmContest', 'IgnoreDupes', rbIgnoreDupes.Checked);
+      CTST.WriteBool('frmContest', 'DupeByName', chkDupeByName.Checked);
       CTST.WriteString('frmContest', 'DupeFrom', DupeFromDate);
       CTST.WriteBool('frmContest', 'MarkDupe', chkMarkDupe.Checked);
 
@@ -1764,6 +1775,7 @@ begin
       rbDupeCheck.Checked       := CTST.ReadBool('frmContest', 'DupeCheck', True);
       rbNoMode4Dupe.Checked     := CTST.ReadBool('frmContest', 'NoMode4Dupe', False);
       rbIgnoreDupes.Checked     := CTST.ReadBool('frmContest', 'IgnoreDupes', False);
+      chkDupeByName.Checked     := CTST.ReadBool('frmContest', 'DupeByName', True);
       DupeFromDate              := CTST.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',now() ));
       chkMarkDupe.Checked       := CTST.ReadBool('frmContest', 'MarkDupe', True);
       chkSpace.Checked          := CTST.ReadBool('frmContest', 'SpaceIsTab', False);
@@ -1871,9 +1883,52 @@ begin
   MsgIsPopChk(MsgIs);
 end;
 
+procedure TfrmContest.chkDupeByNameChange(Sender: TObject);
+begin
+  cqrini.WriteBool('frmContest', 'DupeByName', chkDupeByName.Checked);  //WkdCall/IsCallWorkedInContest read it from here
+  RefreshBandMapStars;                                                  //Band map "*" is recomputed with the new rule
+end;
+
+procedure TfrmContest.rbNoMode4DupeChange(Sender: TObject);
+begin
+  RefreshBandMapStars;
+end;
+
 procedure TfrmContest.rbIgnoreDupesChange(Sender: TObject);
 begin
-  btDupChkStart.Visible:=not(rbIgnoreDupes.Checked);
+  //the "Dupe check from" button stays visible and usable: the Band map "*" still depends on that date with "Ignore dupes"
+  RefreshBandMapStars;
+end;
+
+function TfrmContest.StarModeSpecific : Boolean;
+begin
+  Result := rbNoMode4Dupe.Checked or rbIgnoreDupes.Checked;
+end;
+
+//Same rule as IsCallWorkedInContest for the QSO that was just saved/edited: it must carry a contest name, the same one as the
+//Contest window when "Name" is on, and not be older than "Dupe check from".
+function TfrmContest.QsoCountsForStar(const QsoContest : String; QsoDate : TDateTime) : Boolean;
+begin
+  Result := False;
+  if Trim(QsoContest) = '' then exit;
+  if chkDupeByName.Checked and (Trim(cmbContestName.Text) <> '')
+     and (UTF8CompareText(Trim(QsoContest), Trim(cmbContestName.Text)) <> 0) then exit;
+  if FormatDateTime('yyyy-mm-dd', QsoDate) < DupeFromDate then exit;
+  Result := True;
+end;
+
+//Nothing is done when the rule is the same as at the last refresh (cmbContestNameExit runs on every score tick).
+procedure TfrmContest.RefreshBandMapStars;
+var
+  key : String;
+begin
+  if (not Showing) or (frmBandMap = nil) or (dmData = nil) then exit;
+  key := cmbContestName.Text + '|' + DupeFromDate + '|' + BoolToStr(chkDupeByName.Checked, True) + '|' +
+         BoolToStr(StarModeSpecific, True);
+  if key = FStarKey then exit;
+  FStarKey := key;
+  dmData.ClearContestWorkedCache;
+  frmBandMap.RefreshContestWorked;
 end;
 procedure TfrmContest.tmrESC2Timer(Sender: TObject);
 begin

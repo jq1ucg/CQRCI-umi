@@ -199,6 +199,7 @@ type
                            fromNewQSO : Boolean=False;isLoTW : Boolean=False;isEQSL : Boolean = False; Source : String = 'DXC');
     procedure DeleteFromBandMap(const call, mode, band : String);
     procedure MarkCallWorkedInContest(const ACall, ABand, AMode : String; ModeSpecific : Boolean);
+    procedure RefreshContestWorked;   //recompute the contest-worked "*" of the slots on the map (Contest window rule/name changed)
     procedure SyncBandMap;
     procedure SyncBandMapColors;
     procedure SyncIfChanged;   // full redraw when the rig's frequency / band / mode or the filters differ from what is drawn
@@ -241,9 +242,9 @@ begin
   // contest. Done before taking BandMapCrit so a DB round-trip never holds
   // up the BandMap worker thread.
   ContestWorked := False;
-  if (frmContest <> nil) and frmContest.Showing and (frmContest.cmbContestName.Text <> '')
-     and (not frmContest.rbIgnoreDupes.Checked) then
-    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.rbNoMode4Dupe.Checked);
+  // "Ignore dupes" only switches the red Call field off; the "*" still marks worked stations (band + mode then)
+  if (frmContest <> nil) and frmContest.Showing and (frmContest.cmbContestName.Text <> '') then
+    ContestWorked := dmData.IsCallWorkedInContest(Call, Band, Mode, frmContest.StarModeSpecific);
 
   EnterCriticalSection(BandMapCrit);
   try
@@ -341,6 +342,65 @@ begin
     LeaveCriticalSection(BandMapCrit)
   end;
   if AnyMarked then
+    SyncBandMapColors;
+end;
+
+// Recompute the "*" of every slot already on the map. Needed when something the rule depends on changes while spots are
+// on the map (dupe radio buttons, "Name" check box, contest name, "Dupe check from"). The DB answers are fetched
+// OUTSIDE BandMapCrit (one cached query per call/band/mode) and applied afterwards to slots that are still the same.
+procedure TfrmBandMap.RefreshContestWorked;
+type
+  TSnap = record
+    Idx  : Integer;
+    Freq : Double;
+    Call, Band, Mode : String;
+    Worked : Boolean;
+  end;
+var
+  Snap    : array of TSnap;
+  i, n    : Integer;
+  Spec    : Boolean;
+  AnyChange : Boolean;
+begin
+  if (frmContest = nil) or (not frmContest.Showing) or (frmContest.cmbContestName.Text = '') then exit;
+  Spec := frmContest.StarModeSpecific;
+  SetLength(Snap, 0);
+  n := 0;
+  EnterCriticalSection(BandMapCrit);
+  try
+    for i := 1 to MAX_ITEMS do
+    begin
+      if BandMapItems[i].Freq = 0 then Continue;
+      SetLength(Snap, n + 1);
+      Snap[n].Idx  := i;
+      Snap[n].Freq := BandMapItems[i].Freq;
+      Snap[n].Call := BandMapItems[i].Call;
+      Snap[n].Band := BandMapItems[i].Band;
+      Snap[n].Mode := BandMapItems[i].Mode;
+      inc(n);
+    end;
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end;
+  for i := 0 to n - 1 do
+    Snap[i].Worked := dmData.IsCallWorkedInContest(Snap[i].Call, Snap[i].Band, Snap[i].Mode, Spec);
+  AnyChange := False;
+  EnterCriticalSection(BandMapCrit);
+  try
+    for i := 0 to n - 1 do
+      with BandMapItems[Snap[i].Idx] do
+      begin
+        if (Freq <> Snap[i].Freq) or (Call <> Snap[i].Call) then Continue;   //slot was replaced meanwhile
+        if ContestWorked <> Snap[i].Worked then
+        begin
+          ContestWorked := Snap[i].Worked;
+          AnyChange := True;
+        end;
+      end;
+  finally
+    LeaveCriticalSection(BandMapCrit)
+  end;
+  if AnyChange then
     SyncBandMapColors;
 end;
 
