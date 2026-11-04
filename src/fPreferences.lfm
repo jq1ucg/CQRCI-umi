@@ -18305,6 +18305,28 @@ object frmPreferences: TfrmPreferences
           TabOrder = 18
           OnChange = chkSimpleRigChange
         end
+        object lblLinkWatch: TLabel
+          Left = 518
+          Height = 17
+          Top = 224
+          Width = 100
+          Caption = 'Link check (ms)'
+        end
+        object edtLinkWatch: TEdit
+          Left = 518
+          Height = 34
+          Hint = 'How often (in milliseconds) the connection to rigctld is checked.'#10'If the connection is lost (rigctld stopped/restarted) cqrlog reconnects by itself.'#10'Range 200-60000, default 1000.'
+          Top = 241
+          Width = 80
+          MaxLength = 5
+          NumbersOnly = True
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 19
+          Text = '1000'
+          OnChange = TRXParamsChange
+          OnExit = edtLinkWatchExit
+        end
       end
     end
     object TabROTcontrol: TTabSheet

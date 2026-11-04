@@ -17889,7 +17889,7 @@ object frmNewQSO: TfrmNewQSO
       end    
       item
         Alignment = taRightJustify
-        Width = 70
+        Width = 110
       end>
     ParentColor = False
     SimplePanel = False

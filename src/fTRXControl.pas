@@ -320,10 +320,33 @@ var
 begin
   if (not Assigned(radio)) or radio.ResponseTimeout then
     s := 'TRX-NG'
+  else if radio.LinkLost then
+  begin
+    //connection to rigctld lost, reconnecting by itself: show the countdown, the real error is the hint
+    if radio.ReconnectIn > 0 then
+       s := 'TRX-Retry ' + IntToStr(radio.ReconnectIn) + 's'
+    else
+       s := 'TRX-Retry';
+    frmNewQSO.sbNewQSO.Panels[5].Text := s;
+    fLastPollStatusText := s;
+    frmNewQSO.sbNewQSO.Hint := 'Connection to rigctld lost: ' + radio.LossReason + LineEnding;
+    if (radio.SocketError <> '') and (radio.SocketError <> radio.LossReason) then
+       frmNewQSO.sbNewQSO.Hint := frmNewQSO.sbNewQSO.Hint + 'Last reconnect error: ' + radio.SocketError + LineEnding;
+    frmNewQSO.sbNewQSO.Hint := frmNewQSO.sbNewQSO.Hint +
+                               'Reconnecting automatically (next try ' + IntToStr(radio.ReconnectTries + 1) + ')';
+    frmNewQSO.sbNewQSO.ShowHint := True;
+    exit;
+  end
   else if (radio.PollCount >= radio.PollTimeout) then
     s := 'TRX-OK'
   else
     s := 'TRX-Poll';
+
+  if frmNewQSO.sbNewQSO.Hint <> '' then
+  begin
+    frmNewQSO.sbNewQSO.Hint := '';
+    frmNewQSO.sbNewQSO.ShowHint := False;
+  end;
 
   if s = 'TRX-OK' then
   begin
@@ -356,13 +379,16 @@ var
   CurrVFOKnown : Boolean;
   CurrVFO : TVFO;
 begin
-  if Assigned(radio) then
+  if Assigned(radio) and (not radio.LinkLost) then
   begin
     if (radio.ResponseTimeout ) then
     begin
       UpdatePollStatus;  //ここで×を反映してからradioを解放する
+      b := radio.SocketError;
       FreeAndNil(radio);
-      ShowMessage('Radio did not respond within timeout.'+lineEnding+
+      if b <> '' then
+         b := lineEnding+'Last error from rigctld connection: '+b+lineEnding;
+      ShowMessage('Radio did not respond within timeout.'+b+lineEnding+
                   'Check cables and that Radio power is ON'+lineEnding+
                   'After that try NewQSO/File/Refresh TRX/ROT control.'+
                   '(You may need to adjust preferences/TRXControl/Poll timeout)');
@@ -1368,6 +1394,7 @@ var
   port : Integer;
   poll : Integer;
   KeyerType : Integer;
+  b : String = '';
 begin
   tmrRadio.Enabled := False;
   pnlTXPwr.Visible:=false;
@@ -1431,6 +1458,7 @@ begin
   radio.PowerON         := cqrini.ReadBool('TRX' + RigInUse, 'RigPwrON', True);
   radio.CompoundPoll    := cqrini.ReadBool('TRX' + RigInUse, 'CPollR', True);
   radio.SimpleRig       := cqrini.ReadBool('TRX' + RigInUse, 'SimpleRig',false);
+  radio.LinkWatchMs     := cqrini.ReadInteger('TRX' + RigInUse, 'LinkWatch', 1000); //how often the rigctld connection is checked (lost link -> auto reconnect)
   radio.GetSplitTX      := cqrini.ReadBool('NewQSO', 'UseSplitTX', False);
   tmrRadio.Interval     := radio.RigPoll;
   tmrRadio.Enabled      := True;
@@ -1462,8 +1490,11 @@ begin
 
     if radio.ResponseTimeout then
          Begin
+          b := radio.SocketError;
           FreeAndNil(radio);
-          ShowMessage('Radio did not respond within timeout.'+lineEnding+
+          if b <> '' then
+             b := lineEnding+'Last error from rigctld connection: '+b+lineEnding;
+          ShowMessage('Radio did not respond within timeout.'+b+lineEnding+
                       'Check cables and that Radio power is ON'+lineEnding+
                       'After that try NewQSO/File/Refresh TRX/ROT control');
           exit;

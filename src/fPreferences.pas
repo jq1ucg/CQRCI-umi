@@ -490,6 +490,8 @@ type
     edtClubLogUrlBulk: TEdit;
     edtNewQsoUdpAddrPort: TEdit;
     edtPollTimeout: TEdit;
+    edtLinkWatch: TEdit;
+    lblLinkWatch: TLabel;
     edtHamClockUrl: TEdit;
     edtBackupFileName1: TEdit;
     edtBackupFileName2: TEdit;
@@ -1180,6 +1182,7 @@ type
     procedure btnOKClick(Sender: TObject);
     procedure FormShow(Sender: TObject);
     procedure edtPollExit(Sender: TObject);
+    procedure edtLinkWatchExit(Sender: TObject);
     procedure pgPreferencesChange(Sender: TObject);
   private
     wasOnlineLogSupportEnabled : Boolean;
@@ -3916,6 +3919,17 @@ begin
     edtPoll.Text := '500';
 end;
 
+procedure TfrmPreferences.edtLinkWatchExit(Sender: TObject);
+var
+  tmp: integer = 0;
+begin
+  if not TryStrToInt(edtLinkWatch.Text, tmp) then
+    tmp := 1000;
+  if tmp < 200 then tmp := 200;
+  if tmp > 60000 then tmp := 60000;
+  edtLinkWatch.Text := IntToStr(tmp);
+end;
+
 procedure TfrmPreferences.pgPreferencesChange(Sender: TObject);
 begin
   lbPreferences.Selected[pgPreferences.ActivePageIndex] := True;
@@ -4017,6 +4031,7 @@ Begin
   chkCPollR.Checked            := cqrini.ReadBool('TRX'+nr, 'CPollR', True);
   chkSimpleRig.Checked         := cqrini.ReadBool('TRX'+nr, 'SimpleRig',false);
   edtPollTimeout.Text          := cqrini.ReadString('TRX' + nr, 'PollTimeout', '15');
+  edtLinkWatch.Text            := cqrini.ReadString('TRX' + nr, 'LinkWatch', '1000');
   chkVoiceR.Checked            := cqrini.ReadBool('TRX'+nr, 'RigVoice', True);
   edtRHost.Text                := cqrini.ReadString('TRX'+nr, 'host', '');
   cmbSpeedR.ItemIndex          := cqrini.ReadInteger('TRX'+nr, 'SerialSpeed', 0);
@@ -4062,6 +4077,8 @@ Begin
   cqrini.WriteBool('TRX'+nr, 'CPollR',chkCPollR.Checked);
   cqrini.WriteBool('TRX'+nr, 'SimpleRig',chkSimpleRig.Checked);
   cqrini.WriteString('TRX' + nr, 'PollTimeout', edtPollTimeout.Text);
+  edtLinkWatchExit(nil);   //keep the value in 200..60000
+  cqrini.WriteString('TRX' + nr, 'LinkWatch', edtLinkWatch.Text);
   cqrini.WriteBool('TRX'+nr, 'RigVoice', chkVoiceR.Checked);
   cqrini.WriteString('TRX'+nr, 'host', edtRHost.Text);
   cqrini.WriteInteger('TRX'+nr, 'SerialSpeed', cmbSpeedR.ItemIndex);

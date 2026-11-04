@@ -110,6 +110,15 @@ type TRigControl = class
     TimeOutCounter    : LongInt;
     DumpCapsPending   : boolean; //because it seems that +\dump_caps response may spilt to parts
 
+    //rigctld connection loss / automatic reconnect (build 65)
+    fWasInitDone      : Boolean;  //the init sequence has ended at least once on this link: a later loss is recoverable
+    fLinkLost         : Boolean;  //connection to rigctld lost after a working session, reconnecting in the background
+    fSocketError      : String;   //text of the last socket error / disconnect reported by lNet
+    fLossReason       : String;   //why the link was lost (first error of the loss, kept while reconnecting)
+    fReconnectTries   : Integer;  //reconnect attempts made since the link was lost
+    fReconnectDue     : QWord;    //GetTickCount64 of the next attempt
+    tmrReconnect      : TTimer;   //watches the link (500 ms) and drives the reconnect back-off
+
     function  RigConnected   : Boolean;
     function  GetPollActive  : Boolean;
     function  StartRigctld   : Boolean;
@@ -122,7 +131,14 @@ type TRigControl = class
     procedure OnReceivedRigctldConnect(aSocket: TLSocket);
     procedure OnConnectRigctldConnect(aSocket: TLSocket);
     procedure OnErrorRigctldConnect(const msg: string; aSocket: TLSocket);
+    procedure OnDisconnectRigctldConnect(aSocket: TLSocket);
     procedure OnRigPollTimer(Sender: TObject);
+    procedure OnReconnectTimer(Sender: TObject);
+    procedure LinkLostDetected;
+    procedure TryReconnect;
+    function  GetReconnectIn : Integer;
+    procedure SetLinkWatchMs(ms : Integer);
+    function  GetLinkWatchMs : Integer;
 
     procedure HamlibErrors(e:string);
     procedure InitReceive(var Imsg:string;Hit:boolean);
@@ -190,6 +206,12 @@ public
     property PwrmW       :  String read fPwrmW   write fPwrmW;               //Mode-band related milliWatts for  Power level in %
 
     property ResponseTimeout : Boolean read fResponseTimeout;
+    property LinkLost    : Boolean read fLinkLost;                                //rigctld connection lost, reconnecting in the background
+    property SocketError : String  read fSocketError;                            //real text of the last socket error / disconnect
+    property LossReason  : String  read fLossReason;                             //what made the link to rigctld drop
+    property ReconnectIn : Integer read GetReconnectIn;                          //seconds until the next reconnect attempt (0 = connecting now)
+    property ReconnectTries : Integer read fReconnectTries;
+    property LinkWatchMs : Integer read GetLinkWatchMs write SetLinkWatchMs;    //link check interval in ms (200..60000, default 1000)
     property CompoundPoll: Boolean read fCompoundPoll  write  fCompoundPoll; //Char to use between compound commands.
                                                                              //Default is space, can be also LineEnding that breaks compound
     property PollTimeout : integer read fPollTimeout write fPolltimeout;     //Poll timeout in poll rounds (PollTimeout X RigPoll = timeout in milliseconds)
@@ -243,6 +265,8 @@ implementation
 
 const
   C_FREQ_HOLD_POLLS = 3; //poll intervals without a frequency before a get_freq failure clears it
+  C_RECONNECT_WATCH_MS = 1000;  //default: how often the link to rigctld is checked (Preferences > TRX control > Link check)
+  C_RECONNECT_MAX_MS   = 60000; //longest wait between two reconnect attempts
 
 constructor TRigControl.Create;
 begin
@@ -298,10 +322,21 @@ begin
   fPtt                 := '';
   fPttTail             := 0;
   fPollSuspended       := false;
+  fWasInitDone         := false;
+  fLinkLost            := false;
+  fSocketError         := '';
+  fLossReason          := '';
+  fReconnectTries      := 0;
+  fReconnectDue        := 0;
+  tmrReconnect         := TTimer.Create(nil);
+  tmrReconnect.Enabled := False;
+  tmrReconnect.Interval:= C_RECONNECT_WATCH_MS;
+  tmrReconnect.OnTimer := @OnReconnectTimer;
   tmrRigPoll.OnTimer       := @OnRigPollTimer;
   RigctldConnect.OnReceive := @OnReceivedRigctldConnect;
   RigctldConnect.OnConnect := @OnConnectRigctldConnect;
   RigctldConnect.OnError   := @OnErrorRigctldConnect;
+  RigctldConnect.OnDisconnect := @OnDisconnectRigctldConnect;
 end;
 
 function TRigControl.GetPollActive : Boolean;
@@ -438,6 +473,10 @@ begin
   ConnectionDone      := False;
   InitDone            :=false;
   fResponseTimeout    :=false;
+  fWasInitDone        :=false;   //a (re)start through here is handled by the caller, not by the auto reconnect
+  fLinkLost           :=false;
+  fSocketError        :='';
+  tmrReconnect.Enabled:=false;
 
   if ( RigctldConnect.Connect(fRigCtldHost,fRigCtldPort) and (fRigCtldHost<>'') ) then
    Begin
@@ -1381,6 +1420,21 @@ Begin
 
     ConnectionDone :=true;
     DumpCapsPending:=false;
+    if fLinkLost then
+     begin
+       //reconnected after a loss: the init sequence above runs again and the poll state starts clean
+       if fDebugMode then
+          Writeln('Reconnected to rigctld after ',fReconnectTries,' attempt(s)');
+       fLinkLost            := false;
+       fReconnectTries      := 0;
+       fSocketError         := '';
+       fLossReason          := '';
+       fResponseTimeout     := false;
+       fPollCount           := fPollTimeout;
+       fPollReplyPending    := 0;
+       fNeedsPollAdvance    := false;
+       fUsingMinAdvanceInterval := false;
+     end;
 
    if SimpleRig then
     Begin
@@ -1397,13 +1451,113 @@ procedure TRigControl.OnErrorRigctldConnect(const msg: string; aSocket: TLSocket
 
 begin
   ErrorRigctldConnect:= True;
+  fSocketError       := msg;   //keep the real text for the status line / dialogs
   if fDebugMode then
                    writeln('Error with rigctld: ' ,msg);
    if (pos('[107]',msg)>0) or (pos('[104]',msg)>0) then
    Begin
      tmrRigPoll.Enabled  := False;
-     fResponseTimeout := true;
+     //lost after a working session: tmrReconnect notices the closed socket and reconnects.
+     //before the first init has ended there is nothing to recover: report it as before.
+     if not fWasInitDone then
+        fResponseTimeout := true;
    end;
+end;
+
+procedure TRigControl.OnDisconnectRigctldConnect(aSocket: TLSocket);
+begin
+  //clean close (FIN) from rigctld, e.g. the service was stopped or restarted
+  if fSocketError = '' then
+     fSocketError := 'rigctld closed the connection';
+  if fDebugMode then
+                   writeln('rigctld closed the connection');
+end;
+
+function TRigControl.GetLinkWatchMs : Integer;
+begin
+  Result := tmrReconnect.Interval;
+end;
+
+procedure TRigControl.SetLinkWatchMs(ms : Integer);
+begin
+  if ms < 200 then ms := 200;
+  if ms > 60000 then ms := 60000;
+  tmrReconnect.Interval := ms;
+end;
+
+//seconds until the next reconnect attempt, 0 when an attempt is due/running
+function TRigControl.GetReconnectIn : Integer;
+var
+  t : QWord;
+begin
+  Result := 0;
+  if not fLinkLost then exit;
+  t := GetTickCount64;
+  if fReconnectDue > t then
+     Result := Integer((fReconnectDue - t + 999) div 1000);
+end;
+
+//the connection to rigctld is gone after a working session: stop polling (no timeout
+//counting, no modal dialog) and let tmrReconnect try again with growing waits
+procedure TRigControl.LinkLostDetected;
+begin
+  if fDebugMode then
+     Writeln('Lost connection to rigctld: ',fSocketError);
+  tmrRigPoll.Enabled       := False;
+  fNeedsPollAdvance        := False;
+  fUsingMinAdvanceInterval := False;
+  tmrRigPoll.Interval      := fRigPoll;
+  RigCommand.Clear;
+  fPollCount               := fPollTimeout;
+  fPollReplyPending        := 0;
+  fFreqPending             := False;
+  fLinkLost                := True;
+  fReconnectTries          := 0;
+  fReconnectDue            := GetTickCount64;  //first attempt at once, then 5, 10, 20, 40, 60, 60 ... s
+  if fSocketError = '' then
+     fSocketError := 'Connection to rigctld lost';
+  fLossReason := fSocketError;
+end;
+
+procedure TRigControl.TryReconnect;
+var
+  wait : QWord;
+begin
+  inc(fReconnectTries);
+  if fReconnectTries > 5 then
+     wait := C_RECONNECT_MAX_MS
+  else
+     wait := QWord(5000) shl (fReconnectTries - 1);   //5, 10, 20, 40, 60, 60 ... s
+  if wait > C_RECONNECT_MAX_MS then
+     wait := C_RECONNECT_MAX_MS;
+  fReconnectDue := GetTickCount64 + wait;   //next try if this one does not end in OnConnect
+  if fDebugMode then
+     Writeln('Reconnecting to rigctld, attempt ',fReconnectTries,' next try in ',wait div 1000,' s');
+  //rigctld started by us may have died with the rig: start it again
+  if fRunRigCtld and (not rigProcess.Running) then
+     if not StartRigctld then
+        begin
+          fSocketError := 'Could not restart rigctld';
+          exit;
+        end;
+  ErrorRigctldConnect := False;
+  if not (RigctldConnect.Connect(fRigCtldHost,fRigCtldPort) and (fRigCtldHost<>'')) then
+     fSocketError := 'Could not connect to rigctld @ '+fRigCtldHost+':'+IntToStr(fRigCtldPort);
+end;
+
+procedure TRigControl.OnReconnectTimer(Sender: TObject);
+begin
+  if fResponseTimeout or (not fWasInitDone and not fLinkLost) then exit;
+  if not fLinkLost then
+   begin
+     //working link, nothing to do unless the socket has disappeared
+     if not RigctldConnect.Connected then
+        LinkLostDetected;
+     exit;
+   end;
+  if RigctldConnect.Connected then exit;   //OnConnect clears fLinkLost
+  if GetTickCount64 >= fReconnectDue then
+     TryReconnect;
 end;
 function TRigControl.SendPoll(msg:string):boolean;
 var r: integer;
@@ -1440,6 +1594,8 @@ var
   excode : Integer = 0;
 begin
   tmrRigPoll.Enabled := False;
+  tmrReconnect.Enabled := False;   //a planned restart is not a lost link
+  fWasInitDone := False;
   sleep(fRigPoll);
   RigctldConnect.Disconnect(true);
   sleep(100);
@@ -1482,6 +1638,7 @@ begin
     end
   end;
   if fDebugMode then Writeln(2);
+  tmrReconnect.Enabled := False;
   tmrRigPoll.Enabled := False;
   sleep(fRigPoll);
   if fDebugMode then Writeln(3);
@@ -1491,6 +1648,7 @@ begin
   if fDebugMode then Writeln(5);
   FreeAndNil(rigProcess);
   FreeAndNil(RigCommand);
+  FreeAndNil(tmrReconnect);
   if fDebugMode then Writeln('6'+LineEnding+'Done!')
 end;
 
@@ -1700,6 +1858,8 @@ procedure TRigControl.InitFinal;
       RigCommand.Clear;
       tmrRigPoll.Interval := fRigPoll;  //set user poll speed
       InitDone:=true;
+      fWasInitDone:=true;       //from now on a lost connection is recovered by the auto reconnect
+      tmrReconnect.Enabled:=true;
       //fSupGetVfoOp:='';               //release to debug non-hamlib tune with rig able to hamlib tune
       if fDebugMode then
                     Writeln(LineEnding,'**** Rig init ended ****');
