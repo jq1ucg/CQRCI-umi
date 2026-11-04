@@ -426,7 +426,7 @@ implementation
   {$R *.lfm}
 
 uses dUtils, dDXCC, fMain, fWorking, fUpgrade, fImportProgress, fNewQSO, dDXCluster, uMyIni,
-     fTRXControl, fRotControl, uVersion, dLogUpload, fDbError, dMembership, fBandMap, fContest;
+     fTRXControl, fRotControl, uVersion, dLogUpload, fDbError, dMembership, fBandMap, fContest, fLogUploadStatus;
 
 const
   // Secondary indexes on cqrlog_main for the IOTA / WAZ / ITU look-ups (GetIOTAInfoIndex: iota = X [and qsl_r];
@@ -1926,7 +1926,9 @@ begin
   mysql_ping(MainCon.Handle);
   mysql_ping(BandMapCon.Handle);
   mysql_ping(RbnMonCon.Handle);
-  mysql_ping(LogUploadCon.Handle);
+  //not while an upload thread uses this connection (libmysql handles are not thread-safe)
+  if not (Assigned(frmLogUploadStatus) and frmLogUploadStatus.thRunning) then
+    mysql_ping(LogUploadCon.Handle);
   mysql_ping(dbDXC.Handle);
   mysql_ping(WGMWCon.Handle);
   mysql_ping(UpStatCon.Handle);
@@ -3331,6 +3333,8 @@ begin
     lQ.ExecSQL;
     lQ.SQL.Text := 'delete from log_changes';
     lQ.ExecSQL;
+    // upload_status needs its rows again (one per online log), otherwise no upload is ever marked as done
+    PrepareEmptyLogUploadStatusTables(lQ);
     lQ.SQL.Text := 'TRUNCATE long_note;';
     lQ.ExecSQL;
     lQ.SQL.Text := 'TRUNCATE notes;';

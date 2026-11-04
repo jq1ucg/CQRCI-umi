@@ -74,9 +74,12 @@ type
     function  ClQsoIdPrepare : Boolean;
     procedure ClQsoIdSave(id_cqrlog_main : Integer; const QsoId : String);
     procedure ClubLogAdifBatch(const LogIds, CqrIds : array of Integer; Adifs : TStrings);
-    procedure ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean);
+    function  ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean) : Boolean;
     function  ClQsoIdGet(id_cqrlog_main : Integer) : String;
     procedure ClQsoIdForget(id_cqrlog_main : Integer);
+    procedure ClOldKeyDeletedSave(id_log_changes : Integer);
+    function  ClOldKeyDeleted(id_log_changes : Integer) : Boolean;
+    procedure ClOldKeyDeletedCleanup(UploadedUpTo : Integer);
     procedure MarkAsUpDeleted(id_log_upload : Integer);
     procedure DisableOnlineLogSupport;
     procedure EnableOnlineLogSupport(RemoveOldChanges : Boolean = True;ForceRecreateTrigs : Boolean = False);
@@ -90,6 +93,20 @@ implementation
   {$R *.lfm}
 
 uses dData, dDXCluster, uMyIni, dSatellite, uVersion, uClubLogRest;
+
+{ upload_status needs one row per online log. The mark below is an UPDATE: without a row that matches the name exactly
+  (row missing, or written as e.g. "Clublog" by an old version - the log tables are case sensitive since utf8mb4_bin)
+  it changed nothing, every run sent all changes again and the "not yet uploaded" count never went down.
+  Adds the row (id_log_changes NULL = nothing marked yet) when it is missing; runs inside the caller's transaction. }
+procedure EnsureUploadStatusRow(AQ : TSQLQuery; const LogName : String; Debug : Boolean);
+begin
+  AQ.SQL.Text := Format('insert into upload_status (logname,id_log_changes) select %s,NULL from dual '+
+                        'where not exists (select 1 from upload_status where logname=%s)',
+                        [QuotedStr(LogName),QuotedStr(LogName)]);
+  if Debug then
+    Writeln(AQ.SQL.Text);
+  AQ.ExecSQL
+end;
 
 procedure TdmLogUpload.DataModuleCreate(Sender: TObject);
 var
@@ -418,6 +435,11 @@ begin
     max := Q.Fields[0].AsInteger;
     Q.Close;
 
+    EnsureUploadStatusRow(Q,C_HAMQTH,debug);
+    EnsureUploadStatusRow(Q,C_CLUBLOG,debug);
+    EnsureUploadStatusRow(Q,C_HRDLOG,debug);
+    EnsureUploadStatusRow(Q,C_UDPLOG,debug);
+    EnsureUploadStatusRow(Q,C_QRZLOG,debug);
     Q.SQL.Text := 'update upload_status set id_log_changes='+IntToStr(max);
     if debug then
      Writeln(Q.SQL.Text);
@@ -472,6 +494,7 @@ begin
     max := Q.Fields[0].AsInteger;
 
     Q.Close;
+    EnsureUploadStatusRow(Q,LogName,debug);
     Q.SQL.Text := 'update upload_status set id_log_changes='+IntToStr(max)+' where logname='+QuotedStr(LogName);
     if debug then
      Writeln(Q.SQL.Text);
@@ -504,6 +527,7 @@ begin
   if trQ2.Active then trQ2.RollBack;
   try try
     trQ2.StartTransaction;
+    EnsureUploadStatusRow(Q2,LogName,debug);
     Q2.SQL.Text := Format(C_UPD,[id_log_changes,QuotedStr(LogName)]);
     if debug then
         Writeln(Q2.SQL.Text);
@@ -1094,8 +1118,48 @@ begin
   end
 end;
 
-procedure TdmLogUpload.ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean);
+// Key change (call/date/time/band) of an uploaded QSO = DELETE of the old Club Log entry + POST of the new data.
+// When the DELETE worked but the POST failed, the next run sees the same log_changes row again without a qsoid
+// and would wrongly ask to "delete by hand". So the done DELETE is remembered for that log_changes row:
+// a row in clublog_qsoid with id_cqrlog_main = -id_log_changes and qsoid 'olddel' (never a valid qsoid, so
+// ClQsoIdGet ignores it). Rows of log_changes that are already uploaded are removed at the next run.
+procedure TdmLogUpload.ClOldKeyDeletedSave(id_log_changes : Integer);
+begin
+  if id_log_changes > 0 then
+    ClQsoIdExec(Format('replace into clublog_qsoid (id_cqrlog_main,qsoid) values (%d,''olddel'')',[-id_log_changes]))
+end;
+
+function TdmLogUpload.ClOldKeyDeleted(id_log_changes : Integer) : Boolean;
+begin
+  Result := False;
+  if id_log_changes <= 0 then
+    exit;
+  Q2.Close;
+  if trQ2.Active then trQ2.RollBack;
+  try
+    trQ2.StartTransaction;
+    try
+      Q2.SQL.Text := Format('select qsoid from clublog_qsoid where id_cqrlog_main=%d',[-id_log_changes]);
+      Q2.Open;
+      Result := (not Q2.EOF) and (Q2.Fields[0].AsString = 'olddel')
+    finally
+      Q2.Close;
+      trQ2.Rollback
+    end
+  except
+    on E : Exception do
+      Writeln('clublog_qsoid: ',E.Message)
+  end
+end;
+
+procedure TdmLogUpload.ClOldKeyDeletedCleanup(UploadedUpTo : Integer);
+begin
+  ClQsoIdExec(Format('delete from clublog_qsoid where id_cqrlog_main < 0 and id_cqrlog_main >= %d',[-UploadedUpTo]))
+end;
+
+function TdmLogUpload.ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean) : Boolean;
 //results of one Club Log batch in ONE transaction: all new qsoids (one REPLACE) + the "uploaded up to" mark
+//False = nothing was written (rolled back): the caller must stop the run, the QSOs are sent again next time
 var
   i : Integer;
   vals : String;
@@ -1122,6 +1186,7 @@ begin
     end;
     if LastLogId > 0 then
     begin
+      EnsureUploadStatusRow(Q2,LogName,debug);
       Q2.SQL.Text := Format('update upload_status set id_log_changes=%d where logname=%s',[LastLogId,QuotedStr(LogName)]);
       if debug then
         Writeln(Q2.SQL.Text);
@@ -1140,7 +1205,8 @@ begin
       trQ2.Rollback
     else
       trQ2.Commit
-  end
+  end;
+  Result := not err
 end;
 
 procedure TdmLogUpload.PrepareInsertHeader(where : TWhereToUpload; id_log_changes,id_cqrlog_main : Integer; data : TStringList;QRZIsReplace : Boolean=false);
@@ -1580,12 +1646,15 @@ begin
   t := TSQLQuery.Create(nil);
   tr:= TSQLTransaction.Create(nil);
   try
-    t.DataBase    := dmData.MainCon;
    tr.DataBase    := dmData.MainCon;
+    t.DataBase    := dmData.MainCon;
+    // every step in its own transaction that is committed here (t used to run on the connection's default one)
+    t.Transaction := tr;
 
     if RemoveOldChanges then
     begin
       try
+        tr.StartTransaction;
         t.SQL.Text := Format(C_DEL,['upload_status']);
         if debug then
          Writeln(t.SQL.Text);
@@ -1595,10 +1664,14 @@ begin
         if debug then
          Writeln(t.SQL.Text);
         t.ExecSQL;
-
+        // the new rows at once, in the same transaction: they used to be written only after the triggers, so an
+        // error while creating the triggers left upload_status EMPTY (then nothing was ever marked as uploaded)
+        dmData.PrepareEmptyLogUploadStatusTables(t);
+        tr.Commit
       except
         on E : Exception do
         begin
+          if tr.Active then tr.Rollback;
           Writeln('EnableOnlineLogSupport_tables:',E.Message);
           exit
         end
@@ -1616,6 +1689,7 @@ begin
      t.Close;
      tr.Rollback;
 
+     tr.StartTransaction;
      if (i < 3 ) or ForceRecreateTrigs then //Trigger recreation works properly only with (nearly) empty logs or called from database version update.
       Begin
       t.SQL.Text := '';
@@ -1639,12 +1713,14 @@ begin
       t.ExecSQL;
 
 
-      if RemoveOldChanges then
-        dmData.PrepareEmptyLogUploadStatusTables(t)
+      tr.Commit
 
     except
       on E : Exception do
-        Writeln('EnableOnlineLogSupport_triggers/tables:',E.Message);
+      begin
+        if tr.Active then tr.Rollback;
+        Writeln('EnableOnlineLogSupport_triggers/tables:',E.Message)
+      end
     end
   finally
     tr.Free;

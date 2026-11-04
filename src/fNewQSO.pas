@@ -682,6 +682,10 @@ type
     fClHighDirtySince : TDateTime;
     fClHighLastStart  : TDateTime;
     fClHighPending    : Integer;    //not yet uploaded Club Log changes (shown in the status bar)
+    fUploadHold       : Boolean;    //exit / log switch / ADIF import question: no new upload run may start
+    fClImpAsk         : Boolean;    //ADIF import: Club Log real-time upload was on at the start
+    fClImpUpToDate    : Boolean;    //ADIF import: nothing was waiting for Club Log before the import
+    fClImpPending     : Integer;    //ADIF import: Club Log changes waiting before the import
     WsjtxDecodeRunning : boolean;
     DiffCalls          : byte;
     RememberAutoMode : Boolean;
@@ -791,6 +795,9 @@ type
     procedure ClHighEnsureTimer;
     function  ClubLogHighActive : Boolean;
     function  ClubLogRetryActive : Boolean;
+    function  StopUploadThread(TimeoutMs : Integer) : Boolean;   //stop the upload timers, end a running upload
+    procedure ClubLogBeforeImport;
+    procedure ClubLogAfterImport;
 
     procedure DisableRemoteMode;   //Moved from private
     procedure SaveRemote;
@@ -893,7 +900,7 @@ uses dUtils, fChangeLocator, fChangeOperator, dDXCC, dDXCluster, dData, fMain, f
      fQSLViewer, fCWKeys, uMyIni, fDBConnect, fAbout, uVersion, fChangelog,
      fBigSquareStat, fSCP, fRotControl, fLogUploadStatus, fRbnMonitor, fException, fCommentToCall,
      fRemind, fContest, fXfldigi, dMembership, dSatellite, fCountyStat,fFreq,
-     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport, uPotaSpot, uSotaSpot;
+     fMonWsjtx, fWorkedGrids,fPropDK0WCY, fAdifImport, uPotaSpot, uSotaSpot, uClubLogRest;
 
 function CleanStr(const S: string): string;
 var
@@ -2449,6 +2456,11 @@ end;
 
 procedure TfrmNewQSO.tmrUploadAllTimer(Sender: TObject);
 begin
+  if fUploadHold then
+  begin
+    tmrUploadAll.Enabled := False;
+    exit
+  end;
   tmrUploadAll.Interval := 500;   //UploadAllQSOOnline starts with a short first tick
   if (not frmLogUploadStatus.thRunning) then
   begin
@@ -4592,6 +4604,9 @@ begin
       CreateAutoBackup()
   end;
   frmTRXControl.StopPwrUpdate:=-254; //prevent rig power polling while Cqrlog is closing
+  //no new upload from now on, and a running one must end before the windows, the DB connections and the
+  //HTTP connection of uClubLogRest are freed (it may wait up to 60 s for the request pacing: aborted)
+  StopUploadThread(15000);
   Application.ProcessMessages;
   RunST('stop.sh'); //run "when cqrlog is closing" -script
   Application.ProcessMessages;
@@ -5382,7 +5397,7 @@ procedure TfrmNewQSO.ClHighEnsureTimer;
 var
   act : Boolean;
 begin
-  act := ClubLogRetryActive;
+  act := ClubLogRetryActive and (not fUploadHold);
   if (tmrClHigh = nil) and act then
   begin
     tmrClHigh := TTimer.Create(Self);
@@ -5449,6 +5464,12 @@ procedure TfrmNewQSO.ClHighUpdatePending;
 var
   ids : TStringList;
 begin
+  //only High shows the number; the query opens its own DB connection (every save, every run)
+  if not ClubLogHighActive then
+  begin
+    fClHighPending := 0;
+    exit
+  end;
   ids := TStringList.Create;
   try
     if ClubLogPendingIds(ids) then
@@ -5460,6 +5481,131 @@ begin
     end
   finally
     ids.Free
+  end
+end;
+
+function TfrmNewQSO.StopUploadThread(TimeoutMs : Integer) : Boolean;
+var
+  t0 : QWord;
+begin
+  fUploadHold := True;   //the last Synchronize of a run would switch tmrClHigh on again (RefreshClubLogLiveMenu)
+  tmrUploadAll.Enabled := False;
+  if tmrClHigh <> nil then
+    tmrClHigh.Enabled := False;
+  Result := True;
+  if (not Assigned(frmLogUploadStatus)) or (not frmLogUploadStatus.thRunning) then
+    exit;
+  ClRestAbort(True);   //Club Log REST: ends the pacing wait and stops before the next request
+  Screen.Cursor := crHourGlass;
+  try
+    t0 := GetTickCount64;
+    while frmLogUploadStatus.thRunning and (GetTickCount64 - t0 < QWord(TimeoutMs)) do
+    begin
+      CheckSynchronize(10);   //the thread reports through Synchronize until its very end
+      Application.ProcessMessages;
+      Sleep(20)
+    end
+  finally
+    Screen.Cursor := crDefault
+  end;
+  Result := not frmLogUploadStatus.thRunning;
+  if Result then
+    ClRestAbort(False)   //(a thread that did not end keeps the request: it stops at its next request)
+end;
+
+function ClubLogQueryInt(const Sql : String; out Value : Integer) : Boolean;
+//one number from the open log, on an own DB connection (the upload thread's connection is not touched)
+var
+  Con : TSQLConnection = nil;
+  Tr  : TSQLTransaction = nil;
+  Q   : TSQLQuery = nil;
+begin
+  Result := False;
+  Value  := 0;
+  try
+    try
+      Con := dmData.NewThreadConnection;
+      Tr  := TSQLTransaction.Create(nil);
+      Tr.DataBase := Con;
+      Q   := TSQLQuery.Create(nil);
+      Q.DataBase    := Con;
+      Q.Transaction := Tr;
+      Q.ParseSQL    := False;
+      Q.SQL.Text    := Sql;
+      Tr.StartTransaction;
+      Q.Open;
+      if not Q.Fields[0].IsNull then
+        Value := Q.Fields[0].AsInteger;
+      Q.Close;
+      Tr.Rollback;
+      Result := True
+    except
+      on E : Exception do
+        Writeln('ClubLog: ', E.Message)
+    end
+  finally
+    Q.Free;
+    Tr.Free;
+    Con.Free
+  end
+end;
+
+const
+  C_CL_PENDING_COUNT = 'select count(*) from log_changes where id > (select ifnull(max(id_log_changes),0) from upload_status '+
+                       'where logname="ClubLog") and cmd in ("INSERT","UPDATE","DELETE")';
+
+// ADIF import: every imported QSO becomes a Club Log INSERT (the triggers stay on). With real-time upload the
+// next run would send them all; ClubLogAfterImport asks first. The timers wait until the question is answered.
+procedure TfrmNewQSO.ClubLogBeforeImport;
+begin
+  fClImpAsk := (cqrini <> nil) and cqrini.ReadBool('OnlineLog','ClUP',False) and
+               cqrini.ReadBool('OnlineLog','ClUpOnline',False);
+  if not fClImpAsk then
+    exit;
+  fUploadHold := True;   //no upload run (retry, save of another window) between the import's commit and the answer
+  if tmrClHigh <> nil then
+    tmrClHigh.Enabled := False;
+  fClImpUpToDate := ClubLogQueryInt(C_CL_PENDING_COUNT,fClImpPending) and (fClImpPending = 0) and
+                    not (Assigned(frmLogUploadStatus) and frmLogUploadStatus.thRunning)
+end;
+
+procedure TfrmNewQSO.ClubLogAfterImport;
+var
+  n, MaxId : Integer;
+begin
+  if not fClImpAsk then
+    exit;
+  fClImpAsk := False;
+  try
+    if not ClubLogQueryInt(C_CL_PENDING_COUNT,n) then
+      exit;
+    n := n - fClImpPending;   //changes the import added
+    if n <= 0 then
+      exit;
+    if Application.MessageBox(PChar(IntToStr(n) + ' imported QSO(s) are queued for Club Log (real-time upload is on).' +
+                              LineEnding + LineEnding + 'Send them to Club Log now?'),'Club Log ...',
+                              mb_YesNo + mb_IconQuestion) = idYes then
+    begin
+      UploadAllQSOOnline;   //sent like a saved QSO (High: tmrClHigh, else the real-time upload cycle)
+      exit
+    end;
+    if fClImpUpToDate and (not (Assigned(frmLogUploadStatus) and frmLogUploadStatus.thRunning)) and
+       ClubLogQueryInt('select ifnull(max(id),0) from log_changes',MaxId) and (MaxId > 0) then
+    begin
+      //Club Log was up to date before the import: everything after the mark is the import -> skip it
+      dmLogUpload.MarkOneAsUploaded(C_CLUBLOG,MaxId);
+      Application.MessageBox('The imported QSOs will not be sent to Club Log.','Club Log ...',mb_Ok + mb_IconInformation)
+    end
+    else
+      Application.MessageBox(PChar('Other changes were waiting for Club Log before the import, so the imported ' +
+                             'QSOs stay queued and will be sent with them.' + LineEnding +
+                             'To skip all of them use QSO list > Online log > Clublog > Mark all QSO as uploaded.'),
+                             'Club Log ...',mb_Ok + mb_IconInformation)
+  finally
+    fUploadHold := False;
+    ClHighUpdatePending;
+    ClHighEnsureTimer;
+    RefreshClubLogLiveMenu
   end
 end;
 
@@ -5820,6 +5966,22 @@ begin
       LogId   := dmData.qLogList.Fields[0].AsInteger;
       LogName := dmData.qLogList.Fields[1].AsString;
 
+      //an upload thread uses dmLogUpload's connection: OpenDatabase would switch it to the new log under the
+      //running thread (shared libmysql handle; its marks and qsoids would be written into the new log)
+      if not StopUploadThread(35000) then
+      begin
+        fUploadHold := False;
+        ClHighEnsureTimer;
+        if UploadAll or fUploadAgain then
+          tmrUploadAll.Enabled := True;
+        Application.MessageBox('An online log upload is still running and did not stop. The log was not switched; '+
+                               'please try again in a moment.','Info ...',mb_Ok + mb_IconInformation);
+        exit
+      end;
+      UploadAll    := False;   //the cycle of the old log is over
+      fUploadAgain := False;
+      WhatUpNext   := upHamQTH;
+
       frmDXCluster.StopAllConnections;
       CloseAllWindows;         //fixes issue #163
       //the windows are only hidden, their content would come back in the new log. The spots were filtered (worked
@@ -5829,7 +5991,7 @@ begin
       if Assigned(frmBandMap) then
         frmBandMap.acClear.Execute;
       if Assigned(frmLogUploadStatus) then
-        frmLogUploadStatus.ClHighReset;   //High-RealtimeUpload counter belongs to the log (log_changes ids)
+        frmLogUploadStatus.ClHighLogSwitched;   //High-RealtimeUpload counter belongs to the log (log_changes ids)
       SaveSettings;
       dmData.CloseDatabases;
 
@@ -5840,7 +6002,22 @@ begin
 
       frmNewQSO.Caption := dmUtils.GetNewQSOCaption('New QSO');
       LoadSettings;
-      ShowFields
+      ShowFields;
+      fUploadHold := False;   //uploads of the new log may start now
+      //High: show and send what is waiting in the new log at once (not only after the next save)
+      fClHighPending   := 0;
+      fClHighDirty     := False;
+      fClHighLastStart := 0;
+      if ClubLogHighActive then
+      begin
+        ClHighUpdatePending;
+        if fClHighPending > 0 then
+        begin
+          fClHighDirty      := True;
+          fClHighDirtySince := 0
+        end
+      end;
+      RefreshClubLogLiveMenu
     end
   finally
     Free

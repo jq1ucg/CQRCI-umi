@@ -49,6 +49,7 @@ type
     ClHighLastFailed : Boolean;       //the last Club Log REST run stopped before everything was sent
     ClHighLastEnd    : TDateTime;     //end of the last Club Log REST run
     ClHighFails      : Integer;       //failed runs in a row (retry back-off)
+    ClHighLogGen     : Integer;       //+1 at every log switch: results of a run of the old log are not counted
 
     SyncMsg    : String;
     SyncColor  : TColor;
@@ -65,6 +66,7 @@ type
     procedure DoAutoCleanup;
     function  StartClubLogHigh : Boolean;
     procedure ClHighReset;
+    procedure ClHighLogSwitched;
     procedure ClHighAddTargets(Ids : TStrings);
     function  ClHighOkCount : Integer;
     function  ClHighTargetCount : Integer;
@@ -95,6 +97,7 @@ type
   public
     WhereToUpload : TWhereToUpload;
     ToAll         : Boolean;
+    HighGen       : Integer;   //frmLogUploadStatus.ClHighLogGen when the run was started
   end;
 
 
@@ -108,8 +111,7 @@ implementation
 uses dData, dUtils, uMyIni, fNewQSO, uClubLogRest, uVersion;
 
 var
-  //token that Club Log answered with 401/403: no further requests are made with it (the user must change it)
-  GClRestBadToken : String = '';
+  //(401/403 block: uClubLogRest.ClRestBlock - key token + callsign + URL, cleared by Preferences OK)
   //Club Log asked to wait (429 Retry-After) or answered 5xx: no request before this moment (local time)
   GClRestWaitUntil : TDateTime = 0;
 
@@ -286,7 +288,8 @@ begin
     if (WhereToUpload=upClubLog) and cqrini.ReadBool('OnlineLog','ClRest',False) then
     begin
       //Club Log REST API (token) instead of realtime.php/putlogs.php
-      fCountHigh := cqrini.ReadBool('OnlineLog','ClHighRT',False) and (not ToAll);
+      //also "Upload to all": it sends the same pending Club Log changes, they must reach the counter too
+      fCountHigh := cqrini.ReadBool('OnlineLog','ClHighRT',False);
       fHighTgt   := TStringList.Create;
       fHighOk    := TStringList.Create;
       fHighIgn   := TStringList.Create;
@@ -819,10 +822,13 @@ var
   defLast   : Integer = 0;
   defCqr    : array of Integer;
   defQso    : TStringList = nil;
+  defLog    : TStringList = nil;   // log_changes ids of the deferred results (taken out of the counter when the mark fails)
 
   { do not send anything before Secs seconds have passed }
   procedure WaitFor(Secs : Integer);
   begin
+    if Secs < 1 then Secs := 1;
+    if Secs > 3600 then Secs := 3600;
     GClRestWaitUntil := Now + Secs / SecsPerDay;
     ToMainThread('Next try after ' + FormatDateTime('hh:nn:ss',GClRestWaitUntil) + ' (in ' + IntToStr(Secs) + ' s)','')
   end;
@@ -844,12 +850,35 @@ var
 
   { one transaction for the qsoids and the "uploaded up to" mark of the results collected while Defer }
   procedure CommitDefer;
+  var
+    ok : Boolean;
+    k, j : Integer;
   begin
+    ok := True;
     if (defLast > 0) or (defQso.Count > 0) then
-      dmLogUpload.ClBatchMark(GetLogName,defLast,defCqr,defQso,HaveTable);
+      try
+        ok := dmLogUpload.ClBatchMark(GetLogName,defLast,defCqr,defQso,HaveTable)
+      except
+        on E : Exception do
+        begin
+          Writeln('ClBatchMark: ',E.Message);
+          ok := False
+        end
+      end;
+    if not ok then
+      //nothing was recorded (rolled back): these QSOs are sent again next run, so they are not "ok" in the counter
+      for k := 0 to defLog.Count-1 do
+      begin
+        j := fHighOk.IndexOf(defLog[k]);
+        if j >= 0 then
+          fHighOk.Delete(j)
+      end;
     defLast := 0;
     defQso.Clear;
-    SetLength(defCqr,0)
+    defLog.Clear;
+    SetLength(defCqr,0);
+    if not ok then
+      raise Exception.Create('the Club Log results could not be saved in the database')   //stops the run (Failed)
   end;
 
   procedure DeferMark(idx : Integer; const QsoId : String);
@@ -860,6 +889,7 @@ var
       defCqr[defQso.Count] := items[idx].CqrId;
       defQso.Add(QsoId)
     end;
+    defLog.Add(IntToStr(items[idx].LogId));
     defLast := items[idx].LogId
   end;
 
@@ -897,22 +927,18 @@ var
                       Result := True
                     end;
       crkAuth     : begin
-                      GClRestBadToken := Token;
+                      ClRestBlock(ClRestBlockKey(Token,OwnCall,BaseUrl));
                       ToMainThread('Club Log denied access: ' + r.Message,'');
-                      ToMainThread('Check the API token in Preferences. No further uploads are tried with this token.','')
+                      ToMainThread('Check the API token and the callsign in Preferences. No further uploads are tried ' +
+                                   'until the token, the callsign or the URL is changed or Preferences are saved with OK.','')
                     end;
       crkLimit    : begin
                       ToMainThread('Club Log request allowance used up: ' + r.Message + ' - try again later','');
-                      if HdrRetry > 0 then
-                        WaitFor(HdrRetry)
-                      else if r.RetryAfter > 0 then
-                        WaitFor(r.RetryAfter)
-                      else
-                        WaitFor(60)
+                      WaitFor(ClRestWaitSecs(HdrRetry,r.RetryAfter))   //Retry-After header, body, else 60 s
                     end;
       crkServer   : begin
                       ToMainThread('Club Log server problem: ' + r.Message + ' - try again later','');
-                      WaitFor(60)   //"do not immediately repeat a write"
+                      WaitFor(ClRestWaitSecs(HdrRetry,r.RetryAfter))   //"do not immediately repeat a write"; 60 s without Retry-After
                     end
     else
       ToMainThread('Unexpected Club Log answer: ' + r.Message,'')
@@ -936,7 +962,7 @@ var
     end;
     if debug then
       Writeln('ClubLog REST single: HTTP ',Code,' ',Resp);
-    Result := Handle(idx,ClRestParseSingle(Code,Resp))
+    Result := Handle(idx,ClRestParseQso(Code,Resp))   //a 400 with Club Log's JSON error = rejected (this QSO only)
   end;
 
   { sendIdx[first .. first+cnt-1]: POST /qso/batch (cnt > 1) }
@@ -994,7 +1020,11 @@ var
       end
       else
       begin
-        ToMainThread('The batch answer could not be read, sending the QSOs one by one','');
+        if (Code = 400) or (Code = 422) then
+          ToMainThread('Club Log refused the batch request as a whole (HTTP ' + IntToStr(Code) + ': ' +
+                       ClRestParseSingle(Code,Resp).Message + '), sending the QSOs one by one','')
+        else
+          ToMainThread('The batch answer could not be read, sending the QSOs one by one','');
         for k := first to first+cnt-1 do
         begin
           if not SendOne(sendIdx[k]) then
@@ -1141,7 +1171,11 @@ var
           end
           else
           begin
-            ToMainThread('The delete answer could not be read, deleting the QSOs one by one','');
+            if (Code = 400) or (Code = 422) then
+              ToMainThread('Club Log refused the delete request as a whole (HTTP ' + IntToStr(Code) + ': ' +
+                           ClRestParseSingle(Code,Resp).Message + '), deleting the QSOs one by one','')
+            else
+              ToMainThread('The delete answer could not be read, deleting the QSOs one by one','');
             for k := posi to posi+cnt-1 do
             begin
               if not DeleteOne(delIdx[k],delIds[k]) then
@@ -1180,9 +1214,13 @@ begin
   PxPass := cqrini.ReadString('Program','Passwd','');
   UA     := 'Cqrlog_Improved/' + cVersion;
 
-  if (GClRestBadToken <> '') and (GClRestBadToken = Token) then
+  //TLS certificate check of the REST requests (ini-only switch, 1/0; ClRestCaFile = own CA bundle)
+  ClRestSetTls(cqrini.ReadBool('OnlineLog','ClRestVerifyTls',True),cqrini.ReadString('OnlineLog','ClRestCaFile',''));
+
+  if ClRestIsBlocked(ClRestBlockKey(Token,OwnCall,BaseUrl)) then
   begin
-    ToMainThread('Club Log refused this API token earlier. Change the token in Preferences > Online log upload.','');
+    ToMainThread('Club Log refused this API token / callsign earlier. Change the token or the callsign in ' +
+                 'Preferences > Online log upload (or press OK there) to try again.','');
     exit
   end;
 
@@ -1226,7 +1264,9 @@ begin
       items[nItems].Call       := dmLogUpload.Q.FieldByName('callsign').AsString;
       items[nItems].OldCall    := dmLogUpload.Q.FieldByName('old_callsign').AsString;
       items[nItems].UpdDeleted := dmLogUpload.Q.FieldByName('upddeleted').AsInteger;
-      items[nItems].KeyChanged := (Command = 'UPDATE') and (items[nItems].UpdDeleted = 1) and
+      //only the old_/new key columns decide: upddeleted is 0 in logs upgraded from db version < 9 and is cleared
+      //by the HamQTH/HRDLog path (MarkAsUpDeleted), which made Club Log keep the old QSO next to the new one
+      items[nItems].KeyChanged := (Command = 'UPDATE') and
          ( (dmLogUpload.Q.FieldByName('callsign').AsString  <> dmLogUpload.Q.FieldByName('old_callsign').AsString) or
            (dmLogUpload.Q.FieldByName('qsodate').AsString   <> dmLogUpload.Q.FieldByName('old_qsodate').AsString)  or
            (Copy(dmLogUpload.Q.FieldByName('time_on').AsString,1,5) <> Copy(dmLogUpload.Q.FieldByName('old_time_on').AsString,1,5)) or
@@ -1253,10 +1293,19 @@ begin
   HdrRetry := 0;
   delIds := TStringList.Create;
   defQso := TStringList.Create;
+  defLog := TStringList.Create;
   HaveTable := dmLogUpload.ClQsoIdPrepare;
+  if HaveTable then
+    dmLogUpload.ClOldKeyDeletedCleanup(LastId);   //"old key deleted" notes of rows that are uploaded now
   try
     for i := 0 to nItems-1 do
     begin
+      if ClRestAbortRequested then
+      begin
+        ToMainThread('Upload stopped (program exit or log switch), the rest stays queued','');
+        Failed := True;
+        break
+      end;
       if (items[i].Cmd = 'INSERT') or (items[i].Cmd = 'UPDATE') then
       begin
         // the order is kept: deletes collected before this contact go first
@@ -1267,22 +1316,33 @@ begin
         end;
         if items[i].KeyChanged then
         begin
-          // call/date/time/band changed: Club Log would keep the old QSO next to the new one -> delete it first
+          // call/date/time/band changed: Club Log would keep the old QSO next to the new one -> delete it first.
+          // Send what is collected FIRST: an INSERT/UPDATE of this QSO still waiting in sendIdx gets its qsoid
+          // only when it is uploaded (else the old entry was uploaded with the batch and could never be deleted;
+          // also A->B->C in one run: B is uploaded, then deleted, then C is sent)
+          if not Flush then
+          begin
+            Failed := True;
+            break
+          end;
           QsoId := '';
           if HaveTable then
             QsoId := dmLogUpload.ClQsoIdGet(items[i].CqrId);
           if QsoId <> '' then
           begin
-            if not Flush then
-            begin
-              Failed := True;
-              break
-            end;
             if not DeleteOne(i,QsoId) then
             begin
               Failed := True;
               break
-            end
+            end;
+            //deleted (or not there any more): remember it for this row, the POST of the new data may still fail
+            if HaveTable and (dmLogUpload.ClQsoIdGet(items[i].CqrId) = '') then
+              dmLogUpload.ClOldKeyDeletedSave(items[i].LogId)
+          end
+          else if HaveTable and dmLogUpload.ClOldKeyDeleted(items[i].LogId) then
+          begin
+            if debug then
+              Writeln('ClubLog REST: old QSO of change ',items[i].LogId,' was deleted in an earlier run')
           end
           else
             ToMainThread(items[i].OldCall + ': the Club Log qsoid of the old QSO data is not known - ' +
@@ -1346,6 +1406,7 @@ begin
 
   FreeAndNil(delIds);
   FreeAndNil(defQso);
+  FreeAndNil(defLog);
   fRunFailed := Failed;
   if Failed then
     ToMainThread('Failed - check reason! (start from command console as: Cqrlog --debug=-256)','')
@@ -1360,6 +1421,7 @@ var
 begin
   //main thread
   with frmLogUploadStatus do
+  if HighGen = ClHighLogGen then   //a run of the log that was open before a log switch is not counted
   begin
     EnsureHighLists;
     if fCountHigh then
@@ -1478,7 +1540,8 @@ end;
 procedure TfrmLogUploadStatus.FormClose(Sender: TObject;
   var CloseAction: TCloseAction);
 begin
-  if cqrini.ReadBool('OnlineLog','AutoClean',False) then
+  //not while an upload thread works: it uses the same DB connection (LogUploadCon); cleaned the next time
+  if cqrini.ReadBool('OnlineLog','AutoClean',False) and (not thRunning) then
                                                     DoAutoCleanup;
   dmUtils.SaveWindowPos(Self);
 end;
@@ -1565,6 +1628,12 @@ begin
   ClHighFails      := 0
 end;
 
+procedure TfrmLogUploadStatus.ClHighLogSwitched;
+begin
+  Inc(ClHighLogGen);
+  ClHighReset
+end;
+
 procedure TfrmLogUploadStatus.ClHighAddTargets(Ids : TStrings);
 var
   i : Integer;
@@ -1593,7 +1662,9 @@ end;
 
 function TfrmLogUploadStatus.ClRestTokenBlocked : Boolean;
 begin
-  Result := (GClRestBadToken <> '') and (GClRestBadToken = cqrini.ReadString('OnlineLog','ClToken',''))
+  Result := ClRestIsBlocked(ClRestBlockKey(cqrini.ReadString('OnlineLog','ClToken',''),
+                                           cqrini.ReadString('OnlineLog','ClUserName',''),
+                                           cqrini.ReadString('OnlineLog','ClRestUrl',C_CLREST_URL)))
 end;
 
 function TfrmLogUploadStatus.StartClubLogHigh : Boolean;
@@ -1641,6 +1712,7 @@ begin
     UploadThread := TUploadThread.Create(True);
     UploadThread.WhereToUpload := where;
     UploadThread.ToAll         := ToAll;
+    UploadThread.HighGen       := ClHighLogGen;
     UploadThread.Start
   end
 end;

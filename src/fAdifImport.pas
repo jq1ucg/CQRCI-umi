@@ -182,7 +182,7 @@ var
 implementation
 {$R *.lfm}
 
-uses dData, dUtils, dDXCC, fMain, uMyIni, uVersion;
+uses dData, dUtils, dDXCC, fMain, uMyIni, uVersion, fNewQSO;
 
 resourcestring
   INVALID_DATE_RANGE_ENTERED = 'Invalid date range is entered';
@@ -831,6 +831,8 @@ begin
   FFilteredOutRecNr := 0;
   if not ValidateFilter then
     exit;
+  if Assigned(frmNewQSO) then
+    frmNewQSO.ClubLogBeforeImport;   //Club Log real-time upload: ask before the imported QSOs are sent
   try try
     system.assign(textFileIn,lblFileName.Caption);
     system.reset(textFileIn);
@@ -900,7 +902,9 @@ begin
     end;
     sb.Panels[0].Text := 'Done ...';
     Qasked:=false;
-    lblComplete.Visible := True
+    lblComplete.Visible := True;
+    if Assigned(frmNewQSO) then
+      frmNewQSO.ClubLogAfterImport
   end;
 end;
 

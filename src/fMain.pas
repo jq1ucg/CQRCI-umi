@@ -1403,6 +1403,16 @@ begin
   end
 end;
 
+// The "mark as uploaded" items use the DB connection of the upload thread (LogUploadCon); a libmysql handle
+// must not be used by two threads at once, and the thread would move the mark again anyway.
+function OnlineUploadBusy : Boolean;
+begin
+  Result := Assigned(frmLogUploadStatus) and frmLogUploadStatus.thRunning;
+  if Result then
+    Application.MessageBox('An online log upload is running just now. Please try again in a moment.',
+                           'Info ...',mb_Ok + mb_IconInformation)
+end;
+
 procedure TfrmMain.MenuItem107Click(Sender: TObject);
 
 const
@@ -1416,6 +1426,7 @@ var
 
 Procedure CleanLogChanges;
    Begin
+    if OnlineUploadBusy then exit;
     dmLogUpload.DisableOnlineLogSupport;
     dmLogUpload.EnableOnlineLogSupport;
     Application.MessageBox(PChar('log_changes cleaned.'+LineEnding+
@@ -1838,6 +1849,7 @@ end;
 
 procedure TfrmMain.acMarkAllClubLogExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploaded(C_CLUBLOG)
 end;
 
@@ -1852,22 +1864,26 @@ end;
 
 procedure TfrmMain.acMarkAllExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploadedToAllOnlineLogs;
   Application.MessageBox('Done, now all QSO are marked as uploaded.','Info ...',mb_Ok + mb_IconInformation)
 end;
 
 procedure TfrmMain.acMarkAllHamQTHExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploaded(C_HAMQTH)
 end;
 
 procedure TfrmMain.acMarkAllHrdLogExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploaded(C_HRDLOG)
 end;
 
 procedure TfrmMain.acMarkAllUDPLogExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploaded(C_UDPLOG)
 end;
 
@@ -3081,6 +3097,7 @@ function TfrmMain.CalcQrb(Myloc,loc:string;showUnits:boolean):string;
 
 procedure TfrmMain.acMarkAllQrzLogExecute(Sender: TObject);
 begin
+  if OnlineUploadBusy then exit;
   dmLogUpload.MarkAsUploaded(C_QRZLOG)
 end;
 

@@ -1251,7 +1251,7 @@ implementation
 uses dUtils, dData, fMain, fFreq, fQTHProfiles, fSerialPort, fClubSettings, fLoadClub,
   fGrayline, fNewQSO, fBandMap, fBandMapWatch, fDefaultFreq, fKeyTexts, fTRXControl,fRotControl,
   fSplitSettings, uMyIni, fNewQSODefValues, fDXCluster, fCallAlert, fConfigStorage, fPropagation,
-  fRadioMemories, dMembership, dLogUpload;
+  fRadioMemories, dMembership, dLogUpload, uClubLogRest;
 
 function TfrmPreferences.WarnEdit(chk:boolean):boolean;
 var
@@ -1764,6 +1764,11 @@ begin
   cqrini.WriteString('OnlineLog','ClEmail',edtClEmail.Text);
   cqrini.WriteBool('OnlineLog','ClRest',chkClRest.Checked);
   cqrini.WriteString('OnlineLog','ClToken',Trim(edtClToken.Text));
+  ClRestClearBlock;   //a 401/403 block of the Club Log REST upload ends with every OK (token/callsign may be fixed now)
+  //High-RealtimeUpload needs Club Log upload + real-time upload + the REST API: switched off with any of them,
+  //else it came back silently (with an old counter) when they were switched on again
+  if not (chkClUpEnabled.Checked and chkClUpOnline.Checked and chkClRest.Checked) then
+    cqrini.WriteBool('OnlineLog','ClHighRT',False);
   edtClHighRateExit(nil);
   edtClHighDelayExit(nil);
   cqrini.WriteInteger('OnlineLog','ClHighRate',StrToInt(edtClHighRate.Text));
