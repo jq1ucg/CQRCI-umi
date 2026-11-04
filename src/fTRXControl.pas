@@ -195,6 +195,26 @@ type
     procedure UpdateModeButtons(mode : String);
     procedure UpdatePollStatus;   // NewQSOステータスラインにTRX Controlポーリング状態(●/▲/×)を反映
 
+  private
+    // NG(radio freed after a response timeout / failed init): automatic quiet re-poll with a visible countdown
+    tmrNg          : TTimer;     // 1 s countdown timer, created on the first NG
+    fNgActive      : Boolean;     // countdown to the next automatic re-poll is running
+    fNgRetrying    : Boolean;     // automatic InitializeRig in progress
+    fNgDialogDone  : Boolean;     // the "did not respond" notice was already shown in this session
+    fRigInitQuiet  : Boolean;     // InitializeRig called by the countdown: no modal messages
+    fNgTotal       : Integer;     // seconds between NG and the automatic re-poll
+    fNgStart       : QWord;       // GetTickCount64 at the start of the countdown
+    fNgDlgTick     : QWord;       // when the notice was shown
+    fNgDlgRaised   : Boolean;     // the notice was raised once more (the main window may open after it at program start)
+    fNgDlg         : TForm;       // non-modal "radio did not respond" notice, closed automatically when the radio answers again
+    procedure EnsureNgTimer;
+    procedure BeginNgCountdown;
+    procedure tmrNgTimer(Sender : TObject);
+    procedure ShowNgNotice(const Msg : String);
+    procedure CloseNgNotice;
+    procedure NgNoticeClose(Sender : TObject; var CloseAction : TCloseAction);
+    procedure NgNoticeOkClick(Sender : TObject);
+
     procedure UserButton(r, b : Char);
 
   public
@@ -317,7 +337,29 @@ end;
 procedure TfrmTRXControl.UpdatePollStatus;
 var
   s : String;
+  rem : Integer;
 begin
+  if fNgActive and (fRigInitQuiet or (not Assigned(radio))) then
+  begin
+    //NG with automatic re-poll: TRX-NG(remaining seconds/total seconds); 0 while the re-poll itself is running
+    if fRigInitQuiet then
+      rem := 0
+    else
+      rem := fNgTotal - Integer((GetTickCount64 - fNgStart) div 1000);
+    if rem < 0 then rem := 0;
+    if rem > fNgTotal then rem := fNgTotal;
+    s := 'TRX-NG(' + IntToStr(rem) + '/' + IntToStr(fNgTotal) + ')';
+    if s <> fLastPollStatusText then
+    begin
+      frmNewQSO.sbNewQSO.Panels[5].Text := s;
+      fLastPollStatusText := s;
+      frmNewQSO.sbNewQSO.Hint := 'Radio is not responding.' + LineEnding +
+                                 'Polling again automatically in ' + IntToStr(rem) + ' s';
+      frmNewQSO.sbNewQSO.ShowHint := True;
+    end;
+    exit;
+  end;
+
   if (not Assigned(radio)) or radio.ResponseTimeout then
     s := 'TRX-NG'
   else if radio.LinkLost then
@@ -365,6 +407,166 @@ begin
   end;
 end;
 
+procedure TfrmTRXControl.EnsureNgTimer;
+begin
+  if not Assigned(tmrNg) then
+  begin
+    tmrNg := TTimer.Create(Self);
+    tmrNg.Enabled  := False;
+    tmrNg.Interval := 1000;
+    tmrNg.OnTimer  := @tmrNgTimer;
+  end;
+  tmrNg.Enabled := True;
+end;
+
+// Start (or restart) the countdown to the next automatic re-poll after an NG.
+// [TRXn] NgRetry = seconds (Preferences > TRX control > "TRX Check(s)"; default 60, 5..600,
+// 0 = no automatic re-poll: plain TRX-NG as before).
+procedure TfrmTRXControl.BeginNgCountdown;
+var
+  n : Integer;
+begin
+  n := cqrini.ReadInteger('TRX' + RigInUse, 'NgRetry', 60);
+  if n <= 0 then
+  begin
+    fNgActive := False;
+    exit;
+  end;
+  if n < 5 then n := 5;
+  if n > 600 then n := 600;
+  fNgTotal  := n;
+  fNgStart  := GetTickCount64;
+  fNgActive := True;
+  fLastPollStatusText := #0;
+  EnsureNgTimer;
+  if Assigned(frmNewQSO) then UpdatePollStatus;
+end;
+
+// Non-modal notice (does not block the program and the automatic re-poll). The user may close it with OK;
+// it is closed automatically when the radio answers again.
+procedure TfrmTRXControl.ShowNgNotice(const Msg : String);
+var
+  lbl : TLabel;
+  btn : TButton;
+  txt : String;
+  pw, ph, i : Integer;
+  sl : TStringList;
+begin
+  if fNgDialogDone then exit;
+  fNgDialogDone := True;
+  txt := Msg;
+  if fNgActive then
+     txt := txt + LineEnding + LineEnding +
+            'Polling the radio again automatically' + LineEnding +
+            '(TRX-NG(remaining/total seconds) at the bottom of New QSO).' + LineEnding +
+            'This window closes by itself when the radio answers.';
+  CloseNgNotice;
+  fNgDlg := TForm.CreateNew(Self);
+  fNgDlg.Caption     := 'cqrlog';
+  fNgDlg.BorderStyle := bsDialog;
+  fNgDlg.Position    := poMainFormCenter;
+  fNgDlg.OnClose     := @NgNoticeClose;
+  lbl := TLabel.Create(fNgDlg);
+  lbl.Parent   := fNgDlg;
+  lbl.AutoSize := False;     //no word wrap: the messages carry their own line breaks, the window follows the label size
+  lbl.Left     := 16;
+  lbl.Top      := 16;
+  lbl.Caption  := txt;
+  btn := TButton.Create(fNgDlg);
+  btn.Parent  := fNgDlg;
+  btn.Caption := 'OK';
+  btn.Width   := 90;
+  btn.OnClick := @NgNoticeOkClick;
+  //size of the unwrapped text, measured with the font (the label has no handle yet)
+  sl := TStringList.Create;
+  try
+    sl.Text := txt;
+    pw := 0;
+    for i := 0 to sl.Count - 1 do
+      if fNgDlg.Canvas.TextWidth(sl[i]) > pw then pw := fNgDlg.Canvas.TextWidth(sl[i]);
+    ph := sl.Count * fNgDlg.Canvas.TextHeight('Wg');
+  finally
+    sl.Free;
+  end;
+  lbl.SetBounds(16, 16, pw, ph);
+  fNgDlg.ClientWidth  := pw + 32;
+  if fNgDlg.ClientWidth < 300 then fNgDlg.ClientWidth := 300;
+  fNgDlg.ClientHeight := lbl.Top + ph + 16 + btn.Height + 16;
+  btn.Left := (fNgDlg.ClientWidth - btn.Width) div 2;
+  btn.Top  := fNgDlg.ClientHeight - btn.Height - 16;
+  fNgDlg.Show;
+  fNgDlg.BringToFront;
+  fNgDlgTick := GetTickCount64;
+  fNgDlgRaised := False;
+  EnsureNgTimer;           //raises the notice once more after 2 s (at program start New QSO opens after it)
+end;
+
+procedure TfrmTRXControl.CloseNgNotice;
+begin
+  if Assigned(fNgDlg) then
+    fNgDlg.Close;      //OnClose frees it (caFree) and clears fNgDlg
+end;
+
+procedure TfrmTRXControl.NgNoticeClose(Sender : TObject; var CloseAction : TCloseAction);
+begin
+  CloseAction := caFree;
+  fNgDlg := nil;
+end;
+
+procedure TfrmTRXControl.NgNoticeOkClick(Sender : TObject);
+begin
+  CloseNgNotice;
+end;
+
+procedure TfrmTRXControl.tmrNgTimer(Sender : TObject);
+begin
+  if fNgRetrying then exit;
+  if Assigned(fNgDlg) and (not fNgDlgRaised) and (GetTickCount64 - fNgDlgTick > 2000) then
+  begin
+    fNgDlgRaised := True;     //at program start New QSO opens after the notice and would cover it
+    fNgDlg.BringToFront;
+  end;
+  if Assigned(radio) then
+  begin
+    //episode over (radio created by a manual refresh or by the automatic re-poll)
+    fNgActive := False;
+    CloseNgNotice;
+  end;
+  if not fNgActive then
+  begin
+    //no countdown (NgRetry=0, or episode over): the timer only stays while the notice still has to be raised
+    if (not Assigned(fNgDlg)) or fNgDlgRaised then tmrNg.Enabled := False;
+    exit;
+  end;
+  if Integer((GetTickCount64 - fNgStart) div 1000) < fNgTotal then
+  begin
+    UpdatePollStatus;
+    exit;
+  end;
+
+  //countdown reached 0: poll again, without modal messages
+  fNgRetrying := True;
+  tmrNg.Enabled := False;
+  try
+    fRigInitQuiet := True;
+    try
+      InitializeRig;
+    finally
+      fRigInitQuiet := False;
+    end;
+    if Assigned(radio) and (not radio.ResponseTimeout) then
+    begin
+      fNgActive := False;       //rig is back, SynTRX shows the normal state again
+      fLastPollStatusText := #0;
+      CloseNgNotice;
+    end
+    else
+      BeginNgCountdown;         //still no answer: count down again
+  finally
+    fNgRetrying := False;
+  end;
+end;
+
 procedure TfrmTRXControl.SynTRX;
 var
   b : String = '';
@@ -379,6 +581,11 @@ var
   CurrVFOKnown : Boolean;
   CurrVFO : TVFO;
 begin
+  if fRigInitQuiet then   //automatic re-poll after an NG is initialising the radio: InitializeRig owns it
+  begin
+    UpdatePollStatus;
+    exit;
+  end;
   if Assigned(radio) and (not radio.LinkLost) then
   begin
     if (radio.ResponseTimeout ) then
@@ -388,10 +595,11 @@ begin
       FreeAndNil(radio);
       if b <> '' then
          b := lineEnding+'Last error from rigctld connection: '+b+lineEnding;
-      ShowMessage('Radio did not respond within timeout.'+b+lineEnding+
-                  'Check cables and that Radio power is ON'+lineEnding+
-                  'After that try NewQSO/File/Refresh TRX/ROT control.'+
-                  '(You may need to adjust preferences/TRXControl/Poll timeout)');
+      BeginNgCountdown;   //poll again by itself after [TRXn] NgRetry seconds (shown as TRX-NG(n/total))
+      ShowNgNotice('Radio did not respond within timeout.'+b+lineEnding+   //first NG of a session only, non-modal
+                   'Check cables and that Radio power is ON'+lineEnding+
+                   'After that try NewQSO/File/Refresh TRX/ROT control.'+lineEnding+
+                   '(You may need to adjust preferences/TRXControl/Poll timeout)');
       exit;
     end;
 
@@ -1396,6 +1604,14 @@ var
   KeyerType : Integer;
   b : String = '';
 begin
+  if not fRigInitQuiet then
+  begin
+    //manual (re)initialisation ends any NG countdown and re-arms the modal message
+    fNgActive := False;
+    fNgDialogDone := False;
+    CloseNgNotice;
+    if Assigned(tmrNg) then tmrNg.Enabled := False;
+  end;
   tmrRadio.Enabled := False;
   pnlTXPwr.Visible:=false;
   pnlPwrBar.Visible:=false;
@@ -1472,12 +1688,17 @@ begin
 
   if not radio.Connected then
       begin
-          ShowMessage(radio.LastError+LineEnding+
+        b := radio.LastError;
+        FreeAndNil(radio);
+        if not fRigInitQuiet then
+        begin
+          BeginNgCountdown;  //quiet retry: the countdown timer restarts it itself
+          ShowNgNotice(b+LineEnding+
                     'Start cqrlog from command console as:'+LineEnding+
                     'cqrlog --debug=1'+LineEnding+
                     'to see more debug information.'+LineEnding+LineEnding+
                     'If you do not have rig: Set preferences/TRXControl/Host empty');
-        FreeAndNil(radio);
+        end;
         Exit;
       end
   else  //radio changed, restart CW interface
@@ -1494,9 +1715,13 @@ begin
           FreeAndNil(radio);
           if b <> '' then
              b := lineEnding+'Last error from rigctld connection: '+b+lineEnding;
-          ShowMessage('Radio did not respond within timeout.'+b+lineEnding+
-                      'Check cables and that Radio power is ON'+lineEnding+
-                      'After that try NewQSO/File/Refresh TRX/ROT control');
+          if not fRigInitQuiet then
+          begin
+            BeginNgCountdown;  //quiet retry: the countdown timer restarts it itself
+            ShowNgNotice('Radio did not respond within timeout.'+b+lineEnding+
+                        'Check cables and that Radio power is ON'+lineEnding+
+                        'After that try NewQSO/File/Refresh TRX/ROT control');
+          end;
           exit;
          end;
 

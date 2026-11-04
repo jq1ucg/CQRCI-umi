@@ -492,6 +492,8 @@ type
     edtPollTimeout: TEdit;
     edtLinkWatch: TEdit;
     lblLinkWatch: TLabel;
+    edtNgCheck: TEdit;
+    lblNgCheck: TLabel;
     edtHamClockUrl: TEdit;
     edtBackupFileName1: TEdit;
     edtBackupFileName2: TEdit;
@@ -1183,6 +1185,7 @@ type
     procedure FormShow(Sender: TObject);
     procedure edtPollExit(Sender: TObject);
     procedure edtLinkWatchExit(Sender: TObject);
+    procedure edtNgCheckExit(Sender: TObject);
     procedure pgPreferencesChange(Sender: TObject);
   private
     wasOnlineLogSupportEnabled : Boolean;
@@ -3930,6 +3933,22 @@ begin
   edtLinkWatch.Text := IntToStr(tmp);
 end;
 
+procedure TfrmPreferences.edtNgCheckExit(Sender: TObject);
+var
+  tmp: integer = 0;
+begin
+  if not TryStrToInt(edtNgCheck.Text, tmp) then
+    tmp := 60;
+  if tmp <= 0 then
+    tmp := 0                       //0 = no automatic re-poll after TRX-NG
+  else
+  begin
+    if tmp < 5 then tmp := 5;
+    if tmp > 600 then tmp := 600;
+  end;
+  edtNgCheck.Text := IntToStr(tmp);
+end;
+
 procedure TfrmPreferences.pgPreferencesChange(Sender: TObject);
 begin
   lbPreferences.Selected[pgPreferences.ActivePageIndex] := True;
@@ -4032,6 +4051,7 @@ Begin
   chkSimpleRig.Checked         := cqrini.ReadBool('TRX'+nr, 'SimpleRig',false);
   edtPollTimeout.Text          := cqrini.ReadString('TRX' + nr, 'PollTimeout', '15');
   edtLinkWatch.Text            := cqrini.ReadString('TRX' + nr, 'LinkWatch', '1000');
+  edtNgCheck.Text              := cqrini.ReadString('TRX' + nr, 'NgRetry', '60');
   chkVoiceR.Checked            := cqrini.ReadBool('TRX'+nr, 'RigVoice', True);
   edtRHost.Text                := cqrini.ReadString('TRX'+nr, 'host', '');
   cmbSpeedR.ItemIndex          := cqrini.ReadInteger('TRX'+nr, 'SerialSpeed', 0);
@@ -4079,6 +4099,8 @@ Begin
   cqrini.WriteString('TRX' + nr, 'PollTimeout', edtPollTimeout.Text);
   edtLinkWatchExit(nil);   //keep the value in 200..60000
   cqrini.WriteString('TRX' + nr, 'LinkWatch', edtLinkWatch.Text);
+  edtNgCheckExit(nil);     //0 or 5..600 seconds
+  cqrini.WriteString('TRX' + nr, 'NgRetry', edtNgCheck.Text);
   cqrini.WriteBool('TRX'+nr, 'RigVoice', chkVoiceR.Checked);
   cqrini.WriteString('TRX'+nr, 'host', edtRHost.Text);
   cqrini.WriteInteger('TRX'+nr, 'SerialSpeed', cmbSpeedR.ItemIndex);

@@ -17457,12 +17457,12 @@ object frmPreferences: TfrmPreferences
         Left = 6
         Height = 88
         Top = 4
-        Width = 657
+        Width = 780
         BorderSpacing.Left = 6
         BorderSpacing.Top = 4
         Caption = ' rigctld '
         ClientHeight = 70
-        ClientWidth = 655
+        ClientWidth = 778
         TabOrder = 0
         object lblRigctdPath: TLabel
           AnchorSideLeft.Control = grbRigctldPath
@@ -17607,7 +17607,7 @@ object frmPreferences: TfrmPreferences
           Top = 56
           Width = 58
           BorderSpacing.Left = 30
-          Caption = 'Poll rate:'
+          Caption = 'Poll rate (ms):'
         end
         object edtRDevice: TEdit
           AnchorSideLeft.Control = lblDeviceR
@@ -17744,7 +17744,7 @@ object frmPreferences: TfrmPreferences
             Width = 84
             BorderSpacing.Left = 6
             BorderSpacing.Top = 6
-            Caption = 'Serial speed:'
+            Caption = 'Serial speed (bps):'
           end
           object lblserialRDataBits: TLabel
             AnchorSideLeft.Control = cmbDataBitsR
@@ -18290,7 +18290,7 @@ object frmPreferences: TfrmPreferences
           Height = 17
           Top = 3
           Width = 79
-          Caption = 'Poll timeout'
+          Caption = 'Poll timeout (polls)'
         end
         object chkSimpleRig: TCheckBox
           AnchorSideLeft.Control = chkCPollR
@@ -18326,6 +18326,28 @@ object frmPreferences: TfrmPreferences
           Text = '1000'
           OnChange = TRXParamsChange
           OnExit = edtLinkWatchExit
+        end
+        object lblNgCheck: TLabel
+          Left = 618
+          Height = 17
+          Top = 224
+          Width = 100
+          Caption = 'TRX Check(s)'
+        end
+        object edtNgCheck: TEdit
+          Left = 618
+          Height = 34
+          Hint = 'After TRX-NG (the radio did not answer) cqrlog polls the radio again by itself after this time (seconds).'#10'New QSO shows the countdown as TRX-NG(remaining/total seconds).'#10'0 = no automatic re-poll. Range 5-600, default 60.'
+          Top = 241
+          Width = 80
+          MaxLength = 3
+          NumbersOnly = True
+          ParentShowHint = False
+          ShowHint = True
+          TabOrder = 20
+          Text = '60'
+          OnChange = TRXParamsChange
+          OnExit = edtNgCheckExit
         end
       end
     end
@@ -18440,7 +18462,7 @@ object frmPreferences: TfrmPreferences
               Height = 17
               Top = 46
               Width = 58
-              Caption = 'Poll rate:'
+              Caption = 'Poll rate (ms):'
             end
             object edtRot1Device: TEdit
               AnchorSideLeft.Control = cmbModelRot1
@@ -18555,7 +18577,7 @@ object frmPreferences: TfrmPreferences
                 Width = 84
                 BorderSpacing.Left = 6
                 BorderSpacing.Top = 6
-                Caption = 'Serial speed:'
+                Caption = 'Serial speed (bps):'
               end
               object lblDataBits1: TLabel
                 AnchorSideLeft.Control = cmbDataBitsRot1
@@ -18910,7 +18932,7 @@ object frmPreferences: TfrmPreferences
               Height = 17
               Top = 46
               Width = 58
-              Caption = 'Poll rate:'
+              Caption = 'Poll rate (ms):'
             end
             object edtRot2Device: TEdit
               AnchorSideLeft.Control = cmbModelRot2
@@ -19025,7 +19047,7 @@ object frmPreferences: TfrmPreferences
                 Width = 84
                 BorderSpacing.Left = 6
                 BorderSpacing.Top = 6
-                Caption = 'Serial speed:'
+                Caption = 'Serial speed (bps):'
               end
               object lblDataBits2: TLabel
                 AnchorSideLeft.Control = cmbDataBitsRot2
@@ -23197,7 +23219,7 @@ object frmPreferences: TfrmPreferences
           Top = 6
           Width = 84
           BorderSpacing.Left = 9
-          Caption = 'Serial speed:'
+          Caption = 'Serial speed (bps):'
         end
         object lblK3NGMinSpeed: TLabel
           AnchorSideLeft.Control = lblK3NGSerSpeed
