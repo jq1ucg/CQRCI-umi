@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzf</li><ul>
+    <li>Program:Access violation fixed: a hint that appeared while a message box was open (for example "No keyer defined" in the Contest window) was created as a child of that box; closing the box destroyed it and the next hint crashed (LCL Qt6). Hints are no longer shown while a message box or Qt dialog is open, and a broken hint window is rebuilt.</li>
+    </ul>
     <li>(143)zzze</li><ul>
     <li>Online log:Club Log (old interface, realtime.php): when delete.php answers "QSO Details Not Matched" (Club Log does not have the old QSO), the QSO is taken as already deleted and the upload goes on. Before, the run stopped there and every later run stopped at the same change.</li>
     <li>Contest:with S&amp;P off, the QSO is checked (call, mode, frequency, date, time, zones) before the F4 message is sent: a refused Save no longer sends F4, and the Save after the correction sends it once.</li>

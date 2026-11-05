@@ -27,7 +27,7 @@ uses
   fALLJAMultTable,
   dMembership, dSatellite, uRigControl, uRotControl, azidis3, aziloc, fDOKStat,
   fCabrilloExport, uDbUtils, dQTHProfile, uConnectionInfo, znacmech, gline2,
-  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion, uDebugLog
+  fDbSqlSel, fProgress, fDbError, fCountyStat, LazVersion, uDebugLog, uHintGuard
   {$IFDEF LCLQt5}, qt5{$ENDIF}
   {$IFDEF LCLQt6}, qt6{$ENDIF}
   ;
@@ -104,6 +104,7 @@ begin
      end;
 
   Application.Initialize;
+  InstallHintGuard; //LCL Qt6: no hint widget as a child of a message box (Access violation)
 
   { Qt defaults to quitting the whole application the moment zero top-level
     windows are visible, even for an instant. CQRLOG routinely passes through

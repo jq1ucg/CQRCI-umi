@@ -101,7 +101,7 @@
         <MinVersion Major="1" Minor="2" Release="1" Valid="True"/>
       </Item10>
     </RequiredPackages>
-    <Units Count="131">
+    <Units Count="132">
       <Unit0>
         <Filename Value="cqrlog.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -961,6 +961,10 @@
         <Filename Value="uClubLogRest.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit130>
+      <Unit131>
+        <Filename Value="uHintGuard.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit131>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
