@@ -1864,6 +1864,7 @@ begin
   frmNewQSO.pgDetails.TabIndex:=  cqrini.ReadInteger('NewQSO','DetailsTabIndex', 0);
   frmNewQSO.pgDetails.Pages[2].TabVisible := chkSatelliteMode.Checked;
   frmNewQSO.pgDetails.Pages[3].TabVisible := chkSatelliteMode.Checked;
+  frmNewQSO.AdjustDetailsLayout; //also when Preferences was opened from another window (row height / satellite tabs)
 
 
   if ReloadFreq then
