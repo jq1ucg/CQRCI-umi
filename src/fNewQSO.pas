@@ -3426,6 +3426,15 @@ begin
     exit
   end;
 
+  //a QSO without a mode was saved (and uploaded: Club Log showed it as DATA). Remote logging (WSJT-X, fldigi,
+  //remote ADIF) is not stopped by a dialog: its mode comes from the sending program
+  if (Trim(cmbMode.Text) = '') and (not AnyRemoteOn) then
+  begin
+    Application.MessageBox('You must enter a mode!', 'Error', MB_ICONERROR + MB_OK);
+    cmbMode.SetFocus;
+    exit
+  end;
+
   // 【最適化】メモ欄が読み込み時から変更されていなければDB問い合わせ(SELECT+トランザクション)を省略
   if mComment.Text <> FLoadedComment then
     dmData.SaveComment(edtCall.Text,mComment.Text);
@@ -8261,7 +8270,7 @@ begin
     edtCall.Text := sLocalCall; // 隔離済み変数を使用
     cmbFreq.Text := formattedFreq; // 即時代入
 
-    if chkAutoMode.Checked then
+    if chkAutoMode.Checked and (sLocalMode <> '') then   //a spot without a mode (Band map, RBN) keeps the mode field
       cmbMode.Text := RigCmd2DataMode(sLocalMode); // 隔離済み変数を使用
 
     // リグ制御用には kHz 単位の文字列が必要なため元の etmp を戻す

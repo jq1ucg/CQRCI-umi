@@ -83,6 +83,7 @@ type
     function CheckEnabledOnlineLogs : Boolean;
     function GetLogName : String;
     function ShouldIgnore(whereto:TWhereToUpload;mask:integer):boolean;
+    function IgnoredText(const Call : String) : String;
     procedure RemoveQrzLogId(id:string);
     procedure AddQrzLogId(cqr_id,qrz_id:string);
     procedure ToMainThread(Message,Update : String);
@@ -240,6 +241,36 @@ Begin
        Result:=false;
   end;
 
+end;
+
+{ status window line of a change that is not sent because of Preferences > Online log upload > <log> > "Ignore"
+  (log_changes.ignorelog; set for QSO edits, QSL and LoTW/eQSL changes) }
+function TUploadThread.IgnoredText(const Call : String) : String;
+var
+  key, kinds : String;
+  v : Integer;
+begin
+  case WhereToUpload of
+    upHamQTH  : key := 'HaIgn';
+    upClubLog : key := 'ClIgn';
+    upHrdLog  : key := 'HrIgn';
+    upUDPLog  : key := 'UdIgn';
+    upQrzLog  : key := 'QrzIgn'
+  else
+    key := ''
+  end;
+  kinds := '';
+  if key <> '' then
+  begin
+    v := cqrini.ReadInteger('OnlineLog',key,0);
+    if (v and 4) = 4 then kinds := kinds + ' Edit';
+    if (v and 2) = 2 then kinds := kinds + ' Qsl';
+    if (v and 1) = 1 then kinds := kinds + ' Lo/eQ'
+  end;
+  if kinds = '' then
+    kinds := ' (option)';
+  Result := Call + ': ' + GetLogName + ': edit ignored by Preferences - not sent (Online log upload > ' +
+            GetLogName + ' > Ignore:' + kinds + ')'
 end;
 
 procedure TUploadThread.Execute;
@@ -459,7 +490,10 @@ begin
                                   KeyChg := (FieldByName('callsign').AsString <> FieldByName('old_callsign').AsString) or
                                             (FieldByName('qsodate').AsString  <> FieldByName('old_qsodate').AsString)  or
                                             (Copy(FieldByName('time_on').AsString,1,5) <> Copy(FieldByName('old_time_on').AsString,1,5)) or
-                                            (FieldByName('band').AsString     <> FieldByName('old_band').AsString);
+                                            (FieldByName('band').AsString     <> FieldByName('old_band').AsString) or
+                                            //Club Log keeps a QSO with another mode (also an empty one) next to the new one
+                                            ((WhereToUpload = upClubLog) and
+                                             (FieldByName('mode').AsString <> FieldByName('old_mode').AsString));
                                 if OldDelTable then
                                   NeedOldDel := KeyChg and not dmLogUpload.OldKeyDeleted(GetLogName,LastSeenId)
                                 else
@@ -529,7 +563,7 @@ begin
              else
                          begin
                            if Command='IGNORE' then
-                              ToMainThread('Ignored by preferences '+dmLogUpload.Q.FieldByName('callsign').AsString,'');
+                              ToMainThread(IgnoredText(dmLogUpload.Q.FieldByName('callsign').AsString),'');
                            if debug then
                                 Writeln('Case/else command: ',Command);
                            if not dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger) then
@@ -782,7 +816,7 @@ begin
                          begin
                            if Command='IGNORE' then
                              Begin
-                              ToMainThread('Ignored by preferences '+dmLogUpload.Q.FieldByName('callsign').AsString,'');
+                              ToMainThread(IgnoredText(dmLogUpload.Q.FieldByName('callsign').AsString),'');
                               inc(BulkIgn); //inc one qso to ignore
                              end;
                            if debug then
@@ -1177,8 +1211,32 @@ var
   end;
 
   { result of one delete; True = go on }
-  function HandleDel(idx : Integer; const r : TClRestResult; Quiet : Boolean = False) : Boolean;
+  function HandleDel(idx : Integer; const r : TClRestResult; Quiet : Boolean = False; HttpCode : Integer = 0) : Boolean;
+  var
+    qid : String;
   begin
+    if (r.Kind = crkOther) and ClRestDeleteGiveUp(HttpCode) then
+    begin
+      //the request itself is refused (e.g. 405 Not Allowed): sending it again would stop every later upload for
+      //ever. Leave this QSO to be deleted by hand and go on with the rest.
+      qid := dmLogUpload.ClQsoIdGet(items[idx].CqrId);
+      ToMainThread(items[idx].OldCall + ': Club Log refused the delete request (HTTP ' + IntToStr(HttpCode) + ') - ' +
+                   'delete this QSO on clublog.org by hand' + IfThen(qid <> '',' (qsoid ' + qid + ')','') +
+                   '; the upload goes on','');
+      dmLogUpload.ClQsoIdForget(items[idx].CqrId);
+      if items[idx].Cmd = 'DELETE' then
+      begin
+        if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId) then
+        begin
+          ToMainThread(items[idx].OldCall + ': ' + C_MARK_FAILED,'');
+          fMarkFailed := True;
+          Result := False;
+          exit
+        end
+      end;
+      Result := True;
+      exit
+    end;
     if r.Kind = crkOk then
     begin
       if r.Status = 'not_found' then
@@ -1215,27 +1273,50 @@ var
       Result := Handle(idx,r,True)   //401/403/429/5xx/other: stop (Handle reports it)
   end;
 
-  { DELETE /qso/<qsoid> }
+  { one QSO: POST /qso/deletions (qsoids = [<qsoid>]). The documented DELETE /qso/<qsoid> was answered by the
+    real server with "405 Not Allowed" (nginx, 2026-11-05); the deletions endpoint (documented on the same page,
+    1..100 ids) is a POST like every upload request }
   function DeleteOne(idx : Integer; const QsoId : String) : Boolean;
   var
     Code : Integer;
     Resp,
     Err  : String;
+    ids  : TStringList;
+    rs   : TClRestResults;
+    r    : TClRestResult;
   begin
     Result := False;
     ToMainThread('Deleting ' + items[idx].OldCall + ' (qsoid ' + QsoId + ')','');
-    if not ClRestHttp('DELETE',BaseUrl + '/qso/' + QsoId,Token,UA,PxHost,PxPort,PxUser,PxPass,15000,
-                      '',Code,Resp,Err,HdrRetry) then
-    begin
-      ToMainThread('Delete failed! Check Internet connection (' + Err + ')','');
-      exit
-    end;
-    if debug then
-      Writeln('ClubLog REST delete: HTTP ',Code,' ',Resp);
-    Result := HandleDel(idx,ClRestParseDelete(Code,Resp))
+    ids := TStringList.Create;
+    try
+      ids.Add(QsoId);
+      if not ClRestHttp('POST',BaseUrl + '/qso/deletions',Token,UA,PxHost,PxPort,PxUser,PxPass,15000,
+                        ClRestDeletionsBody(ids),Code,Resp,Err,HdrRetry) then
+      begin
+        ToMainThread('Delete failed! Check Internet connection (' + Err + ')','');
+        exit
+      end;
+      if debug then
+        Writeln('ClubLog REST delete: HTTP ',Code,' ',Resp);
+      if ClRestParseDeletions(Code,Resp,ids,rs) then
+        r := rs[0]
+      else
+      begin
+        r := ClRestParseSingle(Code,Resp);
+        if Code = 422 then
+          r.Kind := crkRejected   //this id is refused (not a valid qsoid): nothing to retry
+        else if r.Kind <> crkOther then
+          r.Kind := crkOther;
+        if r.Message = '' then
+          r.Message := 'Unexpected answer (HTTP ' + IntToStr(Code) + ')'
+      end;
+      Result := HandleDel(idx,r,False,Code)
+    finally
+      ids.Free
+    end
   end;
 
-  { send the collected deletes: one -> DELETE /qso/<id>, more -> POST /qso/deletions (up to 100 each) }
+  { send the collected deletes: POST /qso/deletions (up to 100 each; one id = DeleteOne) }
   function FlushDel : Boolean;
   var
     posi, cnt, k, done : Integer;
@@ -1280,7 +1361,7 @@ var
             done := 0;
             for k := 0 to cnt-1 do
             begin
-              if not HandleDel(delIdx[posi+k],rs[k],True) then
+              if not HandleDel(delIdx[posi+k],rs[k],True,Code) then
               begin
                 Result := False;
                 exit
@@ -1391,7 +1472,9 @@ begin
          ( (dmLogUpload.Q.FieldByName('callsign').AsString  <> dmLogUpload.Q.FieldByName('old_callsign').AsString) or
            (dmLogUpload.Q.FieldByName('qsodate').AsString   <> dmLogUpload.Q.FieldByName('old_qsodate').AsString)  or
            (Copy(dmLogUpload.Q.FieldByName('time_on').AsString,1,5) <> Copy(dmLogUpload.Q.FieldByName('old_time_on').AsString,1,5)) or
-           (dmLogUpload.Q.FieldByName('band').AsString      <> dmLogUpload.Q.FieldByName('old_band').AsString) );
+           (dmLogUpload.Q.FieldByName('band').AsString      <> dmLogUpload.Q.FieldByName('old_band').AsString) or
+           //a changed mode (also from an empty one) is another QSO for Club Log: delete the old one first
+           (dmLogUpload.Q.FieldByName('mode').AsString      <> dmLogUpload.Q.FieldByName('old_mode').AsString) );
       if (Command = 'INSERT') or (Command = 'UPDATE') or (Command = 'DELETE') then
         fHighTgt.Add(IntToStr(items[nItems].LogId))
       else if Command = 'IGNORE' then
@@ -1509,7 +1592,7 @@ begin
             break
           end;
           if items[i].Cmd = 'IGNORE' then
-            ToMainThread('Ignored by preferences ' + items[i].Call,'')
+            ToMainThread(IgnoredText(items[i].Call),'')
         end;
         if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[i].LogId) then
         begin
