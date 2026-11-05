@@ -269,7 +269,7 @@ begin
   end;
   if kinds = '' then
     kinds := ' (option)';
-  Result := Call + ': ' + GetLogName + ': edit ignored by Preferences - not sent (Online log upload > ' +
+  Result := Call + ': edit ignored by Preferences - not sent (Online log upload > ' +
             GetLogName + ' > Ignore:' + kinds + ')'
 end;
 

@@ -8286,6 +8286,8 @@ begin
         //a spot without a mode (Band map item added from an empty Mode field): the mode of the band plan
         //(Preferences > Bands) for the spot frequency, not the mode of the last saved QSO that ClearAll restored
         sSpotMode := dmUtils.GetModeFromFreq(FloatToStr(etmp));   //etmp is in MHz here
+        if (sSpotMode = 'LSB') or (sSpotMode = 'USB') then   //rig modes: the log stores SSB for both sidebands
+          sSpotMode := 'SSB';
         if sSpotMode <> '' then
           cmbMode.Text := sSpotMode
       end
