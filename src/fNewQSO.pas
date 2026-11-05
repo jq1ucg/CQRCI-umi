@@ -817,6 +817,10 @@ type
     procedure ClearGrayLineMapLine;
     procedure SavePosition;
     procedure NewQSOFromSpot(call,freq,mode : String;FromRbn : Boolean = False);
+  public
+    //True when the last btnSaveClick passed all checks and stored the QSO; read by the Contest window, which must not
+    //advance its serial number or clear its fields when the save was refused
+    LastSaveOk : Boolean;
     procedure SetEditLabel;
     procedure UnsetEditLabel;
     procedure SetSplit(s : String);
@@ -3357,6 +3361,7 @@ var
   key      : word = $24; //Home-key
   EditRefreshed : Boolean = False;
 begin
+  LastSaveOk := False;
   ShowMain := (fEditQSO or fViewQSO) and (not fromNewQSO);
   if not cbOffline.Checked then
   begin
@@ -3434,6 +3439,8 @@ begin
     cmbMode.SetFocus;
     exit
   end;
+
+  LastSaveOk := True;   //every check passed: the QSO is stored below (an exception there leaves the caller anyway)
 
   // 【最適化】メモ欄が読み込み時から変更されていなければDB問い合わせ(SELECT+トランザクション)を省略
   if mComment.Text <> FLoadedComment then
@@ -8239,6 +8246,7 @@ var
   sLocalCall : String;    // 完全に隔離されたコールサイン用
   sLocalMode : String;    // 完全に隔離されたモード用
   sLocalFreq : String;    // 完全に隔離された周波数用
+  sSpotMode  : String;    // mode of the band plan for a spot without a mode
 begin
   // 【修正点】引数由来の文字列バッファを、RBN側のメモリ空間から完全に物理隔離・独立させる
   sLocalCall := UTF8String(Trim(call)) + '';
@@ -8270,8 +8278,18 @@ begin
     edtCall.Text := sLocalCall; // 隔離済み変数を使用
     cmbFreq.Text := formattedFreq; // 即時代入
 
-    if chkAutoMode.Checked and (sLocalMode <> '') then   //a spot without a mode (Band map, RBN) keeps the mode field
-      cmbMode.Text := RigCmd2DataMode(sLocalMode); // 隔離済み変数を使用
+    if chkAutoMode.Checked then
+    begin
+      if sLocalMode <> '' then
+        cmbMode.Text := RigCmd2DataMode(sLocalMode) // 隔離済み変数を使用
+      else begin
+        //a spot without a mode (Band map item added from an empty Mode field): the mode of the band plan
+        //(Preferences > Bands) for the spot frequency, not the mode of the last saved QSO that ClearAll restored
+        sSpotMode := dmUtils.GetModeFromFreq(FloatToStr(etmp));   //etmp is in MHz here
+        if sSpotMode <> '' then
+          cmbMode.Text := sSpotMode
+      end
+    end;
 
     // リグ制御用には kHz 単位の文字列が必要なため元の etmp を戻す
     etmp := etmp * 1000;

@@ -483,7 +483,7 @@ begin
                                     ResultCode := 200
                                   end
                               else begin
-                                //call/date/time/band changed = the old QSO has to be deleted first. Decided by the
+                                //call/date/time/band/mode changed = the old QSO has to be deleted first. Decided by the
                                 //old_/new columns (upddeleted is 0 in logs from db version < 9 and is shared by
                                 //all online logs); "already deleted at this online log" is kept per log
                                 with dmLogUpload.Q do
@@ -1520,7 +1520,7 @@ begin
         end;
         if items[i].KeyChanged then
         begin
-          // call/date/time/band changed: Club Log would keep the old QSO next to the new one -> delete it first.
+          // call/date/time/band/mode changed: Club Log would keep the old QSO next to the new one -> delete it first.
           // Send what is collected FIRST: an INSERT/UPDATE of this QSO still waiting in sendIdx gets its qsoid
           // only when it is uploaded (else the old entry was uploaded with the batch and could never be deleted;
           // also A->B->C in one run: B is uploaded, then deleted, then C is sent)
@@ -1550,7 +1550,7 @@ begin
           end
           else
             ToMainThread(items[i].OldCall + ': the Club Log qsoid of the old QSO data is not known - ' +
-                         'delete the old entry on clublog.org by hand if call, date, time or band changed','')
+                         'delete the old entry on clublog.org by hand if call, date, time, band or mode changed','')
         end;
         sendIdx[nSend] := i;
         Inc(nSend)
