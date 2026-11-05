@@ -556,7 +556,24 @@ begin
     frmNewQSO.cmbRunSp.ItemIndex := 1;
 
   if (not chkSP.Checked) then
-                             SendFmemory(VK_F4);
+  begin
+    //check first so that F4 is not sent for a QSO that New QSO refuses to save (a second Save sent it again)
+    frmNewQSO.SaveCheckOnly := True;
+    try
+      frmNewQSO.btnSave.Click
+    finally
+      frmNewQSO.SaveCheckOnly := False
+    end;
+    if not frmNewQSO.LastSaveOk then
+    begin
+      frmNewQSO.cmbRunSp.ItemIndex := 0;
+      tmrScore.Enabled := True;
+      if edtCall.CanFocus then
+        edtCall.SetFocus;
+      exit
+    end;
+    SendFmemory(VK_F4)
+  end;
   frmNewQSO.btnSave.Click;
   frmNewQSO.cmbRunSp.ItemIndex := 0;   //a QSO saved from New QSO later must not inherit it
   if not frmNewQSO.LastSaveOk then

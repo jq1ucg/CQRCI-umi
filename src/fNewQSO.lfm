@@ -16175,7 +16175,7 @@ object frmNewQSO: TfrmNewQSO
       Action = acRefreshTime
       Anchors = [akLeft, akBottom]
       AutoSize = True
-      BorderSpacing.Bottom = 27
+      BorderSpacing.Bottom = 45
       Images = imgMain
       ImageIndex = 15
       ShowHint = True
@@ -16193,7 +16193,7 @@ object frmNewQSO: TfrmNewQSO
       Width = 26
       Anchors = [akLeft, akBottom]
       AutoSize = True
-      BorderSpacing.Bottom = 27
+      BorderSpacing.Bottom = 45
       Caption = #8644
       ShowHint = True
       ParentShowHint = False
@@ -16287,7 +16287,7 @@ object frmNewQSO: TfrmNewQSO
     object edtPota: TEdit
       AnchorSideLeft.Control = btnPota
       AnchorSideLeft.Side = asrBottom
-      AnchorSideTop.Control = pnlOffline
+      AnchorSideTop.Control = lblQSOTakes
       AnchorSideTop.Side = asrBottom
       AnchorSideRight.Control = pnlOffline
       AnchorSideRight.Side = asrBottom
@@ -16430,18 +16430,16 @@ object frmNewQSO: TfrmNewQSO
     end
     object lblQSOTakes: TLabel
       AnchorSideLeft.Control = pnlOffline
-      AnchorSideTop.Control = sbtnUsrbtn
-      AnchorSideTop.Side = asrCenter
-      AnchorSideBottom.Side = asrBottom
+      AnchorSideTop.Control = pnlOffline
+      AnchorSideTop.Side = asrBottom
       Left = 13
       Height = 17
-      Top = 374
-      Width = 71
-      Caption = 'QSO takes '
+      Top = 368
+      Width = 4
+      BorderSpacing.Top = 1
+      Caption = ' '
       Layout = tlBottom
       ParentFont = False
-      Transparent = False
-      Visible = False
     end
     object sbtnAttach: TSpeedButton
       AnchorSideLeft.Side = asrBottom
