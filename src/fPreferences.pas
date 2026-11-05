@@ -220,6 +220,7 @@ type
     edtClHighRate: TEdit;
     lblClHighDelay: TLabel;
     edtClHighDelay: TEdit;
+    chkClVerifyTls: TCheckBox;
     chkShow630M : TCheckBox;
     chkRBNAutoConn : TCheckBox;
     chkShowMiles : TCheckBox;
@@ -1764,6 +1765,7 @@ begin
   cqrini.WriteString('OnlineLog','ClEmail',edtClEmail.Text);
   cqrini.WriteBool('OnlineLog','ClRest',chkClRest.Checked);
   cqrini.WriteString('OnlineLog','ClToken',Trim(edtClToken.Text));
+  cqrini.WriteBool('OnlineLog','ClRestVerifyTls',chkClVerifyTls.Checked);
   ClRestClearBlock;   //a 401/403 block of the Club Log REST upload ends with every OK (token/callsign may be fixed now)
   //High-RealtimeUpload needs Club Log upload + real-time upload + the REST API: switched off with any of them,
   //else it came back silently (with an old counter) when they were switched on again
@@ -2587,6 +2589,7 @@ begin
   edtClToken.Enabled := en and chkClRest.Checked;
   edtClHighRate.Enabled  := en and chkClRest.Checked;   //High-RealtimeUpload works only with the REST API
   edtClHighDelay.Enabled := en and chkClRest.Checked;
+  chkClVerifyTls.Enabled := en and chkClRest.Checked;   //only the REST path checks the certificate
   lblClToken.Enabled := en and chkClRest.Checked;
   //REST API: callsign + token only; the e-mail/password and the three URLs belong to the old API
   edtClPasswd.Enabled       := en and (not chkClRest.Checked);
@@ -3916,6 +3919,7 @@ begin
   edtClEmail.Text        := cqrini.ReadString('OnlineLog','ClEmail','');
   chkClRest.Checked      := cqrini.ReadBool('OnlineLog','ClRest',False);
   edtClToken.Text        := cqrini.ReadString('OnlineLog','ClToken','');
+  chkClVerifyTls.Checked := cqrini.ReadBool('OnlineLog','ClRestVerifyTls',True);
   edtClHighRate.Text     := IntToStr(cqrini.ReadInteger('OnlineLog','ClHighRate',5));
   edtClHighDelay.Text    := IntToStr(cqrini.ReadInteger('OnlineLog','ClHighDelay',0));
   cmbClColor.Selected    := cqrini.ReadInteger('OnlineLog','ClColor',clRed);

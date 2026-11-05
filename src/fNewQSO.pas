@@ -682,6 +682,8 @@ type
     fClHighDirtySince : TDateTime;
     fClHighLastStart  : TDateTime;
     fClHighPending    : Integer;    //not yet uploaded Club Log changes (shown in the status bar)
+    fHoldBefore       : Boolean;    //HoldUploadsForReset: fUploadHold before (another hold stays in force)
+    fCycleBefore      : Boolean;    //HoldUploadsForReset: an upload cycle or run was going on
     fUploadHold       : Boolean;    //exit / log switch / ADIF import question: no new upload run may start
     fClImpAsk         : Boolean;    //ADIF import: Club Log real-time upload was on at the start
     fClImpUpToDate    : Boolean;    //ADIF import: nothing was waiting for Club Log before the import
@@ -798,6 +800,8 @@ type
     function  StopUploadThread(TimeoutMs : Integer) : Boolean;   //stop the upload timers, end a running upload
     procedure ClubLogBeforeImport;
     procedure ClubLogAfterImport;
+    function  HoldUploadsForReset(TimeoutMs : Integer) : Boolean;   //StopUploadThread + remember the state
+    procedure ResumeUploadsAfterHold;   //after HoldUploadsForReset: uploads may run again
 
     procedure DisableRemoteMode;   //Moved from private
     procedure SaveRemote;
@@ -3319,6 +3323,9 @@ end;
 
 procedure TfrmNewQSO.FormCreate(Sender: TObject);
 begin
+  //EnableOnlineLogSupport(True) deletes log_changes/upload_status: it stops a running upload through these first
+  UploadStopHook   := @HoldUploadsForReset;
+  UploadResumeHook := @ResumeUploadsAfterHold;
   StartRun := false;
   CWint := nil;
   tmrRadio.Enabled := False;
@@ -5513,6 +5520,35 @@ begin
     ClRestAbort(False)   //(a thread that did not end keeps the request: it stops at its next request)
 end;
 
+function TfrmNewQSO.HoldUploadsForReset(TimeoutMs : Integer) : Boolean;
+begin
+  fHoldBefore  := fUploadHold;
+  fCycleBefore := tmrUploadAll.Enabled or (Assigned(frmLogUploadStatus) and frmLogUploadStatus.thRunning);
+  Result := StopUploadThread(TimeoutMs)
+end;
+
+procedure TfrmNewQSO.ResumeUploadsAfterHold;
+begin
+  fUploadHold := fHoldBefore;   //a hold of somebody else (ADIF import question, log switch) stays
+  if fUploadHold then
+    exit;
+  if Assigned(frmLogUploadStatus) and (not frmLogUploadStatus.thRunning) then
+    ClRestAbort(False);
+  //the pending changes were (maybe) deleted: the High counter starts again from what is waiting now
+  if Assigned(frmLogUploadStatus) then
+    frmLogUploadStatus.ClHighLogSwitched;
+  ClHighUpdatePending;
+  ClHighEnsureTimer;
+  if fCycleBefore then
+  begin
+    //the stopped cycle starts again from the first online log: the one that was cut off is not skipped
+    WhatUpNext            := upHamQTH;
+    tmrUploadAll.Interval := 100;
+    tmrUploadAll.Enabled  := True
+  end;
+  RefreshClubLogLiveMenu
+end;
+
 function ClubLogQueryInt(const Sql : String; out Value : Integer) : Boolean;
 //one number from the open log, on an own DB connection (the upload thread's connection is not touched)
 var
@@ -5593,8 +5629,11 @@ begin
        ClubLogQueryInt('select ifnull(max(id),0) from log_changes',MaxId) and (MaxId > 0) then
     begin
       //Club Log was up to date before the import: everything after the mark is the import -> skip it
-      dmLogUpload.MarkOneAsUploaded(C_CLUBLOG,MaxId);
-      Application.MessageBox('The imported QSOs will not be sent to Club Log.','Club Log ...',mb_Ok + mb_IconInformation)
+      if dmLogUpload.MarkOneAsUploaded(C_CLUBLOG,MaxId) then
+        Application.MessageBox('The imported QSOs will not be sent to Club Log.','Club Log ...',mb_Ok + mb_IconInformation)
+      else
+        Application.MessageBox('The imported QSOs could not be marked as uploaded (database error, see the console), '+
+                               'so they stay queued for Club Log.','Club Log ...',mb_Ok + mb_IconError)
     end
     else
       Application.MessageBox(PChar('Other changes were waiting for Club Log before the import, so the imported ' +
@@ -5650,7 +5689,9 @@ begin
     exit;
   //normal real-time upload: tmrUploadAll sends after a save, this timer only repeats a failed run
   Due := High and fClHighDirty and (Now >= fClHighDirtySince + Delay / SecsPerDay);
-  if (not Due) and frmLogUploadStatus.ClHighLastFailed then
+  //(not after runs the log database stopped again and again: the same QSO would go out as a duplicate for ever)
+  if (not Due) and frmLogUploadStatus.ClHighLastFailed and
+     (frmLogUploadStatus.ClHighMarkFails < C_CL_MARK_FAIL_MAX) then
   begin
     RetryAt := frmLogUploadStatus.ClHighLastEnd + Retry / SecsPerDay;
     if frmLogUploadStatus.ClRestWaitingUntil > frmLogUploadStatus.ClHighLastEnd then

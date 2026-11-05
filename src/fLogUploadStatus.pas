@@ -10,6 +10,7 @@ uses
 
 const
   CRLF = #13#10;
+  C_CL_MARK_FAIL_MAX = 3;   //Club Log REST: no automatic retry after this many runs stopped by a refused mark
 type
 
   { TfrmLogUploadStatus }
@@ -49,6 +50,7 @@ type
     ClHighLastFailed : Boolean;       //the last Club Log REST run stopped before everything was sent
     ClHighLastEnd    : TDateTime;     //end of the last Club Log REST run
     ClHighFails      : Integer;       //failed runs in a row (retry back-off)
+    ClHighMarkFails  : Integer;       //runs in a row that stopped because the log database refused the mark
     ClHighLogGen     : Integer;       //+1 at every log switch: results of a run of the old log are not counted
 
     SyncMsg    : String;
@@ -92,6 +94,7 @@ type
     fHighOk,
     fHighIgn   : TStringList;   //changes not sent by the preferences (ignored edits): not counted
     fRunFailed : Boolean;
+    fMarkFailed: Boolean;       //an upload could not be recorded as done in the log database
     fHighFinal : Boolean;
     procedure Execute; override;
   public
@@ -109,6 +112,23 @@ implementation
 {$R *.lfm}
 
 uses dData, dUtils, uMyIni, fNewQSO, uClubLogRest, uVersion;
+
+const
+  //MarkOneAsUploaded failed: the online log has the change but the log database does not say so
+  C_MARK_FAILED = 'could not be recorded as done in the log database - the run is stopped; ' +
+                  'this change will be sent again with the next run';
+
+{ text for a Club Log REST request that got no answer: a TLS/certificate problem is not an Internet problem }
+function ClRestFailText(const Err : String) : String;
+var
+  e : String;
+begin
+  e := LowerCase(Err);
+  if (Pos('certificate',e) > 0) or (Pos('tls',e) > 0) or (Pos('ssl',e) > 0) then
+    Result := 'Upload not sent - TLS check: ' + Err
+  else
+    Result := 'Upload failed! Check Internet connection (' + Err + ')'
+end;
 
 var
   //(401/403 block: uClubLogRest.ClRestBlock - key token + callsign + URL, cleared by Preferences OK)
@@ -254,9 +274,31 @@ var
   StreamFile : String;
   BulkResp1,
   BulkResp2  : String;
+  LastSeenId : Integer = 0;     //last log_changes id this run has handled (the "uploaded up to" mark at the end)
+  OldDelTable: Boolean = False; //table upload_olddel usable (old key of an edited QSO already deleted there)
+  KeyChg,
+  NeedOldDel : Boolean;
   BulkUp,
   BulkIgn    : integer;
 
+
+  { call of the current log_changes row for messages (DELETE rows have only old_callsign) }
+  function RowCall : String;
+  begin
+    Result := dmLogUpload.Q.FieldByName('callsign').AsString;
+    if Result = '' then
+      Result := dmLogUpload.Q.FieldByName('old_callsign').AsString
+  end;
+
+  { the old QSO of a key change was deleted at this online log but the new data did not get there:
+    the next run must not delete it again (kept per online log; upddeleted when the table is missing) }
+  procedure OldKeyWasDeleted;
+  begin
+    if OldDelTable then
+      dmLogUpload.OldKeyDeletedSave(GetLogName,dmLogUpload.Q.Fields[0].AsInteger)
+    else
+      dmLogUpload.MarkAsUpDeleted(dmLogUpload.Q.Fields[0].AsInteger)
+  end;
 
 begin
    if dmData.DebugLevel < 0 then
@@ -345,8 +387,20 @@ begin
         ToMainThread('All QSO already uploaded','');
         exit
       end;
+      if WhereToUpload in [upHamQTH, upClubLog, upHrdLog] then
+        OldDelTable := dmLogUpload.OldKeyDelPrepare;
       while not dmLogUpload.Q.Eof do
       begin
+        //program exit / log switch / online log support switched on: stop between two QSOs (REST does the same)
+        if ClRestAbortRequested then
+        begin
+          ToMainThread('Upload stopped (program exit or log switch)','');
+          ErrorCode := 1;
+          Break
+        end;
+        LastSeenId := dmLogUpload.Q.Fields[0].AsInteger;
+        KeyChg     := False;
+        NeedOldDel := False;
         AlreadyDel := False;
         Command := dmLogUpload.Q.FieldByName('cmd').AsString;
 
@@ -397,7 +451,21 @@ begin
                                     Response   := '';
                                     ResultCode := 200
                                   end
-                              else if dmLogUpload.Q.FieldByName('upddeleted').asInteger = 1 then
+                              else begin
+                                //call/date/time/band changed = the old QSO has to be deleted first. Decided by the
+                                //old_/new columns (upddeleted is 0 in logs from db version < 9 and is shared by
+                                //all online logs); "already deleted at this online log" is kept per log
+                                with dmLogUpload.Q do
+                                  KeyChg := (FieldByName('callsign').AsString <> FieldByName('old_callsign').AsString) or
+                                            (FieldByName('qsodate').AsString  <> FieldByName('old_qsodate').AsString)  or
+                                            (Copy(FieldByName('time_on').AsString,1,5) <> Copy(FieldByName('old_time_on').AsString,1,5)) or
+                                            (FieldByName('band').AsString     <> FieldByName('old_band').AsString);
+                                if OldDelTable then
+                                  NeedOldDel := KeyChg and not dmLogUpload.OldKeyDeleted(GetLogName,LastSeenId)
+                                else
+                                  NeedOldDel := dmLogUpload.Q.FieldByName('upddeleted').asInteger = 1
+                              end;
+                              if (WhereToUpload<>upUDPLog) and NeedOldDel then
                                   begin
                                     ToMainThread('Deleting original '+dmLogUpload.Q.FieldByName('old_callsign').AsString,'');
                                     dmLogUpload.PrepareDeleteHeader(WhereToUpload,dmLogUpload.Q.Fields[0].AsInteger,dmLogUpload.Q.FieldByName('id_cqrlog_main').AsInteger,data);
@@ -416,8 +484,9 @@ begin
                                           Writeln('ResultCode: ',ResultCode)
                                         end
                                   end
-                              else begin
-                                ToMainThread('Already deleted '+dmLogUpload.Q.FieldByName('old_callsign').AsString,'');
+                              else if WhereToUpload<>upUDPLog then begin
+                                if KeyChg then
+                                  ToMainThread('Already deleted '+dmLogUpload.Q.FieldByName('old_callsign').AsString,'');
                                 UpSuccess  := True;
                                 Response   := '';
                                 ResultCode := 200
@@ -463,7 +532,12 @@ begin
                               ToMainThread('Ignored by preferences '+dmLogUpload.Q.FieldByName('callsign').AsString,'');
                            if debug then
                                 Writeln('Case/else command: ',Command);
-                           dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger);
+                           if not dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger) then
+                           begin
+                             ToMainThread(RowCall + ': ' + C_MARK_FAILED,'');
+                             ErrorCode := 1;
+                             Break
+                           end;
                            dmLogUpload.Q.Next;
                            Continue
                          end;
@@ -518,8 +592,13 @@ begin
                    RemoveQrzLogId(cqrlogId);
                   end;
                 end;
-                ToMainThread('','OK');
-                dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger);
+                if not dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger) then
+                begin
+                  ToMainThread(RowCall + ': ' + C_MARK_FAILED,'');
+                  ErrorCode := 1;
+                  Break
+                end;
+                ToMainThread('','OK')   //only after the mark (a failed mark is not an "OK")
              end
            else
              Begin     //no success with HTTP connect
@@ -529,7 +608,7 @@ begin
                     1   :  Begin
                              if AlreadyDel then  //if cmd was update, delete was successful but new insert was not
                                begin
-                                dmLogUpload.MarkAsUpDeleted(dmLogUpload.Q.Fields[0].AsInteger);
+                                OldKeyWasDeleted;
                                 Break //cannot continue when fatal error
                                end
                               else
@@ -546,8 +625,14 @@ begin
                            end;
 
                     2   :  Begin
-                             dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger);
-                             ErrorCode:=0;
+                             if dmLogUpload.MarkOneAsUploaded(GetLogName,dmLogUpload.Q.FieldByName('id').AsInteger) then
+                               ErrorCode:=0
+                             else
+                             begin
+                               ToMainThread(RowCall + ': ' + C_MARK_FAILED,'');
+                               ErrorCode := 1;
+                               Break
+                             end
                            End;
                     3   :  Begin
                              Break;
@@ -566,7 +651,7 @@ begin
             begin //not UPsuccess (network fail)
               if AlreadyDel then  //if cmd was update, delete was successful but new insert was not
                 begin
-                  dmLogUpload.MarkAsUpDeleted(dmLogUpload.Q.Fields[0].AsInteger)
+                  OldKeyWasDeleted
                 end;
               ToMainThread('Upload failed! Check Internet connection','');
               ToMainThread(Response,'');
@@ -582,8 +667,14 @@ begin
           ToMainThread('Failed - check reason! (start from command console as: Cqrlog --debug=-256)','')
         else
           Begin
-           ToMainThread('Done ...','');
-           dmLogUpload.MarkAsUploaded(GetLogName);
+           //up to the last change of THIS run: a QSO saved meanwhile is still waiting (max(id) marked it unsent)
+           if (LastSeenId > 0) and not dmLogUpload.MarkAsUploaded(GetLogName,LastSeenId) then
+             ToMainThread('Could not record the upload in the log database - the changes are sent again with the next run','')
+           else begin
+             if OldDelTable then
+               dmLogUpload.OldKeyDeletedCleanup(GetLogName,LastSeenId);
+             ToMainThread('Done ...','')
+           end
           end;
 
       finally
@@ -624,6 +715,7 @@ begin
          begin
            if debug then
               writeln('id:',dmLogUpload.Q.FieldByName('id').AsString);
+           LastSeenId := dmLogUpload.Q.Fields[0].AsInteger;   //everything read here goes into the one bulk file
            AlreadyDel := False;
            Command := dmLogUpload.Q.FieldByName('cmd').AsString;
 
@@ -705,6 +797,11 @@ begin
          end; //combine bulk while dmLogUpload.Q.Eof do
 
          close(filepart);
+         if ClRestAbortRequested then   //program exit / log switch while the file was written: send nothing
+         begin
+           ToMainThread('Upload stopped (program exit or log switch)','');
+           exit
+         end;
          tmpdata.Add('file='+StreamFile);
          dmLogUpload.PrepareUserInfoHeader(WhereToUpload,tmpdata);
 
@@ -760,8 +857,11 @@ begin
            Begin
             ToMainThread(BulkResp1,'');
             ToMainThread(BulkResp2,'');
-            dmLogUpload.MarkAsUploaded(GetLogName);
-            ToMainThread('Done ...','')
+            //up to the last change in the file: a QSO saved during the upload stays waiting
+            if (LastSeenId > 0) and not dmLogUpload.MarkAsUploaded(GetLogName,LastSeenId) then
+              ToMainThread('Could not record the upload in the log database - the changes are sent again with the next run','')
+            else
+              ToMainThread('Done ...','')
            end
          else
             ToMainThread('Failed - check reason with debug!','');
@@ -866,6 +966,8 @@ var
         end
       end;
     if not ok then
+      fMarkFailed := True;
+    if not ok then
       //nothing was recorded (rolled back): these QSOs are sent again next run, so they are not "ok" in the counter
       for k := 0 to defLog.Count-1 do
       begin
@@ -908,12 +1010,16 @@ var
                                      IfThen(r.Message <> '',' - ' + r.Message,''),'');
                       if r.Warning <> '' then
                         ToMainThread(items[idx].Call + ': ' + r.Warning,'');
-                      if not Quiet then
-                        ToMainThread('','OK');
                       if Defer then
                         DeferMark(idx,r.QsoId)
-                      else
-                        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+                      else if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId) then
+                      begin
+                        ToMainThread(items[idx].Call + ': ' + C_MARK_FAILED,'');
+                        fMarkFailed := True;
+                        exit   //Result False: the run stops and counts as failed, the QSO is not counted as ok
+                      end;
+                      if not Quiet then
+                        ToMainThread('','OK');   //after the mark: a failed mark is not shown as OK first
                       fHighOk.Add(IntToStr(items[idx].LogId));
                       Result := True
                     end;
@@ -922,8 +1028,12 @@ var
                       //it will never be accepted: do not block the rest
                       if Defer then
                         DeferMark(idx,'')
-                      else
-                        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+                      else if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId) then
+                      begin
+                        ToMainThread(items[idx].Call + ': ' + C_MARK_FAILED,'');
+                        fMarkFailed := True;
+                        exit
+                      end;
                       Result := True
                     end;
       crkAuth     : begin
@@ -957,7 +1067,7 @@ var
     if not ClRestHttp('POST',BaseUrl + '/qso',Token,UA,PxHost,PxPort,PxUser,PxPass,15000,
                       ClRestSingleBody(OwnCall,Adif(idx)),Code,Resp,Err,HdrRetry) then
     begin
-      ToMainThread('Upload failed! Check Internet connection (' + Err + ')','');
+      ToMainThread(ClRestFailText(Err),'');
       exit
     end;
     if debug then
@@ -994,7 +1104,7 @@ var
       if not ClRestHttp('POST',BaseUrl + '/qso/batch',Token,UA,PxHost,PxPort,PxUser,PxPass,30000,
                         ClRestBatchBody(OwnCall,ad),Code,Resp,Err,HdrRetry) then
       begin
-        ToMainThread('Upload failed! Check Internet connection (' + Err + ')','');
+        ToMainThread(ClRestFailText(Err),'');
         exit
       end;
       if debug then
@@ -1078,7 +1188,13 @@ var
       dmLogUpload.ClQsoIdForget(items[idx].CqrId);
       if items[idx].Cmd = 'DELETE' then
       begin
-        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+        if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId) then
+        begin
+          ToMainThread(items[idx].OldCall + ': ' + C_MARK_FAILED,'');
+          fMarkFailed := True;
+          Result := False;
+          exit
+        end;
         fHighOk.Add(IntToStr(items[idx].LogId))
       end;
       Result := True
@@ -1086,8 +1202,13 @@ var
     else if r.Kind = crkRejected then
     begin
       ToMainThread(items[idx].OldCall + ': Club Log refused to delete it: ' + r.Message,'');
-      if items[idx].Cmd = 'DELETE' then
-        dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId);
+      if (items[idx].Cmd = 'DELETE') and (not dmLogUpload.MarkOneAsUploaded(GetLogName,items[idx].LogId)) then
+      begin
+        ToMainThread(items[idx].OldCall + ': ' + C_MARK_FAILED,'');
+        fMarkFailed := True;
+        Result := False;
+        exit
+      end;
       Result := True
     end
     else
@@ -1390,7 +1511,13 @@ begin
           if items[i].Cmd = 'IGNORE' then
             ToMainThread('Ignored by preferences ' + items[i].Call,'')
         end;
-        dmLogUpload.MarkOneAsUploaded(GetLogName,items[i].LogId)
+        if not dmLogUpload.MarkOneAsUploaded(GetLogName,items[i].LogId) then
+        begin
+          ToMainThread(IfThen(items[i].Call <> '',items[i].Call,items[i].OldCall) + ': ' + C_MARK_FAILED,'');
+          fMarkFailed := True;
+          Failed := True;
+          break
+        end
       end
     end;
     if (not Failed) and ((not FlushDel) or (not Flush)) then
@@ -1408,6 +1535,11 @@ begin
   FreeAndNil(defQso);
   FreeAndNil(defLog);
   fRunFailed := Failed;
+  if fMarkFailed and (frmLogUploadStatus.ClHighMarkFails >= C_CL_MARK_FAIL_MAX-1) then
+    //the same QSO would be sent again (as a duplicate) every few minutes for ever
+    ToMainThread('The log database refused to record the upload ' + IntToStr(C_CL_MARK_FAIL_MAX) + ' times in a row: ' +
+                 'automatic retries are stopped. Check the database (see the console); the next saved QSO or ' +
+                 '"Reset High-RealtimeUpload counter" tries again.','');
   if Failed then
     ToMainThread('Failed - check reason! (start from command console as: Cqrlog --debug=-256)','')
   else
@@ -1444,7 +1576,11 @@ begin
       if fRunFailed then
         Inc(ClHighFails)
       else
-        ClHighFails := 0
+        ClHighFails := 0;
+      if fMarkFailed then
+        Inc(ClHighMarkFails)
+      else if not fRunFailed then
+        ClHighMarkFails := 0
     end
   end;
   fHighTgt.Clear;
@@ -1625,7 +1761,8 @@ begin
   ClHighOk.Clear;
   ClHighLastFailed := False;
   ClHighLastEnd    := 0;
-  ClHighFails      := 0
+  ClHighFails      := 0;
+  ClHighMarkFails  := 0
 end;
 
 procedure TfrmLogUploadStatus.ClHighLogSwitched;
@@ -1708,6 +1845,9 @@ begin
       if cqrini.ReadBool('OnlineLog','KeepMin',False) then
                                                       Self.WindowState:=wsMinimized
     end;
+    //no run is going on: a stop request left by a stop that timed out (log switch, Preferences) must not end
+    //this and every later Club Log REST run at once
+    ClRestAbort(False);
     thRunning := True;   //set here (main thread), not only in the thread: no second start in between
     UploadThread := TUploadThread.Create(True);
     UploadThread.WhereToUpload := where;

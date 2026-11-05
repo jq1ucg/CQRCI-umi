@@ -882,7 +882,13 @@ begin
     end
   end
   finally
-    closeFile(textFileIn);
+   //whatever fails below, the hold of the online uploads set by ClubLogBeforeImport must end (else no
+   //upload of any online log ran again until the program was restarted, without any message)
+   try
+    {$PUSH}{$I-}
+    closeFile(textFileIn);   //not open when reset failed (I/O error 103 raised from here before)
+    if IOResult <> 0 then ;
+    {$POP}
     if not err then
       tr.Commit;
     dmData.InvalidateCountCache;   //QSOs were inserted (also when the import stopped half way)
@@ -903,8 +909,10 @@ begin
     sb.Panels[0].Text := 'Done ...';
     Qasked:=false;
     lblComplete.Visible := True;
+   finally
     if Assigned(frmNewQSO) then
       frmNewQSO.ClubLogAfterImport
+   end
   end;
 end;
 

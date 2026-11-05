@@ -3344,6 +3344,8 @@ begin
     // Club Log REST qsoids belong to the ids of the wiped QSOs; ids start again, so stale rows would hit other QSOs
     lQ.SQL.Text := 'drop table if exists clublog_qsoid';
     lQ.ExecSQL;
+    lQ.SQL.Text := 'drop table if exists upload_olddel';   //old upload path: ids of log_changes, see above
+    lQ.ExecSQL;
 
     if all then
      begin

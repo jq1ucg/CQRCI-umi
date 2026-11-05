@@ -24,6 +24,9 @@ const
 
 type
   TWhereToUpload = (upHamQTH, upClubLog, upHrdLog, upUDPLog, upQrzLog);
+  { set by New QSO: stop a running upload (and hold new runs) / let uploads run again }
+  TUploadStopHook   = function(TimeoutMs : Integer) : Boolean of object;
+  TUploadResumeHook = procedure of object;
 
 type
 
@@ -68,8 +71,8 @@ type
     procedure PrepareInsertHeader(where : TWhereToUpload; id_log_changes,id_cqrlog_main : Integer; data : TStringList;QRZIsReplace : Boolean=false);
     procedure PrepareDeleteHeader(where : TWhereToUpload; id_log_changes,id_cqrlog_main : Integer; data : TStringList);
     procedure MarkAsUploadedToAllOnlineLogs;
-    procedure MarkAsUploaded(LogName : String);
-    procedure MarkOneAsUploaded(LogName : String; id_log_changes : Integer);
+    function  MarkAsUploaded(LogName : String; UpToId : Integer = -1) : Boolean;
+    function  MarkOneAsUploaded(LogName : String; id_log_changes : Integer) : Boolean;
     { Club Log REST: qsoid of an uploaded QSO (table clublog_qsoid of the log, made when missing) }
     function  ClQsoIdPrepare : Boolean;
     procedure ClQsoIdSave(id_cqrlog_main : Integer; const QsoId : String);
@@ -80,6 +83,12 @@ type
     procedure ClOldKeyDeletedSave(id_log_changes : Integer);
     function  ClOldKeyDeleted(id_log_changes : Integer) : Boolean;
     procedure ClOldKeyDeletedCleanup(UploadedUpTo : Integer);
+    { old upload path (HamQTH, HRDLog, old Club Log): "the old QSO of this key change is already deleted at
+      <LogName>" per online log (table upload_olddel of the log, made when missing) }
+    function  OldKeyDelPrepare : Boolean;
+    function  OldKeyDeleted(const LogName : String; id_log_changes : Integer) : Boolean;
+    procedure OldKeyDeletedSave(const LogName : String; id_log_changes : Integer);
+    procedure OldKeyDeletedCleanup(const LogName : String; UploadedUpTo : Integer);
     procedure MarkAsUpDeleted(id_log_upload : Integer);
     procedure DisableOnlineLogSupport;
     procedure EnableOnlineLogSupport(RemoveOldChanges : Boolean = True;ForceRecreateTrigs : Boolean = False);
@@ -88,6 +97,8 @@ type
 
 var
   dmLogUpload: TdmLogUpload;
+  UploadStopHook   : TUploadStopHook   = nil;
+  UploadResumeHook : TUploadResumeHook = nil;
 
 implementation
   {$R *.lfm}
@@ -473,7 +484,11 @@ begin
 end;
 
 
-procedure TdmLogUpload.MarkAsUploaded(LogName : String);
+{ UpToId < 0: everything in log_changes now (menus "Mark all as uploaded").
+  An upload run passes the last id it has handled itself: changes saved while it was running stay waiting
+  (with max(id) they were marked without ever being sent). False on a DB error; the message box is shown only
+  on the main thread (the upload thread reports through its status window). }
+function TdmLogUpload.MarkAsUploaded(LogName : String; UpToId : Integer = -1) : Boolean;
 var
   err : Boolean = False;
   max : Integer;
@@ -489,11 +504,14 @@ begin
      Writeln(Q.SQL.Text);
     Q.ExecSQL;
     }
-    Q.SQL.Text := 'select max(id) from log_changes';
-    Q.Open;
-    max := Q.Fields[0].AsInteger;
-
-    Q.Close;
+    if UpToId >= 0 then
+      max := UpToId
+    else begin
+      Q.SQL.Text := 'select max(id) from log_changes';
+      Q.Open;
+      max := Q.Fields[0].AsInteger;
+      Q.Close
+    end;
     EnsureUploadStatusRow(Q,LogName,debug);
     Q.SQL.Text := 'update upload_status set id_log_changes='+IntToStr(max)+' where logname='+QuotedStr(LogName);
     if debug then
@@ -503,21 +521,36 @@ begin
   except
     on E : Exception do
     begin
-      Application.MessageBox(PChar('Could not mark QSO as uploaded:'+E.Message),'Error ...',mb_ok+mb_IconError);
-      err := True
+      err := True;
+      Writeln('MarkAsUploaded(',LogName,'): ',E.Message);
+      if GetCurrentThreadId = MainThreadID then
+        Application.MessageBox(PChar('Could not mark QSO as uploaded:'+E.Message),'Error ...',mb_ok+mb_IconError)
     end
   end
   finally
     if err then
-      trQ.RollBack
+    begin
+      if trQ.Active then trQ.RollBack
+    end
     else
-      trQ.Commit;
+      try
+        trQ.Commit
+      except
+        on E : Exception do
+        begin
+          err := True;
+          Writeln('MarkAsUploaded commit(',LogName,'): ',E.Message);
+          if trQ.Active then trQ.RollBack
+        end
+      end;
     Q.Close;
     LeaveCriticalsection(csLogUpload)
-  end
+  end;
+  Result := not err
 end;
 
-procedure TdmLogUpload.MarkOneAsUploaded(LogName : String; id_log_changes : Integer);
+{ False when the mark could not be written (the change is sent again by the next run); the caller reports it }
+function TdmLogUpload.MarkOneAsUploaded(LogName : String; id_log_changes : Integer) : Boolean;
 const
   C_UPD = 'update upload_status set id_log_changes=%d where logname=%s';
 var
@@ -536,16 +569,28 @@ begin
     on E : Exception do
     begin
       err := True;
-      Writeln(E.Message)
+      Writeln('MarkOneAsUploaded(',LogName,',',id_log_changes,'): ',E.Message)
     end
   end
   finally
     Q2.Close;
     if err then
-      trQ2.Rollback
+    begin
+      if trQ2.Active then trQ2.Rollback
+    end
     else
-      trQ2.Commit
-  end
+      try
+        trQ2.Commit
+      except
+        on E : Exception do
+        begin
+          err := True;
+          Writeln('MarkOneAsUploaded commit(',LogName,'): ',E.Message);
+          if trQ2.Active then trQ2.Rollback
+        end
+      end
+  end;
+  Result := not err
 end;
 
 { Runs one statement on Q2 in its own transaction; False (and a console line) when it failed }
@@ -1157,6 +1202,46 @@ begin
   ClQsoIdExec(Format('delete from clublog_qsoid where id_cqrlog_main < 0 and id_cqrlog_main >= %d',[-UploadedUpTo]))
 end;
 
+function TdmLogUpload.OldKeyDelPrepare : Boolean;
+begin
+  Result := ClQsoIdExec('create table if not exists upload_olddel (logname varchar(16) not null, '+
+                        'id_log_changes int not null, primary key (logname, id_log_changes))')
+end;
+
+function TdmLogUpload.OldKeyDeleted(const LogName : String; id_log_changes : Integer) : Boolean;
+begin
+  Result := False;
+  Q2.Close;
+  if trQ2.Active then trQ2.RollBack;
+  try
+    trQ2.StartTransaction;
+    try
+      Q2.SQL.Text := Format('select 1 from upload_olddel where logname=%s and id_log_changes=%d',
+                            [QuotedStr(LogName),id_log_changes]);
+      Q2.Open;
+      Result := not Q2.EOF
+    finally
+      Q2.Close;
+      trQ2.Rollback
+    end
+  except
+    on E : Exception do
+      Writeln('upload_olddel: ',E.Message)
+  end
+end;
+
+procedure TdmLogUpload.OldKeyDeletedSave(const LogName : String; id_log_changes : Integer);
+begin
+  ClQsoIdExec(Format('replace into upload_olddel (logname,id_log_changes) values (%s,%d)',
+                     [QuotedStr(LogName),id_log_changes]))
+end;
+
+procedure TdmLogUpload.OldKeyDeletedCleanup(const LogName : String; UploadedUpTo : Integer);
+begin
+  ClQsoIdExec(Format('delete from upload_olddel where logname=%s and id_log_changes <= %d',
+                     [QuotedStr(LogName),UploadedUpTo]))
+end;
+
 function TdmLogUpload.ClBatchMark(const LogName : String; LastLogId : Integer; CqrIds : array of Integer; QsoIds : TStrings; HaveTable : Boolean) : Boolean;
 //results of one Club Log batch in ONE transaction: all new qsoids (one REPLACE) + the "uploaded up to" mark
 //False = nothing was written (rolled back): the caller must stop the run, the QSOs are sent again next time
@@ -1641,6 +1726,7 @@ var
   tr : TSQLTransaction;
   t  : TSQLQuery;
   i  : Integer;
+  Stopped : Boolean = False;
 
 begin
   t := TSQLQuery.Create(nil);
@@ -1653,6 +1739,16 @@ begin
 
     if RemoveOldChanges then
     begin
+      //an upload run in progress would mark (and count) changes that are deleted here: its marks fail and
+      //those QSOs are sent again. Stop it first and keep new runs back until the tables are rewritten.
+      Stopped := (not Assigned(UploadStopHook)) or UploadStopHook(35000);
+      if not Stopped then
+      begin
+        Writeln('EnableOnlineLogSupport: upload still running, old changes NOT removed');
+        Application.MessageBox('An online log upload is still running and did not stop, so the old pending changes '+
+                               'were not removed. Online log upload is switched on.','Info ...',mb_Ok + mb_IconInformation)
+      end
+      else
       try
         tr.StartTransaction;
         t.SQL.Text := Format(C_DEL,['upload_status']);
@@ -1725,6 +1821,8 @@ begin
   finally
     tr.Free;
     t.Free;
+    if RemoveOldChanges and Assigned(UploadResumeHook) then
+      UploadResumeHook   //also after a failed stop: the hook was set, release it
   end
 end;
 

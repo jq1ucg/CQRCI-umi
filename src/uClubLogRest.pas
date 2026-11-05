@@ -1021,7 +1021,7 @@ begin
       else
         Err := 'no CA certificate bundle found (install ca-certificates)';
       Err := Err + ' - the TLS certificate of the server cannot be checked, so the API token was NOT sent' +
-             ' (switch the check off with [OnlineLog] ClRestVerifyTls=0 at your own risk)';
+             ' (switch the check off with Preferences > Online log upload > ClubLog > "Verify TLS" at your own risk)';
       exit
     end
   end;
