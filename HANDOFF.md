@@ -1,4 +1,80 @@
-# 引き継ぎリスト (2026-11-04 / ビルド73 の次の作業: Club Log REST API モード)
+# 引き継ぎリスト (2026-11-05 / ビルド78 まで main にマージ済み)
+
+orangepi5pro (`~/src/CQRCI`) の Claude Code が続きの作業をするための最新の状態です。2 節より下は 2026-11-04 時点の旧版で、経緯として残しています。詳しい記録はリポジトリの `CLAUDE.md`（STATUS SNAPSHOT と各節）にあります。
+
+## A. 現在の状態
+- `main` = `8ae5204` = ビルド 78 `(143)zzzb`（PR #67）。作業ブランチ `claude/project-thread-jsblrr` も `main` に合わせてあり、マージされていない変更はありません。
+- New QSO のステータスバーに `#78/zzzb Build:78` と出れば最新です。
+
+## B. Club Log 関係の PR (#64〜#67) の要点
+- **#64 ビルド 74 `(143)zzx`**: Club Log REST API モード（Preferences > Online log upload > ClubLog の「Use REST API (token)」）。`src/uClubLogRest.pas`。qsoid は log DB の `clublog_qsoid` 表に保存し、削除や呼出符号の変更に使います。
+- **#65 ビルド 75 `(143)zzy`**: High-RealtimeUpload（メニュー Online log > ClubLog (LiveStream)）。ステータスバーの `HIGH unsent:n ok/total`。毎分 50 件までの送信間隔の制御。リアルタイム送信の高速化。
+- **#66 ビルド 76 `(143)zzz`**: `HIGH unsent:n n/n` が減らない不具合の修正と、監査 19 項目（TLS 検証、停止処理、ログ切替など）の修正。
+- **#67 ビルド 77〜78 `(143)zzza`/`zzzb`**:
+  - オンラインログを有効にするときは、先にアップロードを止めてから古い変更を消します。
+  - 記録の失敗はすべての経路で表示します。
+  - Preferences の ClubLog に「Verify TLS」(`[OnlineLog] ClRestVerifyTls`、既定 1) を追加しました。
+  - レビューの 10 件 (H1〜L5) を修正しました。内容は `CLAUDE.md` の Build 78 の行と `/mnt/project-files/review/build76-77-review.md` にあります。
+
+### upload_status が空になる問題 (ビルド 76) の背景
+- 送信済みの位置は `upload_status`（サービスごとに 1 行、`id_log_changes`）に記録します。
+- AO の cqrlog001 ではこの表が空でした。そのため「送信済み」の UPDATE が 0 行になり、毎回全件を送り直していました。カウンタは `n/n` のまま減りませんでした。
+- 対策として `dLogUpload.EnsureUploadStatusRow` を追加しました。記録の前に毎回、行がなければ作ります。`EnableOnlineLogSupport`（古い変更の削除）と `TruncateTables` も行を書き直します。
+
+## C. ビルドと更新の手順 (orangepi5pro)
+```
+cd ~/src/CQRCI
+git fetch origin
+git checkout main
+git reset --hard origin/main     # ブランチは force-push されることがあるので git pull は使わない
+cd src && lazbuild --ws=qt6 -B cqrlog.lpi
+git checkout -- cqrlog.res; rm -f cqrlog.reslst   # ビルドで書き換わる生成物を元に戻す
+```
+- 期待される結果は 0 エラー、警告 38 件です。
+- 作業ブランチを使う場合は `git checkout <branch>` と `git reset --hard origin/<branch>` を使います。
+
+## D. テストの実行方法
+- 単体テストは `tools/clublog-tests/` にあります。
+  - `clrtests.pas`: 179 項目。
+  - `clrabort.pas`: 10 項目、中止処理。
+  - ビルドと実行のコマンド、モックの起動方法（ポート 8765〜8770、TLS 用の証明書）は各ファイルの先頭に書いてあります。
+  - 例: `mkdir -p /tmp/clrt; cd tools/clublog-tests; fpc -Fu../../src -Fu../../src/synapse -FU/tmp/clrt -FE/tmp/clrt clrtests.pas; python3 ../mock_clublog_rest.py 8765 & /tmp/clrt/clrtests 8765`（モック 1 つの場合）。
+- REST のモックは `tools/mock_clublog_rest.py` です。
+  - 制御ファイルの場所は環境変数 `CLREST_CTL` で指定します（応答の種類、遅延、停止など。使い方はファイルの先頭）。
+  - 受けた要求は `requests.log` に記録されます。
+  - `CLREST_TLS_CERT`/`CLREST_TLS_KEY` を指定すると https で動きます。
+- 旧経路 (realtime.php / putlogs.php / delete.php) の確認には、使い捨ての小さな HTTP モックを使いました（リポジトリには入っていません）。
+  - 中身は、要求を記録して 200 を返し、遅延を設定できるだけのものです。
+  - Preferences の ClubLog の 3 つの URL を `http://127.0.0.1:<port>/realtime.php` などに向けて使います。
+- 記録の失敗を起こすには、次のトリガーを付けます。終わったら必ず `drop trigger` してください。
+  `create trigger cqrlog001.t_markfail before update on cqrlog001.upload_status for each row signal sqlstate '45000' set message_text='TEST mark fail'`
+- 設定はアプリの起動中に DB の行 `cqrlog001.cqrlog_config.config_file` で書き換えます。ログを開くときにこの行がファイルを上書きするためです。真偽値は 1/0 で書きます。
+- テスト用 DB は `tools/testdb/` です（6 節）。
+
+## E. 未修正の項目 (分かっていて残しているもの)
+- OpenSSL 3 では synapse が証明書情報（`SSL_get_peer_certificate`）を取れません。AO の指示により、同梱ライブラリ側の対応に任せています。
+- 旧経路 (realtime.php など) は TLS 証明書を検証しません。REST を使えば検証されます。
+- ADIF インポートが失敗しても、インポート画面に「Complete!」と表示されます。見た目だけの問題です。
+- 停止がタイムアウトしたとき（ログ切替や有効化で 35 s を超えた場合）、送信中だった 1 件が次の実行でもう一度送られることがあります。Club Log 側では重複として扱われ、データは失われません。
+
+## F. 未確認の項目
+- 本物の clublog.org での動作（応答の形、keep-alive、TLS、送信間隔の制限）。ここまでの確認はすべてモックです。
+- ARM 実機 (orangepi5pro) での動作と時間。
+- Wayland（labwc）上での動作。
+
+## G. AO の作業ルール
+- 返答は日本語で、短く書きます。
+- コードや設定の変更、push、PR の作成は、事前に確認を取ります。
+- マージは「マージせよ」という明示の指示があったときだけ行います。マージ後に作業ブランチを main に合わせる処理も、AO の承認を得てから行います。
+- 設計上の選択肢は、日本語の表で示して AO に選んでもらいます。
+- テスト環境の注意点:
+  - `pkill -f cqrlog` は使わず、`pkill -x cqrlog` を使います。
+  - モックはポートから PID を調べて kill します。
+  - テストデータは id を指定して消します。
+
+---
+
+# (旧版) 引き継ぎリスト (2026-11-04 / ビルド73 の次の作業: Club Log REST API モード)
 
 ## 0. 状態
 - リポジトリ: `jq1ucg/CQRCI`、作業ブランチ `claude/cqrlog-improved-devel-sync-3jikux`
