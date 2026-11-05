@@ -745,10 +745,14 @@ type
     function RigCmd2DataMode(mode:String):String;
     procedure StartUpRemote;
     procedure NewLogSplash;
+    procedure SetQSOTakesFont;
+    procedure HideQSOTakes;
 
   public
     ImprovedVer : Integer;  //0=state not known, 1=up to date, 2=there is an upgrade available 3=Higer than released!
     fEditQSO    : Boolean;
+    fQSOTakes   : Boolean; //the "QSO hh:nn:ss" duration is running (lblQSOTakes always keeps its row, empty when not running)
+    fDetailsBaseH : Integer; //pgDetails height from the lfm (statistic grid client height C_STAT_BASE_CLIENT)
     fSkipRecentReopen : Boolean; //set by TfrmMain.acEditQSOExecute around ClearAll: edtCallExit re-opens the grid by callsign anyway
     fViewQSO    : Boolean;
     QTHfromCb   : Boolean;
@@ -791,6 +795,7 @@ type
     property SkipRecentReopen : Boolean read fSkipRecentReopen write fSkipRecentReopen default False;
     property ViewQSO : Boolean read fViewQSO write fViewQSO default False;
     procedure ShowOperator;
+    procedure AdjustDetailsLayout;      //statistic tabs at most 5 grid rows high + room for the "QSO hh:nn:ss" row
     procedure RefreshClubLogLiveMenu;   //Online log > ClubLog (LiveStream): check mark + enabled state from the ini
     procedure ClHighUpdatePending;      //re-count the not yet uploaded Club Log changes for the status bar
     procedure tmrClHighTimer(Sender: TObject);
@@ -1405,7 +1410,7 @@ begin
 
   old_stat_adif := 0;
   old_adif := 0;
-  lblQSOTakes.Visible := False;
+  HideQSOTakes;
   lblWAZ.Caption     := '';
   lblDXCC.Caption    := '';
   lblITU.Caption     := '';
@@ -1754,6 +1759,7 @@ begin
   frmNewQSO.pgDetails.TabIndex:=  cqrini.ReadInteger('NewQSO','DetailsTabIndex', 0);
   frmNewQSO.pgDetails.Pages[2].TabVisible := cqrini.ReadBool('NewQSO','SatelliteMode', False);
   frmNewQSO.pgDetails.Pages[3].TabVisible := cqrini.ReadBool('NewQSO','SatelliteMode', False);
+  AdjustDetailsLayout;
 
   //this have to be done here when log is selected (settings from database)
   if ((cqrini.ReadBool('Reminder','chRemi',False))
@@ -1976,6 +1982,48 @@ begin
    
 end;
 
+const
+  C_STAT_BASE_CLIENT = 104;  //client height of the statistic tab sheets in fNewQSO.lfm
+  C_STAT_MAX_ROWS    = 5;    //header + PHO/CW/DIGI + one spare row
+
+procedure TfrmNewQSO.SetQSOTakesFont;
+begin
+  if cqrini.ReadBool('Fonts','UseDefault',True) then
+  begin
+    lblQSOTakes.Font.Name := 'default';
+    lblQSOTakes.Font.Size := 0
+  end
+  else begin
+    lblQSOTakes.Font.Name := cqrini.ReadString('Fonts','Buttons','Sans 10');
+    lblQSOTakes.Font.Size := cqrini.ReadInteger('Fonts','bSize',10)
+  end
+end;
+
+procedure TfrmNewQSO.HideQSOTakes;
+begin
+  //the label stays visible and keeps its row (a hidden anchor would make POTA/SOTA jump), only the text goes
+  fQSOTakes := False;
+  lblQSOTakes.Caption := ' '
+end;
+
+procedure TfrmNewQSO.AdjustDetailsLayout;
+var
+  GridH : Integer;
+begin
+  SetQSOTakesFont;
+  if lblQSOTakes.Caption = '' then
+    lblQSOTakes.Caption := ' ';
+  //room for the "QSO hh:nn:ss" row between Offline and POTA: the controls above pgDetails are chained upwards from it
+  sbtnRefreshTime.BorderSpacing.Bottom    := 28 + lblQSOTakes.Height;
+  sbtnCallbookToggle.BorderSpacing.Bottom := 28 + lblQSOTakes.Height;
+
+  //statistic grids: at most 5 rows high, never taller than before; the satellite / LO tabs need the old height
+  GridH := C_STAT_MAX_ROWS * sgrdStatistic.DefaultRowHeight + 3;   //row height includes the grid line, + border
+  if (GridH > C_STAT_BASE_CLIENT) or pgDetails.Pages[2].TabVisible or pgDetails.Pages[3].TabVisible then
+    GridH := C_STAT_BASE_CLIENT;
+  pgDetails.Height := fDetailsBaseH - C_STAT_BASE_CLIENT + GridH
+end;
+
 procedure TfrmNewQSO.tmrEndStartTimer(Sender: TObject);
 begin
   tmrEndTimer(nil)
@@ -1995,26 +2043,16 @@ begin
   s := 0;
   if not cbOffline.Checked then
   begin
-    lblQSOTakes.Visible := True;
-
-    if cqrini.ReadBool('Fonts','UseDefault',True) then
-    begin
-      lblQSOTakes.Font.Name := 'default';
-      lblQSOTakes.Font.Size := 0
-    end
-    else begin
-      lblQSOTakes.Font.Name := cqrini.ReadString('Fonts','Buttons','Sans 10');
-      lblQSOTakes.Font.Size := cqrini.ReadInteger('Fonts','bSize',10)
-    end;
+    fQSOTakes := True;
 
     date := dmUtils.GetDateTime(0);
     dmUtils.DateInRightFormat(date,Mask,sDate);
     edtEndTime.Text   := FormatDateTime('hh:mm',date);
     Takes := StartTime - Date;
     DecodeTime(Takes,h,m,s,ms);
-    lblQSOTakes.Caption := 'QSO takes: ' + AddChar('0',IntToStr(h),2) + 'hr '
-                                         + AddChar('0',IntToStr(m),2) + 'min '
-                                         + AddChar('0',IntToStr(s),2) + 'sec'
+    lblQSOTakes.Caption := 'QSO ' + AddChar('0',IntToStr(h),2) + ':'
+                                  + AddChar('0',IntToStr(m),2) + ':'
+                                  + AddChar('0',IntToStr(s),2)
   end
 end;
 
@@ -3327,6 +3365,8 @@ end;
 
 procedure TfrmNewQSO.FormCreate(Sender: TObject);
 begin
+  fQSOTakes := False;
+  fDetailsBaseH := pgDetails.Height;   //lfm value, matches C_STAT_BASE_CLIENT
   //EnableOnlineLogSupport(True) deletes log_changes/upload_status: it stops a running upload through these first
   UploadStopHook   := @HoldUploadsForReset;
   UploadResumeHook := @ResumeUploadsAfterHold;
@@ -4391,7 +4431,7 @@ begin
     frmSCP.mSCP.Clear;
     exit
   end;
-  if (not (fViewQSO or fEditQSO or cbOffline.Checked or lblQSOTakes.Visible)) then
+  if (not (fViewQSO or fEditQSO or cbOffline.Checked or fQSOTakes)) then
   begin
     SetDateTime();
     ShowDXCCInfo
@@ -4521,7 +4561,7 @@ end;
 
 procedure TfrmNewQSO.edtMyRSTEnter(Sender: TObject);
 begin
-  if not (fViewQSO or fEditQSO or cbOffline.Checked or (edtCall.Text='') or lblQSOTakes.Visible ) then
+  if not (fViewQSO or fEditQSO or cbOffline.Checked or (edtCall.Text='') or fQSOTakes ) then
   begin
     SetDateTime(False);
     tmrStart.Enabled := True;
@@ -6474,6 +6514,7 @@ begin
     if ModalResult = mrOK then
     begin
       dmUtils.LoadFontSettings(frmNewQSO);
+      AdjustDetailsLayout;
       if frmMain.Showing then
         dmUtils.LoadFontSettings(frmMain);
       if frmTRXControl.Showing then
@@ -6586,7 +6627,7 @@ begin
   if cbOffline.Checked then
   begin
     pnlOffline.Color := clRed;
-    lblQSOTakes.Visible := not cbOffline.Checked;
+    HideQSOTakes;
   end
   else begin
     SetDateTime();
@@ -6702,7 +6743,7 @@ begin
     SearchQRZ := cqrini.ReadBool('NewQSO','AutoSearch',False)
   end;
   {
-  if (not (fViewQSO or fEditQSO or cbOffline.Checked or lblQSOTakes.Visible)) or
+  if (not (fViewQSO or fEditQSO or cbOffline.Checked or fQSOTakes)) or
      ((fEditQSO or fViewQSO) and (old_call <> edtCall.Text))  then
   begin
     if not fEditQSO then
