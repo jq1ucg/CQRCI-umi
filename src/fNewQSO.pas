@@ -826,6 +826,9 @@ type
     //True when the last btnSaveClick passed all checks and stored the QSO; read by the Contest window, which must not
     //advance its serial number or clear its fields when the save was refused
     LastSaveOk : Boolean;
+    //True: btnSaveClick only runs its checks (dialogs included), sets LastSaveOk and stores nothing. The Contest
+    //window uses it so that the F4 message is not sent for a QSO that will not be saved
+    SaveCheckOnly : Boolean;
     procedure SetEditLabel;
     procedure UnsetEditLabel;
     procedure SetSplit(s : String);
@@ -3481,6 +3484,8 @@ begin
   end;
 
   LastSaveOk := True;   //every check passed: the QSO is stored below (an exception there leaves the caller anyway)
+  if SaveCheckOnly then
+    exit;
 
   // 【最適化】メモ欄が読み込み時から変更されていなければDB問い合わせ(SELECT+トランザクション)を省略
   if mComment.Text <> FLoadedComment then

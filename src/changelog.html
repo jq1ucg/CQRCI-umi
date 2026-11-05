@@ -12,6 +12,10 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzze</li><ul>
+    <li>Online log:Club Log (old interface, realtime.php): when delete.php answers "QSO Details Not Matched" (Club Log does not have the old QSO), the QSO is taken as already deleted and the upload goes on. Before, the run stopped there and every later run stopped at the same change.</li>
+    <li>Contest:with S&amp;P off, the QSO is checked (call, mode, frequency, date, time, zones) before the F4 message is sent: a refused Save no longer sends F4, and the Save after the correction sends it once.</li>
+    </ul>
     <li>(143)zzzd</li><ul>
     <li>New QSO:the QSO duration is now shown as "QSO hh:mm:ss" in its own row between Offline and POTA. Since the SOTA row (build 59) the old "QSO takes: ..hr ..min ..sec" text was drawn on top of the SOTA button and field.</li>
     <li>New QSO:the DXCC / call statistic tabs are at most 5 grid rows high (header, PHO, CW, DIGI and one spare row), so less empty white space is shown with small grid rows. The window height does not change; the tabs keep their old height in satellite mode.</li>

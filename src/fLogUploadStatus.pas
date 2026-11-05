@@ -84,6 +84,7 @@ type
     function GetLogName : String;
     function ShouldIgnore(whereto:TWhereToUpload;mask:integer):boolean;
     function IgnoredText(const Call : String) : String;
+    function ClNotMatched(const Resp : String) : Boolean;
     procedure RemoveQrzLogId(id:string);
     procedure AddQrzLogId(cqr_id,qrz_id:string);
     procedure ToMainThread(Message,Update : String);
@@ -245,6 +246,12 @@ end;
 
 { status window line of a change that is not sent because of Preferences > Online log upload > <log> > "Ignore"
   (log_changes.ignorelog; set for QSO edits, QSL and LoTW/eQSL changes) }
+function TUploadThread.ClNotMatched(const Resp : String) : Boolean;
+begin
+  //old Club Log interface (delete.php): "QSO Details Not Matched" (HTTP 200 or 404, maybe with a line end)
+  Result := (WhereToUpload = upClubLog) and (Pos('qso details not matched',LowerCase(Resp)) > 0)
+end;
+
 function TUploadThread.IgnoredText(const Call : String) : String;
 var
   key, kinds : String;
@@ -297,6 +304,7 @@ var
   Command    : String;
   UpSuccess  : Boolean = False;
   ErrorCode  : Integer = 0;
+  NotMatched : Boolean = False;
   qrzLogId   : String = '';
   cqrlogId   : String = '';
   AlreadyDel : Boolean = False;
@@ -528,7 +536,16 @@ begin
 
                               if UpSuccess then
                                   begin
+                                    NotMatched := ClNotMatched(Response);   //raw answer, before it is translated
                                     Response := dmLogUpload.GetResultMessage(WhereToUpload,Response,ResultCode,ErrorCode);
+                                    if NotMatched then
+                                    begin
+                                      //Club Log has no QSO with the old call/date/time/band: nothing to delete. Before,
+                                      //the run stopped here and the same change stopped every later run
+                                      ToMainThread(dmLogUpload.Q.FieldByName('old_callsign').AsString+': Club Log has '+
+                                                   'no QSO with the original data (not matched) - taken as already deleted','');
+                                      ErrorCode := 0
+                                    end;
                                     if (ErrorCode = 1) then
                                         begin
                                           ToMainThread('Could not delete original QSO data!','');
@@ -594,7 +611,16 @@ begin
        //parsing responses is a big mess. Online logs should provide clear list of all possible errorcodes
        //I guess this does not work in real life if errors happen
 
+        NotMatched := UpSuccess and (Command = 'DELETE') and ClNotMatched(Response);   //raw answer
         Response := dmLogUpload.GetResultMessage(WhereToUpload,Response,ResultCode,ErrorCode);
+        if NotMatched then
+        begin
+          //the QSO is not (any more) at Club Log: the delete is done, go on with the queue
+          ToMainThread(dmLogUpload.Q.FieldByName('old_callsign').AsString+': Club Log has no such QSO (not matched) - '+
+                       'taken as already deleted','');
+          ErrorCode := 0;
+          Response  := 'OK'
+        end;
 
         if UpSuccess then  //UpSucces means connect to HTTP server was ok
           begin
