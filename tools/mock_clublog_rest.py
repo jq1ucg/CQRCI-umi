@@ -26,8 +26,9 @@
   More controls (all optional, old behaviour when missing):
     single_mode   text200 (200 + HTML) | empty200 | json400 (400 + Club Log JSON error) | html400
     batch_mode    also whole422 | whole400 (the batch request refused as a whole) | text200
-    del_mode      also whole422 | whole400 | text200 | empty200 (POST /qso/deletions)
-    delete_mode   text200 | html404 | json404other (DELETE /qso/<id>)
+    del_mode      also whole422 | whole400 | text200 | empty200 | nginx405 (POST /qso/deletions)
+    delete_mode   text200 | html404 | json404other | nginx405 (DELETE /qso/<id>; nginx405 = what the real
+                  clublog.org answered on 2026-11-05)
     srv_retry_after  raw Retry-After header value sent with the 503 of token cl_srv (seconds or HTTP-date)
     delay         milliseconds to wait before every answer (response timeout tests)
   Second argument 'noreply2': HTTP/1.1, answers the first request of a connection, then reads the second one
@@ -50,6 +51,8 @@ def ctlread(name, default=''):
     except Exception:
         return default
 
+
+NGINX405 = '<html>\r\n<head><title>405 Not Allowed</title></head>\r\n<body>\r\n<center><h1>405 Not Allowed</h1></center>\r\n<hr><center>nginx</center>\r\n</body>\r\n</html>\r\n'
 
 SEEN = {}
 NEXT = [1000]
@@ -128,6 +131,8 @@ class H(BaseHTTPRequestHandler):
                 return self.reply(404, {'message': 'not found'})
             qid = self.path[len('/api/v1/qso/'):]
             dm = ctlread('delete_mode')
+            if dm == 'nginx405':
+                return self.reply(405, NGINX405)
             if dm == 'text200':
                 return self.reply(200, '<html><body>Welcome</body></html>')
             if dm == 'html404':
@@ -146,6 +151,8 @@ class H(BaseHTTPRequestHandler):
             if not 1 <= len(ids) <= 100:
                 return self.reply(422, {'message': 'between 1 and 100 qsoids'})
             mode = ctlread('del_mode', 'results')
+            if mode == 'nginx405':
+                return self.reply(405, NGINX405)
             if mode in ('whole422', 'whole400'):
                 return self.reply(int(mode[5:]), {'error': {'code': 'invalid_request', 'message': 'qsoids must be integers',
                                                             'details': None}})

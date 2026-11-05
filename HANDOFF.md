@@ -1,10 +1,10 @@
-# 引き継ぎリスト (2026-11-05 / ビルド78 まで main にマージ済み)
+# 引き継ぎリスト (2026-11-05 / ビルド79 まで main にマージ済み)
 
 orangepi5pro (`~/src/CQRCI`) の Claude Code が続きの作業をするための最新の状態です。2 節より下は 2026-11-04 時点の旧版で、経緯として残しています。詳しい記録はリポジトリの `CLAUDE.md`（STATUS SNAPSHOT と各節）にあります。
 
 ## A. 現在の状態
-- `main` = `8ae5204` = ビルド 78 `(143)zzzb`（PR #67）。作業ブランチ `claude/project-thread-jsblrr` も `main` に合わせてあり、マージされていない変更はありません。
-- New QSO のステータスバーに `#78/zzzb Build:78` と出れば最新です。
+- `main` = ビルド 79 `(143)zzzc`（作業ブランチ `claude/project-thread-8gvkqf` を squash マージ）。作業ブランチを `main` に合わせる処理は、AO の「実行せよ」を待っています。
+- New QSO のステータスバーに `#79/zzzc Build:79` と出れば最新です。
 
 ## B. Club Log 関係の PR (#64〜#67) の要点
 - **#64 ビルド 74 `(143)zzx`**: Club Log REST API モード（Preferences > Online log upload > ClubLog の「Use REST API (token)」）。`src/uClubLogRest.pas`。qsoid は log DB の `clublog_qsoid` 表に保存し、削除や呼出符号の変更に使います。
@@ -15,6 +15,17 @@ orangepi5pro (`~/src/CQRCI`) の Claude Code が続きの作業をするため�
   - 記録の失敗はすべての経路で表示します。
   - Preferences の ClubLog に「Verify TLS」(`[OnlineLog] ClRestVerifyTls`、既定 1) を追加しました。
   - レビューの 10 件 (H1〜L5) を修正しました。内容は `CLAUDE.md` の Build 78 の行と `/mnt/project-files/review/build76-77-review.md` にあります。
+
+- **ビルド 79 `(143)zzzc`**:
+  - 本物の clublog.org が REST の `DELETE /api/v1/qso/<qsoid>` に nginx の `405 Not Allowed` を返し、キューが止まって `HIGH unsent:2` が続きました。削除は `POST /qso/deletions {"qsoids":[id]}` で送るように変えました（1 件でも同じ）。
+  - 400/405/410/501 で削除を断られたら、その QSO は「clublog.org で手で削除してください (qsoid n)」と表示して送信を続けます。止まり続けることはありません。
+  - A: モードの変更も、呼出符号・日時・バンドの変更と同じく「旧 QSO を消してから送る」対象にしました。
+  - B: Preferences の Ignore（Edit など）で送らなかった変更は、そのことをはっきり表示します。
+  - D: Mode 欄が空のままでは保存できません（"You must enter a mode!"）。
+  - 軽微 a: qsoid 不明のメッセージに mode を入れました。
+  - 軽微 b: モードのない Band map スポットは、周波数のバンドプランからモードを決めます（LSB/USB は SSB にします）。
+  - 軽微 c: Contest 画面で保存が拒否されたときは、送信番号を進めず、入力も消しません。
+  - AO の編集が送られていなかった原因は、Preferences の ClubLog「Ignore: Edit」にチェックが入っていた (`ignorelog`=8) ことでした。
 
 ### upload_status が空になる問題 (ビルド 76) の背景
 - 送信済みの位置は `upload_status`（サービスごとに 1 行、`id_log_changes`）に記録します。
@@ -57,8 +68,14 @@ git checkout -- cqrlog.res; rm -f cqrlog.reslst   # ビルドで書き換わる�
 - ADIF インポートが失敗しても、インポート画面に「Complete!」と表示されます。見た目だけの問題です。
 - 停止がタイムアウトしたとき（ログ切替や有効化で 35 s を超えた場合）、送信中だった 1 件が次の実行でもう一度送られることがあります。Club Log 側では重複として扱われ、データは失われません。
 
+- 旧経路 (realtime.php) で delete.php が「QSO details not matched」を返すと、その実行は止まり、毎回同じところで止まります。ビルド 79 からはモードだけの変更でもここを通ります。
+- バンドプランの DATA 区間にあるモードなしスポットは `RTTY` になります。PKTUSB のようなリグ側のモード名は使いません。
+- Contest 画面で S&P を外していると、F4（TU）は保存の前に送られます。保存が拒否されても送出済みで、もう一度保存すると F4 がもう一度送られます。
+- スポットからリグへのモード設定: `NewQSOFromSpot` はリグに周波数を kHz で渡したまま `GetModeFromFreq`（MHz を期待）を呼ぶので、リグのモードはスポットに合わせて変わりません。以前からの動作です。
+
 ## F. 未確認の項目
 - 本物の clublog.org での動作（応答の形、keep-alive、TLS、送信間隔の制限）。ここまでの確認はすべてモックです。
+- 本物の clublog.org が `POST /qso/deletions` にどう答えるか（ビルド 79 の削除方法）。404 や HTML が返ると、断念するコードの一覧 (400/405/410/501) に入っていないので、また止まります。
 - ARM 実機 (orangepi5pro) での動作と時間。
 - Wayland（labwc）上での動作。
 

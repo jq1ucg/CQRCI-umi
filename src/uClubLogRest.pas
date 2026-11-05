@@ -99,6 +99,11 @@ function ClRestParseDelete(HttpCode : Integer; const Body : String) : TClRestRes
 function ClRestParseDeletions(HttpCode : Integer; const Body : String; QsoIds : TStrings;
                               out Results : TClRestResults) : Boolean;
 
+{ HTTP codes of a delete request that will never succeed when sent again unchanged (the method or the request
+  is refused: e.g. 405 Not Allowed from the web server in front of the API). The QSO is then left to be deleted
+  by hand instead of stopping every later upload. }
+function ClRestDeleteGiveUp(HttpCode : Integer) : Boolean;
+
 { A qsoid is put into the URL path of DELETE /qso/<qsoid>: only 1..20 digits are accepted }
 function ClRestValidQsoId(const QsoId : String) : Boolean;
 
@@ -519,6 +524,11 @@ begin
     if (Result.Kind = crkOther) and (Result.Message = '') then
       Result.Message := 'Unexpected answer (HTTP ' + IntToStr(HttpCode) + ')'
   end
+end;
+
+function ClRestDeleteGiveUp(HttpCode : Integer) : Boolean;
+begin
+  Result := (HttpCode = 400) or (HttpCode = 405) or (HttpCode = 410) or (HttpCode = 501)
 end;
 
 function ClRestParseDeletions(HttpCode : Integer; const Body : String; QsoIds : TStrings;

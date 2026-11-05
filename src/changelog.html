@@ -12,6 +12,15 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzc</li><ul>
+    <li>Online log:Club Log REST: a QSO is now deleted with POST /qso/deletions (also a single one). The real clublog.org answered the documented DELETE /qso/&lt;qsoid&gt; with "405 Not Allowed", so the edited QSO and every later upload stayed unsent ("HIGH unsent:n") for ever.</li>
+    <li>Online log:Club Log REST: when Club Log refuses a delete request as such (HTTP 400, 405, 410, 501) the upload no longer stops there and retries for ever: the status window says which QSO (with its qsoid) has to be deleted on clublog.org by hand, and the rest is sent.</li>
+    <li>Online log:Club Log (REST and old mode): a changed mode (also from an empty mode) is treated like a changed call/date/time/band: the old QSO is deleted at Club Log before the new data is sent (before, Club Log could keep the old QSO next to the new one).</li>
+    <li>Online log:a change that is not sent because of Preferences &gt; Online log upload &gt; Ignore (Edit, Qsl, Lo/eQ) now says so clearly in the status window, e.g. "ClubLog: edit ignored by Preferences - not sent (... Ignore: Edit)".</li>
+    <li>New QSO:a QSO can no longer be saved with an empty Mode field ("You must enter a mode!"; such a QSO was uploaded without a mode and the empty mode was carried over to the next QSO). Clicking a Band map spot without a mode now sets the mode of the band plan for the spot frequency (Preferences &gt; Bands) instead of keeping the mode of the last saved QSO (e.g. SSB on 7.012 MHz).</li>
+    <li>Contest:when the save is refused (empty call, no mode, wrong frequency/date/time/zone) the sent serial number no longer advances and the call and received fields are kept for correction.</li>
+    <li>Online log:Club Log REST: the message for an unknown old qsoid now also names a changed mode ("... if call, date, time, band or mode changed").</li>
+    </ul>
     <li>(143)zzzb</li><ul>
     <li>Online log:QSOs saved while an old-style upload (HamQTH, HRDLog, UDP log, QRZ.com, Club Log without REST) was running were marked as uploaded without being sent. Now a run only marks the changes it has really processed; the rest is sent with the next run.</li>
     <li>Online log:after a stop that did not finish in time (log switch, switching an online log on in Preferences) every later Club Log REST upload stopped at once with "Upload stopped" until the program was restarted. Fixed: every new run clears the stop request.</li>

@@ -231,7 +231,7 @@ procedure AuditParserTests;
 var
   r : TClRestResult;
   rs : TClRestResults;
-  sl : TStringList;
+  sl, sl0 : TStringList;
   t : TDateTime;
   hd : String;
   k : Integer;
@@ -294,6 +294,22 @@ begin
   Check('13: delete 404 status not_found = done', (r.Kind = crkOk) and (r.Status = 'not_found'));
   r := ClRestParseDelete(404, '{"error":{"code":"NOT_FOUND","message":"No such QSO"}}');
   Check('13: delete 404 error code not_found (any case) = done', (r.Kind = crkOk) and (r.Status = 'not_found'));
+  // build 79: delete codes that are given up (the request itself is refused, e.g. nginx 405)
+  Check('79: give up delete on 405/400/410/501', ClRestDeleteGiveUp(405) and ClRestDeleteGiveUp(400) and
+        ClRestDeleteGiveUp(410) and ClRestDeleteGiveUp(501));
+  Check('79: no give up on 200/404/422/429/5xx/401/403', not (ClRestDeleteGiveUp(200) or ClRestDeleteGiveUp(404) or
+        ClRestDeleteGiveUp(422) or ClRestDeleteGiveUp(429) or ClRestDeleteGiveUp(500) or ClRestDeleteGiveUp(503) or
+        ClRestDeleteGiveUp(401) or ClRestDeleteGiveUp(403)));
+  sl0 := TStringList.Create;
+  try
+    sl0.Add('3277164102');
+    Check('79: deletions 405 html = readable, entry other',
+          ClRestParseDeletions(405, '<html><head><title>405 Not Allowed</title></head></html>', sl0, rs) and
+          (rs[0].Kind = crkOther));
+    Check('79: deletions body for one id', ClRestDeletionsBody(sl0) = '{ "qsoids" : [3277164102] }')
+  finally
+    sl0.Free
+  end;
   // 15: a 400 with Club Log's JSON error is a verdict on this one contact
   Check('15: Club Log error body recognised', ClRestIsClubLogError(C_ERR400));
   Check('15: other bodies are not Club Log errors', (not ClRestIsClubLogError('{"message":"bad"}')) and
@@ -442,6 +458,10 @@ begin
     SetCtl('delete_mode', 'text200');
     ClRestHttp('DELETE', url + '/qso/' + qid, 'cl_good', 'clrtests', '', '', '', '', 5000, '', code, resp, err, ra);
     Check('net 13: DELETE 200 html = other', (code = 200) and (ClRestParseDelete(code, resp).Kind = crkOther));
+    SetCtl('delete_mode', 'nginx405');
+    ClRestHttp('DELETE', url + '/qso/' + qid, 'cl_good', 'clrtests', '', '', '', '', 5000, '', code, resp, err, ra);
+    Check('net 79: mock DELETE nginx405 = 405 html, other, given up', (code = 405) and
+          (ClRestParseDelete(code, resp).Kind = crkOther) and ClRestDeleteGiveUp(code));
     SetCtl('delete_mode', '');
     ClRestHttp('DELETE', url + '/qso/' + qid, 'cl_good', 'clrtests', '', '', '', '', 5000, '', code, resp, err, ra);
     r := ClRestParseDelete(code, resp);

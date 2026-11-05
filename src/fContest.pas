@@ -559,6 +559,15 @@ begin
                              SendFmemory(VK_F4);
   frmNewQSO.btnSave.Click;
   frmNewQSO.cmbRunSp.ItemIndex := 0;   //a QSO saved from New QSO later must not inherit it
+  if not frmNewQSO.LastSaveOk then
+  begin
+    //the save was refused (empty call, no mode, bad frequency/date/time/zone): keep the serial number and what was
+    //typed so the operator can correct it and save again
+    tmrScore.Enabled := True;
+    if edtCall.CanFocus then
+      edtCall.SetFocus;
+    exit
+  end;
   if dmData.DebugLevel >= 1 then
     Writeln('input finale');
   ChkSerialNrUpd(chkNRInc.Checked);
