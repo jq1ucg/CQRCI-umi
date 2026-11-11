@@ -488,6 +488,10 @@ type
     procedure tmrTimeTimer(Sender: TObject);
     procedure ToolButton11MouseUp(Sender: TObject; Button: TMouseButton;
       Shift: TShiftState; X, Y: Integer);
+    procedure ToolButton11MouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure ToolButton11ContextPopup(Sender: TObject; MousePos: TPoint;
+      var Handled: Boolean);
   //  procedure tmrUploadAllTimer(Sender: TObject);
     procedure AsyncPostShowProcessing(Data: PtrInt);
     procedure AsyncCheckAttachment(Data: PtrInt);
@@ -706,11 +710,38 @@ begin
   Writeln(dbgrdMain.SelectedRows.Count);
 end;
 
+{ right click on the Create filter button cancels an active filter. Some LCL/Qt
+  versions do not deliver the right button to OnMouseUp, so the same action is also
+  wired to OnMouseDown and OnContextPopup; the first event that arrives cancels the
+  filter, the others find IsFilter = False and do nothing. }
 procedure TfrmMain.ToolButton11MouseUp(Sender: TObject; Button: TMouseButton;
   Shift: TShiftState; X, Y: Integer);
 begin
+  if dmData.DebugLevel >= 1 then
+    Writeln('ToolButton11MouseUp button:', Ord(Button), ' IsFilter:', dmData.IsFilter);
   if (Button = mbRight) and dmData.IsFilter then
     acCancelFilterExecute(nil)
+end;
+
+procedure TfrmMain.ToolButton11MouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if dmData.DebugLevel >= 1 then
+    Writeln('ToolButton11MouseDown button:', Ord(Button), ' IsFilter:', dmData.IsFilter);
+  if (Button = mbRight) and dmData.IsFilter then
+    acCancelFilterExecute(nil)
+end;
+
+procedure TfrmMain.ToolButton11ContextPopup(Sender: TObject; MousePos: TPoint;
+  var Handled: Boolean);
+begin
+  if dmData.DebugLevel >= 1 then
+    Writeln('ToolButton11ContextPopup IsFilter:', dmData.IsFilter);
+  if dmData.IsFilter then
+  begin
+    acCancelFilterExecute(nil);
+    Handled := True
+  end
 end;
 
 procedure TfrmMain.tmrTimeTimer(Sender: TObject);

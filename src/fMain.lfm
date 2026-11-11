@@ -15366,6 +15366,8 @@ object frmMain: TfrmMain
       Left = 217
       Top = 2
       Action = acCreateFilter
+      OnContextPopup = ToolButton11ContextPopup
+      OnMouseDown = ToolButton11MouseDown
       OnMouseUp = ToolButton11MouseUp
       ParentShowHint = False
       ShowHint = True
