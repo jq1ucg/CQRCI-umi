@@ -15366,6 +15366,7 @@ object frmMain: TfrmMain
       Left = 217
       Top = 2
       Action = acCreateFilter
+      OnMouseUp = ToolButton11MouseUp
       ParentShowHint = False
       ShowHint = True
     end
@@ -17343,6 +17344,11 @@ object frmMain: TfrmMain
       ImageIndex = 21
       Visible = False
       OnClick = mnueQSLViewClick
+    end
+    object mnuAllQsos: TMenuItem
+      Caption = 'Find all qsos with'
+      Visible = False
+      OnClick = mnuAllQsosClick
     end
   end
   object imgMain1: TImageList
