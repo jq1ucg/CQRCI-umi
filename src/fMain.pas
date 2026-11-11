@@ -167,6 +167,7 @@ type
     mnuLoadFilter: TMenuItem;
     MenuItem89: TMenuItem;
     mnueQSLView: TMenuItem;
+    mnuAllQsos: TMenuItem;
     MenuItem11: TMenuItem;
     MenuItem12: TMenuItem;
     MenuItem13: TMenuItem;
@@ -427,6 +428,7 @@ type
     procedure MenuItem10Click(Sender: TObject);
     procedure MenuItem15Click(Sender: TObject);
     procedure mnueQSLViewClick(Sender: TObject);
+    procedure mnuAllQsosClick(Sender: TObject);
     procedure mnuIK3AQRClick(Sender: TObject);
     procedure mnuHelpIndexClick(Sender: TObject);
     procedure mnuIOTAStatClick(Sender: TObject);
@@ -484,6 +486,8 @@ type
     procedure mnuSMDClick(Sender: TObject);
     procedure pnlButtonsClick(Sender: TObject);
     procedure tmrTimeTimer(Sender: TObject);
+    procedure ToolButton11MouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
   //  procedure tmrUploadAllTimer(Sender: TObject);
     procedure AsyncPostShowProcessing(Data: PtrInt);
     procedure AsyncCheckAttachment(Data: PtrInt);
@@ -496,6 +500,7 @@ type
     FLastColorRow  : Integer;
     FLastColorApply: Boolean;
     procedure ChechkSelRecords;
+    function GetRefCall(call: String): String;  // main callsign of XX/call/YY
     procedure QueuePostShowProcessing;
     { private declarations }
   public
@@ -527,7 +532,7 @@ uses fNewQSO, fPreferences, dUtils, dData, dDXCC, dDXCluster, fMarkQSL, fDXCCSta
   fImportLoTWWeb, fLoTWExport, fGroupEdit, fCustomStat, fSQLConsole, fCallAttachment,
   fEditDetails, fQSLViewer, uMyIni, fRebuildMembStat, fAbout, fBigSquareStat,
   feQSLUpload, feQSLDownload, fSOTAExport, fEDIExport, fCabrilloExport, fRotControl,
-  fLogUploadStatus, fExportPref,uVersion, fCountyStat;
+  fLogUploadStatus, fExportPref,uVersion, fCountyStat, fMonWsjtx;
 
 procedure TfrmMain.ReloadGrid;
 begin
@@ -699,6 +704,13 @@ end;
 procedure TfrmMain.pnlButtonsClick(Sender: TObject);
 begin
   Writeln(dbgrdMain.SelectedRows.Count);
+end;
+
+procedure TfrmMain.ToolButton11MouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  if (Button = mbRight) and dmData.IsFilter then
+    acCancelFilterExecute(nil)
 end;
 
 procedure TfrmMain.tmrTimeTimer(Sender: TObject);
@@ -920,6 +932,10 @@ procedure TfrmMain.popWebSearchPopup(Sender: TObject);
 begin
     mnueQSLView.Visible :=  ((pos('E',dmData.qCQRLOG.FieldByName('eqsl_qsl_rcvd').AsString)>0)
                              and (dbgrdMain.SelectedRows.Count = 1));
+    mnuAllQsos.Visible  :=  ((dmData.qCQRLOG.FieldByName('callsign').AsString<>'')
+                             and (dbgrdMain.SelectedRows.Count = 1));
+    if mnuAllQsos.Visible then
+      mnuAllQsos.Caption := 'Find all qsos with  '+GetRefCall(dmData.qCQRLOG.FieldByName('callsign').AsString);
     if dmData.DebugLevel>=1 then writeln( dbgrdMain.SelectedRows.Count,' ',
                                          dmData.qCQRLOG.FieldByName('callsign').AsString,' ',
                                          dmData.qCQRLOG.FieldByName('eqsl_qsl_rcvd').AsString );
@@ -1501,6 +1517,20 @@ if dmData.DebugLevel>=1 then
            writeln(idlist);
   acExADIFExecute(nil);
   idlist:='';
+end;
+
+procedure TfrmMain.mnuAllQsosClick(Sender: TObject);
+begin
+  with TfrmSearch.Create(self) do
+  try
+    edtText.Text := GetRefCall(dmData.qCQRLOG.FieldByName('callsign').AsString);
+    chkInclude.Checked := True;
+    cmbSearch.ItemIndex := 1;
+    ex := True;
+    ShowModal
+  finally
+    Free
+  end
 end;
 
 procedure TfrmMain.mnueQSLViewClick(Sender: TObject);
@@ -3104,6 +3134,24 @@ end;
 procedure TfrmMain.acUploadToQrzLogExecute(Sender: TObject);
 begin
   frmLogUploadStatus.UploadDataToQrzLog
+end;
+
+function TfrmMain.GetRefCall(call: String): String;
+var
+  A : Array of String;
+  f : Integer;
+begin
+  Result := call;
+  if Pos('/', call) > 0 then
+  begin
+    A := SplitString(call, '/');
+    for f := Low(A) to High(A) do
+      if TfrmMonWsjtx.isItACall(A[f]) then
+      begin
+        Result := A[f];
+        break
+      end
+  end
 end;
 
 initialization

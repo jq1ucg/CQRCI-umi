@@ -154,7 +154,6 @@ type
     procedure decodetest(i: boolean);
     procedure PrintCall(Pcall: string;PCB:Boolean=false);  // prints colored call
     procedure PrintLoc(PLoc, tTa, mT: string;PCB:Boolean=false);  // prints colored loc
-    function isItACall(Call: string): boolean;
     procedure SendQsoInit(reply: string);
     procedure TryCallAlert(S: string);
     procedure TryAlerts;
@@ -191,6 +190,7 @@ type
     procedure BufDebug(MyHeader,MyBuf:string);
     function HexStrToStr(const HexStr: string): string;
     function StrToHexStr(const S: string): string;
+    class function isItACall(Call: string): boolean;  // pure function, also callable without the form (frmMonWsjtx may be nil)
     { public declarations }
   end;
 
@@ -2000,7 +2000,7 @@ Begin
          else AddColorStr(L2, wkdnever,5,sgMonitor.rowCount-1);
        end;
 end;
-function TfrmMonWsjtx.isItACall(Call: string): boolean;
+class function TfrmMonWsjtx.isItACall(Call: string): boolean;
 
 var
   i      : integer;
