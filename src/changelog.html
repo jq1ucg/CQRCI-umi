@@ -12,6 +12,19 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzk</li><ul>
+    <li>Program:closing New QSO always ends with Application.Terminate even when an exception is raised while the windows and the database are closed (the exception text is written to the console). A process that stayed alive after its windows were gone was seen once; it could not be reproduced afterwards.</li>
+    </ul>
+    <li>(143)zzzj</li><ul>
+    <li>QSOList:Group edit:Fix: show all profiles in the selection list, hidden ones too (upstream b3f5e38).</li>
+    </ul>
+    <li>(143)zzzi</li><ul>
+    <li>Program:the version text (Ver. CI_(143)... #85/zzzi Build:85) is shown in the title bar of the New QSO and QSO list windows instead of their status bars.</li>
+    <li>Program:the New QSO and QSO list windows get their saved size again 1.5 s after the start, when layout code or the window system changed it while the window came up (window size kept over a restart).</li>
+    </ul>
+    <li>(143)zzzh</li><ul>
+    <li>QSOList:right click on the Create filter tool button now cancels an active filter also on LCL/Qt versions that do not deliver the right button to the button's mouse-up event (the click is taken from mouse-down and context-popup too). With --debug=1 the handlers print ToolButton11... lines.</li>
+    </ul>
     <li>(143)zzzg</li><ul>
     <li>QSOList:right click on a QSO (when the record is selected) has a new item "Find all qsos with CALL": it searches the log with Include for the callsign; for XX/call/YY the main call is used (upstream f2e79bf, c4efc89).</li>
     <li>QSOList:right click on the Create filter tool button cancels an active filter (upstream 603f73f).</li>
