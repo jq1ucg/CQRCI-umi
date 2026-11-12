@@ -4652,6 +4652,10 @@ end;
 
 procedure TfrmNewQSO.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
+  // Whatever goes wrong while the program is closed, the program must end: with the QSO list window open the
+  // windows were gone but the process stayed alive for ever (Application.Terminate was never reached). An
+  // exception is written to the console and the closing goes on to the Terminate at the end.
+  try
   btnCancel.Caption:=' Closing... ';
   btnCancel.Font.Color:=clRed;
   btnCancel.Font.Style:=[fsBold];
@@ -4693,6 +4697,12 @@ begin
   Application.ProcessMessages;
   dmData.CloseDatabases;
   Application.ProcessMessages;
+  except
+    on E : Exception do
+      Writeln('Closing: ', E.ClassName, ': ', E.Message)
+  end;
+  if CloseAction <> TCloseAction(caNone) then   // (caNone alone is the db unit's enum here)
+    Application.Terminate
 end;
 
 procedure TfrmNewQSO.cmbIOTAChange(Sender: TObject);
