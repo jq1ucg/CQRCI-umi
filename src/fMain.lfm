@@ -17352,6 +17352,11 @@ object frmMain: TfrmMain
       Visible = False
       OnClick = mnuAllQsosClick
     end
+    object mnuPopCancelFilter: TMenuItem
+      Caption = 'Cancel filter'
+      Visible = False
+      OnClick = mnuPopCancelFilterClick
+    end
   end
   object imgMain1: TImageList
     Left = 680

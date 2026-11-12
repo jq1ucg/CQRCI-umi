@@ -168,6 +168,7 @@ type
     MenuItem89: TMenuItem;
     mnueQSLView: TMenuItem;
     mnuAllQsos: TMenuItem;
+    mnuPopCancelFilter: TMenuItem;
     MenuItem11: TMenuItem;
     MenuItem12: TMenuItem;
     MenuItem13: TMenuItem;
@@ -429,6 +430,7 @@ type
     procedure MenuItem15Click(Sender: TObject);
     procedure mnueQSLViewClick(Sender: TObject);
     procedure mnuAllQsosClick(Sender: TObject);
+    procedure mnuPopCancelFilterClick(Sender: TObject);
     procedure mnuIK3AQRClick(Sender: TObject);
     procedure mnuHelpIndexClick(Sender: TObject);
     procedure mnuIOTAStatClick(Sender: TObject);
@@ -963,6 +965,9 @@ procedure TfrmMain.popWebSearchPopup(Sender: TObject);
 begin
     mnueQSLView.Visible :=  ((pos('E',dmData.qCQRLOG.FieldByName('eqsl_qsl_rcvd').AsString)>0)
                              and (dbgrdMain.SelectedRows.Count = 1));
+    // right click menu item to cancel an active filter or search (the right click on the Create filter button
+    // does not reach the program on every LCL/Qt version)
+    mnuPopCancelFilter.Visible := dmData.IsFilter or dmData.IsSFilter;
     mnuAllQsos.Visible  :=  ((dmData.qCQRLOG.FieldByName('callsign').AsString<>'')
                              and (dbgrdMain.SelectedRows.Count = 1));
     if mnuAllQsos.Visible then
@@ -1548,6 +1553,11 @@ if dmData.DebugLevel>=1 then
            writeln(idlist);
   acExADIFExecute(nil);
   idlist:='';
+end;
+
+procedure TfrmMain.mnuPopCancelFilterClick(Sender: TObject);
+begin
+  acCancelFilterExecute(nil)
 end;
 
 procedure TfrmMain.mnuAllQsosClick(Sender: TObject);
