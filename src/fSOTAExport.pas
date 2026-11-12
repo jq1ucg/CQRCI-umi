@@ -70,7 +70,7 @@ begin
     rbSotaLog.Checked := cqrini.ReadBool('SotaExport','FromLog',True);
     rbSotaEdt.Checked := not cqrini.ReadBool('SotaExport','FromLog',True)
   end;
-  cmbSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbSota',0);
+  cmbSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbSota',3);
   edtCallsign.Text  := cqrini.ReadString('SotaExport','Callsign',
                        cqrini.ReadString('Station','Call',''));
   if edtFileName.Text='' then
@@ -82,7 +82,7 @@ begin
   edtNotes.Text        := cqrini.ReadString('SotaExport','NoteText','');
 
   chkHisSota.Checked   := cqrini.ReadBool('SotaExport','ExportHisSummit',False);
-  cmbHisSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbHisSota',0)
+  cmbHisSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbHisSota',1)
 end;
 
 procedure TfrmSOTAExport.SaveSettings;
@@ -174,7 +174,8 @@ begin
         case cmbSota.ItemIndex of
           0 : sota := dmData.Q.FieldByName('award').AsString;
           1 : sota := dmData.Q.FieldByName('remarks').AsString;
-          2 : sota := dmData.Q.FieldByName('qth').AsString
+          2 : sota := dmData.Q.FieldByName('qth').AsString;
+          3 : sota := dmData.Q.FieldByName('sota').AsString
         end //case
       end
       else
@@ -192,8 +193,10 @@ begin
            1 : HisSota := dmData.Q.FieldByName('remarks').AsString;
            2 : HisSota := dmData.Q.FieldByName('qth').AsString;
            3 : HisSota := dmData.Q.FieldByName('sota').AsString   // the SOTA column of New QSO (his summit)
-         end //case
+         end; //case
+        HisSota := StringReplace(HisSota,',',' ',[rfReplaceAll]) //a comma would shift the CSV columns
       end;
+      sota := StringReplace(sota,',',' ',[rfReplaceAll]);
 
       Writeln(f,
               'V2,',
