@@ -1612,8 +1612,10 @@ begin
   // panels: 0 Loc, 1 Ref. call, 2 Operator, 3 CL LiveStream (round frame), 4 WPM (plain text), 5 Version, 6 TRX status
   sbNewQSO.Panels[3].Width := 170;
   sbNewQSO.Panels[4].Width :=  80;
-  sbNewQSO.Panels[5].Text  := 'Ver. '+ dmData.VersionString + ' ' + BuildTag;
-  sbNewQSO.Panels[5].Width := 290;
+  // the version is shown in the window title bar now (dmUtils.GetNewQSOCaption); the panel is kept as a hidden
+  // spacer so that the panel index of the TRX status (6) does not change
+  sbNewQSO.Panels[5].Text  := '';
+  sbNewQSO.Panels[5].Width := 0;
 
   dmUtils.LoadWindowPos(Self);
   // The SOTA row (build 59) made the form 26 px taller. A window height saved by an older build is restored as it was
@@ -1624,6 +1626,7 @@ begin
       Height := Height + 26;
     cqrini.WriteBool('NewQSO','SotaRowHeight',True)
   end;
+  dmUtils.HoldStartSize(Self);
 
   UseSpaceBar := cqrini.ReadBool('NewQSO','UseSpaceBar',False);
   dbgrdQSOBefore.Visible := cqrini.ReadBool('NewQSO','ShowGrd',True);

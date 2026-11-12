@@ -2704,7 +2704,9 @@ begin
     lblSumDist.Caption := '';
     lblLongest.Caption := '';
 
-    sbMain.Panels[1].Text := 'Ver. ' + dmData.VersionString;
+    // the version is shown in the window title bar now (dmUtils.GetNewQSOCaption)
+    sbMain.Panels[1].Text := '';
+    sbMain.Panels[1].Width := 0;
     tmrTime.Enabled := True;
 
     // INIファイルの読み出しを一箇所に集約しキャッシュ化（ディスクI/Oの高速化）
@@ -2736,6 +2738,7 @@ begin
     ShowFields;
 
     dmUtils.LoadWindowPos(Self);
+    dmUtils.HoldStartSize(Self);
 
     CheckAttachment;
     mnuShowButtons.Checked := bShowBtn;

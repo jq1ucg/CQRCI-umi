@@ -336,6 +336,7 @@ type
         procedure LoadListOfFiles(Path, Mask : String; ListOfFiles : TStringList);
         procedure LoadRigsToComboBox(CurrentRigId : String; RigCtlBinaryPath : String; RigComboBox : TComboBox);
         procedure LoadWindowPos(a: TForm);
+        procedure HoldStartSize(a: TForm);   // call right after LoadWindowPos: re-applies that size once the window has settled
         procedure ModeFromCqr(CqrMode:String;ExportType:integer;dbg:Boolean;var Mode,Submode:String);
         procedure ModifyWAZITU(var waz, itu: string);
         procedure ModifyXplanetBeam(lat1,lon1,la,lo:currency);
@@ -379,7 +380,7 @@ implementation
   {$R *.lfm}
 
 { TdmUtils }
-uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster;
+uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster, ExtCtrls;
 
 var
   // what the DXCC statistic grid of New QSO was last built from (see TdmUtils.ShowStatistic)
@@ -3899,6 +3900,49 @@ begin
   end;
 end;
 
+{ Window size kept over a restart: LoadWindowPos sets the saved size before the window is shown, but layout code
+  (AutoSize panels, constraints) or the window system can change it again while the window comes up.
+  HoldStartSize remembers the size right after LoadWindowPos and sets it again 1.5 s later when it differs. }
+type
+  THoldSize = class
+    Frm  : TForm;
+    W, H : Integer;
+    Tmr  : TTimer;
+    procedure Apply(Sender: TObject);
+  end;
+
+procedure THoldSize.Apply(Sender: TObject);
+begin
+  Tmr.Enabled := False;
+  try
+    if (Frm <> nil) and (Frm.WindowState = wsNormal) and ((Frm.Width <> W) or (Frm.Height <> H)) then
+    begin
+      if dmUtils.LocalDbg then
+        Writeln('Window size ',Frm.Name,' was ',Frm.Width,'x',Frm.Height,' after start, set again to ',W,'x',H);
+      Frm.SetBounds(Frm.Left, Frm.Top, W, H)
+    end
+  finally
+    Tmr.Free;
+    Free
+  end
+end;
+
+procedure TdmUtils.HoldStartSize(a: TForm);
+var
+  h : THoldSize;
+begin
+  if (a = nil) or (a.BorderStyle = bsDialog) or (a.WindowState <> wsNormal) then
+    exit;
+  h := THoldSize.Create;
+  h.Frm := a;
+  h.W   := a.Width;
+  h.H   := a.Height;
+  h.Tmr := TTimer.Create(nil);
+  h.Tmr.Interval := 1500;
+  h.Tmr.OnTimer  := @h.Apply;
+  h.Tmr.Enabled  := True
+end;
+
 function TdmUtils.GetCallForAttach(call: string): string;
 begin
   Result := LowerCase(StringReplace(call, '/', '_', [rfReplaceAll, rfIgnoreCase]));
@@ -4383,6 +4427,8 @@ begin
   Result := capt + ' (log:';
   if dmData.LogName <> '' then logname:=dmData.LogName;
   	Result := Result + logname+ ') Cqrlog_Improved for Linux' ;
+  // the version is shown in the title bar (it used to be in the status bar of New QSO and of the QSO list)
+  Result := Result + '  Ver. ' + dmData.VersionString + ' ' + BuildTag;
 end;
 
 procedure TdmUtils.FillBandCombo(cmb: TComboBox);
