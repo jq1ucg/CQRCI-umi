@@ -88,6 +88,9 @@ begin
   cmbSearch.Items.Add('Callsign');
   cmbSearch.Items.Add('Name');
   cmbSearch.Items.Add('QTH');
+  cmbSearch.Items.Add('POTA');
+  cmbSearch.Items.Add('SOTA');
+  cmbSearch.Items.Add('Remarks');
 end;
 
 procedure TfrmSearch.btnSearchClick(Sender: TObject);
@@ -101,6 +104,32 @@ Begin
   frmMain.acCancelFilterExecute(nil);
   sql:='';
   Close;
+end;
+
+procedure FieldSearch(const fld: String);
+begin
+  if dmData.IsFilter and (not dmData.IsSFilter) then
+  begin
+    if dmData.QueryLocate(dmData.qCQRLOG,fld,edtText.Text,False,not chkInclude.Checked) then
+    begin
+      frmMain.sbMain.Panels[2].Text := 'FSearch is ACTIVE!';
+      Close;
+      exit
+    end
+    else
+      NoneFound
+  end
+  else begin
+    if chkInclude.Checked then
+     if ((pos('%',edtText.Text)>0) or (pos('_',edtText.Text)>0)) then
+       sql := sql + ' where ' + fld + ' like '+ QuotedSqlStr(edtText.Text)
+     else
+       sql := sql + ' where (' + fld + ' like ' + QuotedSqlLikeStr('%' + edtText.Text + '%') + ')'
+    else
+      sql := sql + ' where ' + fld + ' = '+ QuotedSqlStr(edtText.Text);
+    if chkSortByDate.Checked then
+      sql := sql + ' order by qsodate'
+  end
 end;
 
 begin
@@ -202,7 +231,10 @@ begin
             if chkSortByDate.Checked then
               sql := sql + ' order by qsodate'
           end
-        end
+        end;
+    4 : FieldSearch('pota');
+    5 : FieldSearch('sota');
+    6 : FieldSearch('remarks')
   end; //case
 
   if sql<>'' then
@@ -248,7 +280,7 @@ end;
 
 procedure TfrmSearch.cmbSearchChange(Sender: TObject);
 begin
-  if cmbSearch.ItemIndex = 1 then
+  if cmbSearch.ItemIndex in [1,4,5] then
     edtText.CharCase := ecUppercase
   else
     edtText.CharCase := ecNormal;

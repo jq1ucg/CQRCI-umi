@@ -15085,7 +15085,7 @@ object frmFilter: TfrmFilter
     end
   end
   object btnOK: TButton
-    AnchorSideLeft.Control = gbIota
+    AnchorSideLeft.Control = gbPota
     AnchorSideTop.Control = btClear
     Left = 652
     Height = 26
@@ -15882,10 +15882,10 @@ object frmFilter: TfrmFilter
     end
   end
   object gbPota: TGroupBox
-    AnchorSideLeft.Control = gbAward
+    AnchorSideLeft.Control = gbIota
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = gbAward
-    Left = 172
+    Left = 652
     Height = 128
     Top = 376
     Width = 154
@@ -15933,9 +15933,9 @@ object frmFilter: TfrmFilter
     end
   end
   object gbSota: TGroupBox
-    AnchorSideLeft.Control = gbIota
+    AnchorSideLeft.Control = gbPota
     AnchorSideLeft.Side = asrBottom
-    AnchorSideTop.Control = gbIota
+    AnchorSideTop.Control = gbAward
     Left = 812
     Height = 128
     Top = 376
@@ -16112,7 +16112,7 @@ object frmFilter: TfrmFilter
     TabOrder = 16
   end
   object gbCounty: TGroupBox
-    AnchorSideLeft.Control = gbPota
+    AnchorSideLeft.Control = gbAward
     AnchorSideLeft.Side = asrBottom
     AnchorSideTop.Control = gbAward
     Left = 172
@@ -16279,7 +16279,7 @@ object frmFilter: TfrmFilter
   end
   object cmbSort: TComboBox
     AnchorSideTop.Control = gbPower
-    AnchorSideRight.Control = gbPota
+    AnchorSideRight.Control = gbCounty
     AnchorSideRight.Side = asrBottom
     Left = 116
     Height = 33
@@ -16313,7 +16313,7 @@ object frmFilter: TfrmFilter
     TabOrder = 24
   end
   object gbPower: TGroupBox
-    AnchorSideLeft.Control = gbCounty
+    AnchorSideLeft.Control = gbQth
     AnchorSideTop.Control = gbAward
     AnchorSideTop.Side = asrBottom
     Left = 332
