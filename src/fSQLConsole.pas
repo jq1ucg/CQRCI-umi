@@ -115,11 +115,13 @@ begin
   except
     on E : exception do
     begin
+      err := True;   // no Commit after a failed statement
       Application.MessageBox(PChar('SQL error:'+E.Message),'Error ...',mb_ok + mb_IconError);
-      dmData.trSQLConsole.Rollback
+      if dmData.trSQLConsole.Active then
+        dmData.trSQLConsole.Rollback
     end
   end;
-  if not err then
+  if (not err) and dmData.trSQLConsole.Active then
     dmData.trSQLConsole.Commit;
   dmData.InvalidateCountCache;   //free SQL: may have changed anything in cqrlog_main
   t := t - now;
