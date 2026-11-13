@@ -16,6 +16,7 @@ type
     Button1 : TButton;
     btnClose : TButton;
     btnExport : TButton;
+    chkChase : TCheckBox;
     chkHisSota : TCheckBox;
     cmbSota : TComboBox;
     cmbHisSota : TComboBox;
@@ -40,6 +41,7 @@ type
     rbSotaLog : TRadioButton;
     procedure btnExportClick(Sender : TObject);
     procedure Button1Click(Sender : TObject);
+    procedure chkChaseChange(Sender : TObject);
     procedure cmbSotaSelect(Sender : TObject);
     procedure edtSotaEnter(Sender : TObject);
     procedure FormClose(Sender : TObject; var CloseAction : TCloseAction);
@@ -82,7 +84,9 @@ begin
   edtNotes.Text        := cqrini.ReadString('SotaExport','NoteText','');
 
   chkHisSota.Checked   := cqrini.ReadBool('SotaExport','ExportHisSummit',False);
-  cmbHisSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbHisSota',1)
+  cmbHisSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbHisSota',1);
+  chkChase.Checked     := cqrini.ReadBool('SotaExport','Chase',True);
+  chkChaseChange(nil)
 end;
 
 procedure TfrmSOTAExport.SaveSettings;
@@ -96,7 +100,8 @@ begin
   cqrini.WriteString('SotaExport','NoteText',edtNotes.Text);
 
   cqrini.WriteBool('SotaExport','ExportHisSummit',chkHisSota.Checked);
-  cqrini.WriteInteger('SotaExport','cmbHisSota',cmbHisSota.ItemIndex)
+  cqrini.WriteInteger('SotaExport','cmbHisSota',cmbHisSota.ItemIndex);
+  cqrini.WriteBool('SotaExport','Chase',chkChase.Checked)
 end;
 
 procedure TfrmSOTAExport.FormClose(Sender : TObject;
@@ -198,6 +203,13 @@ begin
       end;
       sota := StringReplace(sota,',',' ',[rfReplaceAll]);
 
+      if chkChase.Checked then
+      begin
+        // chaser log: my summit stays empty, the activated summit goes to "His summit"
+        HisSota := sota;
+        sota    := ''
+      end;
+
       Writeln(f,
               'V2,',
               edtCallsign.Text+',',  //callsign
@@ -247,6 +259,13 @@ procedure TfrmSOTAExport.Button1Click(Sender : TObject);
 begin
   if dlgSave.Execute then
     edtFileName.Text := dlgSave.FileName
+end;
+
+procedure TfrmSOTAExport.chkChaseChange(Sender : TObject);
+begin
+  // in a chaser log "His summit" always comes from the summit reference
+  chkHisSota.Enabled := not chkChase.Checked;
+  cmbHisSota.Enabled := not chkChase.Checked
 end;
 
 procedure TfrmSOTAExport.cmbSotaSelect(Sender : TObject);

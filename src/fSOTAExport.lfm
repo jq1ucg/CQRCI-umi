@@ -15136,6 +15136,20 @@ object frmSOTAExport: TfrmSOTAExport
       CharCase = ecUppercase
       TabOrder = 0
     end
+    object chkChase: TCheckBox
+      Left = 340
+      Height = 23
+      Top = 14
+      Width = 150
+      Caption = 'Chase'
+      Checked = True
+      Hint = 'ON: chaser log (the summit goes to "His summit"). OFF: activator log.'
+      ParentShowHint = False
+      ShowHint = True
+      State = cbChecked
+      TabOrder = 1
+      OnChange = chkChaseChange
+    end
     object Label6: TLabel
       Left = 7
       Height = 17
