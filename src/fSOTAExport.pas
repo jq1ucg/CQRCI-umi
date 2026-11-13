@@ -6,7 +6,7 @@ interface
 
 uses
   Classes,SysUtils,FileUtil,LResources,Forms,Controls,Graphics,Dialogs,StdCtrls,
-  ComCtrls,ExtCtrls, LCLType, LazFileUtils;
+  ComCtrls,ExtCtrls,EditBtn, LCLType, LazFileUtils;
 
 type
 
@@ -17,6 +17,12 @@ type
     btnClose : TButton;
     btnExport : TButton;
     chkChase : TCheckBox;
+    chkToday : TCheckBox;
+    edtDateFrom : TDateEdit;
+    edtDateTo : TDateEdit;
+    GroupBox4 : TGroupBox;
+    lblDateFrom : TLabel;
+    lblDateTo : TLabel;
     chkHisSota : TCheckBox;
     cmbSota : TComboBox;
     cmbHisSota : TComboBox;
@@ -42,11 +48,15 @@ type
     procedure btnExportClick(Sender : TObject);
     procedure Button1Click(Sender : TObject);
     procedure chkChaseChange(Sender : TObject);
+    procedure chkTodayChange(Sender : TObject);
+    procedure edtDateFromButtonClick(Sender : TObject);
+    procedure edtDateToButtonClick(Sender : TObject);
     procedure cmbSotaSelect(Sender : TObject);
     procedure edtSotaEnter(Sender : TObject);
     procedure FormClose(Sender : TObject; var CloseAction : TCloseAction);
     procedure FormShow(Sender : TObject);
   private
+    NoDate : TDate;   // 0 = empty date field, as in the Filter window
     procedure SaveSettings;
   public
     { public declarations }
@@ -58,7 +68,7 @@ var
 implementation
 {$R *.lfm}
 
-uses dData,dUtils, uMyIni;
+uses dData,dUtils, uMyIni, DateUtils;
 
 { TfrmSOTAExport }
 
@@ -86,7 +96,13 @@ begin
   chkHisSota.Checked   := cqrini.ReadBool('SotaExport','ExportHisSummit',False);
   cmbHisSota.ItemIndex := cqrini.ReadInteger('SotaExport','cmbHisSota',1);
   chkChase.Checked     := cqrini.ReadBool('SotaExport','Chase',True);
-  chkChaseChange(nil)
+  chkChaseChange(nil);
+  edtDateFrom.Date := NoDate;
+  edtDateTo.Date   := NoDate;
+  edtDateFrom.Text := '';
+  edtDateTo.Text   := '';
+  chkToday.Checked := cqrini.ReadBool('SotaExport','Today',False);
+  chkTodayChange(nil)
 end;
 
 procedure TfrmSOTAExport.SaveSettings;
@@ -101,7 +117,8 @@ begin
 
   cqrini.WriteBool('SotaExport','ExportHisSummit',chkHisSota.Checked);
   cqrini.WriteInteger('SotaExport','cmbHisSota',cmbHisSota.ItemIndex);
-  cqrini.WriteBool('SotaExport','Chase',chkChase.Checked)
+  cqrini.WriteBool('SotaExport','Chase',chkChase.Checked);
+  cqrini.WriteBool('SotaExport','Today',chkToday.Checked)
 end;
 
 procedure TfrmSOTAExport.FormClose(Sender : TObject;
@@ -119,6 +136,9 @@ var
   note    : String;
   q       : String;
   HisSota : String='';
+  dFrom   : TDateTime;
+  dTo     : TDateTime;
+  dCond   : String='';
 begin
   SaveSettings;
   if not dmData.IsFilter then
@@ -148,6 +168,26 @@ begin
     edtCallsign.SetFocus;
     exit
   end;
+  if chkToday.Checked then
+  begin
+    dFrom := Trunc(LocalTimeToUniversal(Now));
+    dTo   := dFrom
+  end
+  else begin
+    dFrom := edtDateFrom.Date;
+    dTo   := edtDateTo.Date;
+    if (dFrom <> NoDate) and (dTo = NoDate) then dTo := Trunc(LocalTimeToUniversal(Now));
+    if (dFrom <> NoDate) and (dTo < dFrom) then
+    begin
+      Application.MessageBox('"to" date is earlier than "from" date!','Error ...',mb_OK+mb_IconError);
+      exit
+    end
+  end;
+  if dFrom <> NoDate then
+    dCond := '(qsodate >= '+QuotedSqlStr(dmUtils.MyDateToStr(dFrom))+') AND (qsodate <= '+
+             QuotedSqlStr(dmUtils.MyDateToStr(dTo))+')'
+  else if dTo <> NoDate then
+    dCond := '(qsodate <= '+QuotedSqlStr(dmUtils.MyDateToStr(dTo))+')';
   pbExport.Position := 0;
   lblDone.Visible   := False;
   pbExport.Visible  := True;
@@ -162,6 +202,13 @@ begin
       q := copy(q,1,Pos('order by',LowerCase(q))-1);
     q := q + ' order by qsodate,time_on';
     dmData.Q.SQL.Text := q;
+  end;
+  if dCond <> '' then
+  begin
+    q := dmData.Q.SQL.Text;
+    if Pos('order by qsodate,time_on',LowerCase(q)) > 0 then
+      q := copy(q,1,Pos('order by qsodate,time_on',LowerCase(q))-1);
+    dmData.Q.SQL.Text := 'select * from ('+q+') as t where '+dCond+' order by qsodate,time_on'
   end;
   try try
     AssignFile(f,edtFileName.Text);
@@ -266,6 +313,22 @@ begin
   // in a chaser log "His summit" always comes from the summit reference
   chkHisSota.Enabled := not chkChase.Checked;
   cmbHisSota.Enabled := not chkChase.Checked
+end;
+
+procedure TfrmSOTAExport.chkTodayChange(Sender : TObject);
+begin
+  edtDateFrom.Enabled := not chkToday.Checked;
+  edtDateTo.Enabled   := not chkToday.Checked
+end;
+
+procedure TfrmSOTAExport.edtDateFromButtonClick(Sender : TObject);
+begin
+  edtDateFrom.Date := Now
+end;
+
+procedure TfrmSOTAExport.edtDateToButtonClick(Sender : TObject);
+begin
+  edtDateTo.Date := Now
 end;
 
 procedure TfrmSOTAExport.cmbSotaSelect(Sender : TObject);

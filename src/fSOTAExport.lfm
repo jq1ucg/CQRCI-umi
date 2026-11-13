@@ -1,11 +1,11 @@
 object frmSOTAExport: TfrmSOTAExport
   Left = 631
-  Height = 414
+  Height = 478
   Top = 261
   Width = 516
   BorderStyle = bsDialog
   Caption = 'Export for SOTA website'
-  ClientHeight = 414
+  ClientHeight = 478
   ClientWidth = 516
   Icon.Data = {
     1A4E0700000001000B00989800000100200008750100B6000000909000000100
@@ -15000,7 +15000,7 @@ object frmSOTAExport: TfrmSOTAExport
   object btnClose: TButton
     Left = 433
     Height = 25
-    Top = 368
+    Top = 432
     Width = 75
     Cancel = True
     Caption = 'Close'
@@ -15010,7 +15010,7 @@ object frmSOTAExport: TfrmSOTAExport
   object btnExport: TButton
     Left = 345
     Height = 25
-    Top = 368
+    Top = 432
     Width = 75
     Caption = 'Export'
     TabOrder = 2
@@ -15159,10 +15159,78 @@ object frmSOTAExport: TfrmSOTAExport
       ParentColor = False
     end
   end
+  object GroupBox4: TGroupBox
+    Left = 8
+    Height = 56
+    Top = 256
+    Width = 501
+    Caption = ' Date '
+    ClientHeight = 38
+    ClientWidth = 499
+    TabOrder = 6
+    object lblDateFrom: TLabel
+      Left = 7
+      Height = 17
+      Top = 10
+      Width = 39
+      Caption = 'from:'
+      ParentColor = False
+    end
+    object edtDateFrom: TDateEdit
+      Left = 52
+      Height = 34
+      Top = 3
+      Width = 114
+      CalendarDisplaySettings = [dsShowHeadings, dsShowDayNames]
+      DateOrder = doYMd
+      DateFormat = 'YMD'
+      ButtonWidth = 23
+      NumGlyphs = 1
+      MaxLength = 10
+      TabOrder = 0
+      Text = '    .  .  '
+      OnButtonClick = edtDateFromButtonClick
+    end
+    object lblDateTo: TLabel
+      Left = 182
+      Height = 17
+      Top = 10
+      Width = 17
+      Caption = 'to:'
+      ParentColor = False
+    end
+    object edtDateTo: TDateEdit
+      Left = 205
+      Height = 34
+      Top = 3
+      Width = 114
+      CalendarDisplaySettings = [dsShowHeadings, dsShowDayNames]
+      DateOrder = doYMd
+      DateFormat = 'YMD'
+      ButtonWidth = 23
+      NumGlyphs = 1
+      MaxLength = 10
+      TabOrder = 1
+      Text = '    .  .  '
+      OnButtonClick = edtDateToButtonClick
+    end
+    object chkToday: TCheckBox
+      Left = 340
+      Height = 23
+      Top = 8
+      Width = 150
+      Caption = 'TODAY'
+      Hint = 'Export only the QSOs of today (UTC date)'
+      ParentShowHint = False
+      ShowHint = True
+      TabOrder = 2
+      OnChange = chkTodayChange
+    end
+  end
   object GroupBox3: TGroupBox
     Left = 9
     Height = 105
-    Top = 256
+    Top = 320
     Width = 501
     ClientHeight = 103
     ClientWidth = 499
@@ -15196,7 +15264,7 @@ object frmSOTAExport: TfrmSOTAExport
   object pbExport: TProgressBar
     Left = 8
     Height = 20
-    Top = 370
+    Top = 434
     Width = 264
     Step = 1
     TabOrder = 7
@@ -15204,7 +15272,7 @@ object frmSOTAExport: TfrmSOTAExport
   object lblDone: TLabel
     Left = 289
     Height = 17
-    Top = 372
+    Top = 436
     Width = 34
     Caption = 'Done'
     ParentColor = False
