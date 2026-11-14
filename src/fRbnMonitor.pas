@@ -214,6 +214,9 @@ type
     procedure ClearAllCounters;
     procedure ClearCounters;
     procedure ClearDupeList;                                 // slDupeCheck and its FIFO together
+    procedure SetPanel1Text(const s : String);               // status panel 1 text, panel fitted to the free room
+    procedure FitStatusPanels;
+    procedure sbRbnResizeFit(Sender : TObject);
     procedure ParseSpots(spot:String; var InSpot:TRBNSpot);
     procedure SpotChecksAndShow(const tmp:String; var CSpot:TRBNSpot);
     procedure ScheduleReconnect;
@@ -273,6 +276,31 @@ procedure TfrmRbnMonitor.ClearAllCounters;
 Begin
    FSpotCount.total:=0;        //total received from telnet during connection
    ClearCounters;
+end;
+
+//panel 1 holds the reconnect countdown and the server's "Spot rate" line. Its width is the room left between
+//panel 0 (status) and panel 2 ("Fail:"), so the panels never overlap (the three design widths are 385 px, more
+//than the default window width: Qt then drew panel 1's text under "Fail:"). A long text is cut at its panel.
+procedure TfrmRbnMonitor.SetPanel1Text(const s : String);
+begin
+  if sbRbn.Panels.Count < 3 then exit;
+  sbRbn.Panels[1].Text := s;
+  FitStatusPanels
+end;
+
+procedure TfrmRbnMonitor.FitStatusPanels;
+var
+  w : Integer;
+begin
+  if sbRbn.Panels.Count < 3 then exit;
+  w := Max(40, sbRbn.ClientWidth - sbRbn.Panels[0].Width - sbRbn.Panels[2].Width);
+  if sbRbn.Panels[1].Width <> w then
+    sbRbn.Panels[1].Width := w
+end;
+
+procedure TfrmRbnMonitor.sbRbnResizeFit(Sender : TObject);
+begin
+  FitStatusPanels
 end;
 
 //slDupeCheck and the FIFO that remembers its insertion order always go together
@@ -381,7 +409,7 @@ begin
   end;
   FFramer.Clear;
   FLogin.Reset;
-  sbRbn.Panels[1].Text := '';    //"Reconnecting in n s" of the attempt that has just succeeded
+  SetPanel1Text('');    //"Reconnecting in n s" of the attempt that has just succeeded
   tbtnConnect.Action   := acDisconnect;
   sbRbn.Panels[0].Text := 'Connected to RBN';
   ClearAllCounters;
@@ -404,7 +432,7 @@ begin
     exit;
   tbtnConnect.Action := acConnect;
   sbRbn.Panels[0].Text := 'Disconected';
-  sbRbn.Panels[1].Text :=  '';
+  SetPanel1Text('');
   tmrSpotRate.Enabled:=False;
   lblRate.Hint:='';
   lblRate.Caption:= '';
@@ -423,7 +451,7 @@ begin
   d := FReconn.NextDelaySec;
   tmrReconnect.Interval := d * 1000;
   tmrReconnect.Enabled  := True;
-  sbRbn.Panels[1].Text  := 'Reconnecting in ' + IntToStr(d) + ' s'
+  SetPanel1Text('Retry in ' + IntToStr(d) + ' s')   //short: fits the panel also in a narrow window
 end;
 
 procedure TfrmRbnMonitor.tmrReconnectTimer(Sender : TObject);
@@ -431,7 +459,7 @@ begin
   tmrReconnect.Enabled := False;
   if FReconn.Wanted and (not lTelnet.Connected) then
   begin
-    sbRbn.Panels[1].Text := '';
+    SetPanel1Text('');
     acConnectExecute(nil)
   end
 end;
@@ -575,7 +603,7 @@ begin
     if tmp = '' then
       continue;
 
-    if (Pos('RATE', UpperCase(tmp)) > 0) then sbRbn.Panels[1].Text := tmp;
+    if (Pos('RATE', UpperCase(tmp)) > 0) then SetPanel1Text(tmp);
 
     if (Pos('DX DE', UpperCase(tmp)) > 0) then
     begin
@@ -753,7 +781,7 @@ begin
   FReconn.SetWanted(False);   //the user's own disconnect (or the window is closing): no reconnect
   tmrReconnect.Enabled := False;
   if sbRbn.Panels.Count > 1 then
-    sbRbn.Panels[1].Text := '';   //a pending "Reconnecting in n s" is void now
+    SetPanel1Text('');   //a pending "Reconnecting in n s" is void now
   //forced and unconditional: a soft disconnect left the old socket waiting for the server (its late OnDisconnect
   //then hit a newer connection) and a connect still in progress was not cancelled. Disconnect(True) closes and
   //frees the socket at once and fires no OnDisconnect, so the UI is set here.
@@ -839,6 +867,7 @@ end;
 
 procedure TfrmRbnMonitor.FormCreate(Sender: TObject);
 begin
+  sbRbn.OnResize := @sbRbnResizeFit;   //panel 1 always takes the room between the status and "Fail:" panels
   sgRbn.RowCount := 1;
   SetLength(FRows, C_MAX_ROWS + 2);
   FRowHead := 0;
@@ -1046,7 +1075,7 @@ begin
     lTelnet.Disconnect(True);
     tbtnConnect.Action := acConnect;
     sbRbn.Panels[0].Text := 'Disconected';
-    sbRbn.Panels[1].Text := '';
+    SetPanel1Text('');
     lblRate.Hint:='';
     lblRate.Caption:= '';
     lblRate.Repaint;

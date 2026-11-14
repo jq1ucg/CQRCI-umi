@@ -210,7 +210,6 @@ type
     procedure AsyncWarnDupeFrom(Data : PtrInt);
     procedure SetActualReportForModeFromRadio;
     procedure InitInput;
-    procedure ChkSerialNrUpd(IncNr: boolean);
     procedure SetTabOrders;
     procedure TabStopAllOn;
     procedure QspMsg;
@@ -243,6 +242,7 @@ type
   public
     { public declarations }
     ContestReady: Boolean;
+    procedure ChkSerialNrUpd(IncNr: boolean);   //public: New QSO advances the serial after its own contest save
     procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
     function  QsoCountsForStar(const QsoContest : String; QsoDate : TDateTime) : Boolean;  // a just saved/edited QSO makes its slots "worked"?
     procedure RefreshBandMapStars;          // rule/name/date changed: recompute the "*" of the slots already on the map
@@ -420,9 +420,14 @@ begin
       end;
    end;
 
+  //Ctrl+A = "add to band map" only in the Call field; in the other fields it stays "select all" of the edit
+  //(it added the call to the Band map while the operator wanted to select the NR text)
   if ((Shift = [ssCtrl]) and (key = VK_A)) then
   begin
-    frmNewQSO.acAddToBandMap.Execute;
+    if ActiveControl = edtCall then
+      frmNewQSO.acAddToBandMap.Execute
+    else if ActiveControl is TCustomEdit then
+      TCustomEdit(ActiveControl).SelectAll;
     key := 0;
     Exit;
   end;

@@ -3406,6 +3406,7 @@ var
   RxFreq   : Double = 0;
   key      : word = $24; //Home-key
   EditRefreshed : Boolean = False;
+  sentNr   : String;
 begin
   LastSaveOk := False;
   ShowMain := (fEditQSO or fViewQSO) and (not fromNewQSO);
@@ -3417,9 +3418,34 @@ begin
   if fViewQSO then
     exit;
   if edtCall.Text = '' then
+    exit;
+  //Save pressed in New QSO (Return in its Call field) while the Contest window is in use: the Contest window's own
+  //save fills the contest name, exchange, RUN/S&P and the serial number (a save from the Contest window sets
+  //edtContestName before it calls this, so there is no loop). Another call typed only in New QSO is still saved
+  //here, but with the contest name and RUN/S&P of the Contest window.
+  if (not fEditQSO) and (edtContestName.Text = '') and (frmContest <> nil) and frmContest.Showing and
+     (Trim(frmContest.cmbContestName.Text) <> '') then
+  begin
+    if SameText(Trim(frmContest.edtCall.Text), Trim(edtCall.Text)) then
+    begin
+      frmContest.btSave.Click;
+      exit
+    end;
+    edtContestName.Text := frmContest.cmbContestName.Text;
+    if cmbRunSp.ItemIndex = 0 then
+      if frmContest.chkSP.Checked then
+        cmbRunSp.ItemIndex := 2
+      else
+        cmbRunSp.ItemIndex := 1;
+    //save with the contest name set (this block is skipped then), and when the sent serial was the Contest window's
+    //current one, advance it there as its own save does (the next contest QSO must not reuse the number)
+    sentNr := Trim(edtContestSerialSent.Text);   //read before the save: it clears the form
+    btnSave.Click;
+    if LastSaveOk and (sentNr <> '') and (sentNr = Trim(frmContest.edtSTX.Text)) then
+      frmContest.ChkSerialNrUpd(frmContest.chkNRInc.Checked);
     exit
-   else
-     edtCall.Text:=UpperCase(edtCall.Text); //to be sure call is upper case. It should, but managed once save call with low case last letter with fast typing!!
+  end;
+  edtCall.Text:=UpperCase(edtCall.Text); //to be sure call is upper case. It should, but managed once save call with low case last letter with fast typing!!
 
   if edtITU.Text = '' then
     edtITU.Text := '0';

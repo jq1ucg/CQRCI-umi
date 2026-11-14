@@ -12,6 +12,11 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzv</li><ul>
+    <li>Contest:Ctrl+A adds to the Band map only in the Call field; in the other fields it selects the text.</li>
+    <li>NewQSO:Save in New QSO while the Contest window is in use: for the call of the Contest window the Contest window's save runs (contest name, exchange, RUN/S&amp;P, serial number); another call gets at least the contest name and RUN/S&amp;P. Before, such a QSO was stored without a contest name.</li>
+    <li>RBNMonitor:the middle status bar panel (reconnect countdown, now "Retry in n s", and the spot rate line) takes the room between the status and "Fail:" panels and no longer runs under "Fail:", also in a narrow window. A QSO saved in New QSO with another call while the Contest window is in use advances the Contest window's serial number when it used it.</li>
+    </ul>
     <li>(143)zzzu</li><ul>
     <li>BandMap:audit fixes. Access violation at a log switch with the Band map open (or opened and closed before); "delete from band map after QSO" really deletes now (it never matched); web cluster spots are handled on the main thread; saved spots keep their time, LoTW/eQSL flags and are not reloaded after a log switch; a full map replaces the oldest spot; contest stars are applied by content; the worker thread survives an exception; aging colours no longer wrap; no entry with frequency 0.</li>
     <li>Contest:audit fixes. Access violation after a save with "Inc" on and an empty NR field; "Dupe check from" shown and used by the dupe check are the same date (also after loading a contest file); RUN/S&amp;P label also for the JA contests; Shizuoka/Yamaguchi/Mie/QRP status count the selected contest only; settings keys NRString and "own country count" are saved and loaded; Band map stars are recomputed when the window is shown again; a backslash in a contest name no longer breaks the status SQL; "Ignore dupes" clears a red call.</li>
