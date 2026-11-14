@@ -12,6 +12,17 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzu</li><ul>
+    <li>BandMap:audit fixes. Access violation at a log switch with the Band map open (or opened and closed before); "delete from band map after QSO" really deletes now (it never matched); web cluster spots are handled on the main thread; saved spots keep their time, LoTW/eQSL flags and are not reloaded after a log switch; a full map replaces the oldest spot; contest stars are applied by content; the worker thread survives an exception; aging colours no longer wrap; no entry with frequency 0.</li>
+    <li>Contest:audit fixes. Access violation after a save with "Inc" on and an empty NR field; "Dupe check from" shown and used by the dupe check are the same date (also after loading a contest file); RUN/S&amp;P label also for the JA contests; Shizuoka/Yamaguchi/Mie/QRP status count the selected contest only; settings keys NRString and "own country count" are saved and loaded; Band map stars are recomputed when the window is shown again; a backslash in a contest name no longer breaks the status SQL; "Ignore dupes" clears a red call.</li>
+    <li>RBNMonitor:audit fixes. Dupe filter forgets the oldest key (was the alphabetically smallest); one bad spot no longer makes the queue replay on every receive; invalid callsign regexp switches that filter off instead of raising; DX calls with other characters than letters, digits and / are rejected; forced disconnect (no stale socket, a connect in progress is cancelled, also in Grayline); eQSL user search no longer reads past the list; LoTW/eQSL flag cache is cleared at connect.</li>
+    </ul>
+    <li>(143)zzzt</li><ul>
+    <li>DXCluster:a spot without a callsign (empty call field, only a star, or a mode word such as CW taken as the call) is ignored and no longer shown or put into the Band map.</li>
+    </ul>
+    <li>(143)zzzs</li><ul>
+    <li>BandMap:Add to band map (Ctrl+A, the + key, after QSO) with an empty Call field no longer puts a line with only a star and no callsign into the Band map; such lines are also skipped when the saved Band map (bandmap.csv) is loaded.</li>
+    </ul>
     <li>(143)zzzr</li><ul>
     <li>SQL console:after a failed statement the transaction is only rolled back, no Commit is called on it afterwards.</li>
     </ul>

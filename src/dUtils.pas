@@ -6489,7 +6489,7 @@ function TdmUtils.ContestDupeSql(const call, band, mode : String; UseBand, UseMo
 const
   C_PHONE = '''SSB'',''USB'',''LSB'',''FM'',''AM'',''DIGITALVOICE''';
 begin
-  Result := 'select id_cqrlog_main from '+LogTable+' where callsign='+QuotedStr(call);
+  Result := 'select id_cqrlog_main from '+LogTable+' where callsign='+QuotedSqlStr(call);   //a typed backslash must not escape the quote
   if UseBand then
     Result := Result + ' and band='+QuotedStr(band);
   if UseMode then

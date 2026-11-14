@@ -123,6 +123,13 @@ uses dUtils, dData, uMyIni, dDXCluster, fNewQSO, fRotControl;
 
 procedure TfrmGrayline.lConnect(aSocket: TLSocket);
 begin
+  //a connection that completes after the user's Disconnect, the link to the RBN monitor or the closing of the
+  //window is not wanted any more
+  if not FReconn.Wanted then
+  begin
+    lTelnet.Disconnect(True);
+    exit
+  end;
   FFramer.Clear;
   FLogin.Reset;
   rbn_status := 'Connected';
@@ -288,8 +295,8 @@ begin
       tmrReconnect.Enabled := False;
       if Assigned(ltelnet) then
        Begin
-         if lTelnet.Connected then
-            lTelnet.Disconnect(true);   //do not wait for the server to close its side
+         //unconditional: also cancels a connect that is still in progress (safe when there is no socket)
+         lTelnet.Disconnect(true);   //do not wait for the server to close its side
          rbn_status := 'Disconnected';  //OnDisconnect does not come until the server has closed too
        end;
     end
@@ -394,8 +401,7 @@ begin
   FReconn.SetWanted(False);
   tmrReconnect.Enabled := False;
   if Assigned(lTelnet) then
-   if lTelnet.Connected then
-    lTelnet.Disconnect(true);
+    lTelnet.Disconnect(true);   //unconditional: also cancels a connect that is still in progress
   RemoveOldSpots(0);
 end;
 

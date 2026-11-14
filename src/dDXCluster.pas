@@ -1048,7 +1048,10 @@ begin
   try
     Result := False;
     l := 0;
-    r := Length(dmData.eQSLUsers);
+    //High, not Length: with r = Length the index could reach one element past the end of the array
+    r := High(dmData.eQSLUsers);
+    if r < 0 then
+      exit;            //empty list (Result is False, the finally leaves the critical section)
     repeat
       i := (l+r) div 2;
       if call < dmData.eQSLUsers[i] then

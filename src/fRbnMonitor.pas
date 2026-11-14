@@ -140,6 +140,10 @@ type
     FReconn        : TRbnReconnect;    // 5, 10, 20 ... 300 s, never after the user's own disconnect
     tmrReconnect   : TTimer;
     slDupeCheck    : TStringlist;
+    //insertion order of the keys in slDupeCheck (which is sorted): the OLDEST key is evicted, not the smallest one
+    FDupeFifo      : array[0..C_MAX_DUPE_LIST-1] of String;
+    FDupeHead      : Integer;
+    FDupeCnt       : Integer;
     DupeFiltUsed   : boolean;
     DupeResolution : integer;
     WaitMe         : boolean;
@@ -209,6 +213,7 @@ type
     procedure ProcessQueue;       // ★追加：イベント駆動用手続き
     procedure ClearAllCounters;
     procedure ClearCounters;
+    procedure ClearDupeList;                                 // slDupeCheck and its FIFO together
     procedure ParseSpots(spot:String; var InSpot:TRBNSpot);
     procedure SpotChecksAndShow(const tmp:String; var CSpot:TRBNSpot);
     procedure ScheduleReconnect;
@@ -268,6 +273,18 @@ procedure TfrmRbnMonitor.ClearAllCounters;
 Begin
    FSpotCount.total:=0;        //total received from telnet during connection
    ClearCounters;
+end;
+
+//slDupeCheck and the FIFO that remembers its insertion order always go together
+procedure TfrmRbnMonitor.ClearDupeList;
+var
+  i : Integer;
+begin
+  slDupeCheck.Clear;
+  for i := 0 to C_MAX_DUPE_LIST - 1 do
+    FDupeFifo[i] := '';
+  FDupeHead := 0;
+  FDupeCnt  := 0
 end;
 
 procedure TfrmRbnMonitor.ClearCounters;
@@ -356,6 +373,12 @@ end;
 
 procedure TfrmRbnMonitor.lConnect(aSocket: TLSocket);
 begin
+  //a connection that completes after the user's Disconnect or after the window was closed is not wanted any more
+  if not FReconn.Wanted then
+  begin
+    lTelnet.Disconnect(True);
+    exit
+  end;
   FFramer.Clear;
   FLogin.Reset;
   sbRbn.Panels[1].Text := '';    //"Reconnecting in n s" of the attempt that has just succeeded
@@ -376,6 +399,9 @@ end;
 
 procedure TfrmRbnMonitor.lDisconnect(aSocket: TLSocket);
 begin
+  //a late event of an old socket must not reset the button/timers of the connection that is up now
+  if lTelnet.Connected then
+    exit;
   tbtnConnect.Action := acConnect;
   sbRbn.Panels[0].Text := 'Disconected';
   sbRbn.Panels[1].Text :=  '';
@@ -535,6 +561,7 @@ var
   s             : String;
   dupStr        : String;
   i, k, idx     : Integer; // idx: 二分探索用
+  j             : Integer;
 begin
   if lTelnet.GetMessage(buffer) = 0 then exit;
 
@@ -554,6 +581,14 @@ begin
     begin
       inc(FSpotCount.minute);
       ParseSpots(tmp, TheSpot);
+      //the DX call goes into SQL, the Band map and New QSO: letters, digits and '/' only (HL1/JK1MGC, JA1ABC/1).
+      //Anything else is counted as a failed line below. The spotter is not checked here.
+      for j := 1 to Length(TheSpot.dxstn) do
+        if not (TheSpot.dxstn[j] in ['A'..'Z','a'..'z','0'..'9','/']) then
+        begin
+          TheSpot.dxstn := '';
+          break
+        end;
 
       if (TheSpot.dxstn <> '') and OkSource(TheSpot) then
       begin
@@ -568,8 +603,20 @@ begin
           // 二分探索で高速チェック
           if not slDupeCheck.Find(dupStr, idx) then
           begin
+            //the list is sorted, so Delete(0) removed the alphabetically smallest key, not the oldest:
+            //the FIFO keeps the insertion order and names the key to evict
+            if FDupeCnt = C_MAX_DUPE_LIST then
+            begin
+              if slDupeCheck.Find(FDupeFifo[FDupeHead], j) then
+                slDupeCheck.Delete(j);
+              FDupeFifo[FDupeHead] := dupStr;
+              FDupeHead := (FDupeHead + 1) mod C_MAX_DUPE_LIST
+            end
+            else begin
+              FDupeFifo[(FDupeHead + FDupeCnt) mod C_MAX_DUPE_LIST] := dupStr;
+              Inc(FDupeCnt)
+            end;
             slDupeCheck.Add(dupStr);
-            if slDupeCheck.Count >= C_MAX_DUPE_LIST then slDupeCheck.Delete(0);
             QueueSpot(tmp, TheSpot);
             inc(FSpotCount.pass);
           end
@@ -620,11 +667,25 @@ begin
     try
       n := FQueueCount;
       for i := 0 to n - 1 do
-        SpotChecksAndShow(FSpotQueue[i].RawText, FSpotQueue[i].Spot);   // by reference: no copy of the record
+        //an exception for one spot must not leave the whole queue in place (spots 0..i-1 were shown again on
+        //every receive and it raised again): the spot is dropped, the others are still processed
+        try
+          SpotChecksAndShow(FSpotQueue[i].RawText, FSpotQueue[i].Spot)   // by reference: no copy of the record
+        except
+          on E : Exception do
+          begin
+            WaitMe := False;      //SpotChecksAndShow sets it and did not reach its end
+            if DebugThis then Writeln('RBNMonitor: spot dropped, ', E.Message, ' - ', FSpotQueue[i].RawText)
+          end
+        end;
       //spots that arrived while the batch was running (ProcessMessages inside) stay for the next round
-      for k := 0 to FQueueCount - n - 1 do
-        FSpotQueue[k] := FSpotQueue[n + k];
-      FQueueCount := FQueueCount - n;
+      if FQueueCount < n then
+        FQueueCount := 0       //QueueSpot dropped old entries of a full queue meanwhile
+      else begin
+        for k := 0 to FQueueCount - n - 1 do
+          FSpotQueue[k] := FSpotQueue[n + k];
+        FQueueCount := FQueueCount - n
+      end;
       SyncGridRows;   // the grid learns the new row count once per batch
     finally
       dmData.RbnBatchEnd;
@@ -645,7 +706,10 @@ begin
 
   FReconn.SetWanted(True);   //from now on a lost link is brought back (until the user disconnects)
   ClearAllCounters;
-  slDupeCheck.Clear;
+  ClearDupeList;
+  //the per-call LoTW/eQSL flag cache grew for the whole session: a new connection starts with an empty one
+  if g_DBCache <> nil then
+    g_DBCache.Clear;
 
   LoadConfig;
 
@@ -673,7 +737,7 @@ procedure TfrmRbnMonitor.acClearExecute(Sender: TObject);
 begin
   WaitMe:=true;
   ClearRbnRows;
-  slDupeCheck.Clear;
+  ClearDupeList;
   
   // 行数を1（タイトル行のみ）に設定。ヘッダーはDrawCellがC_RBN_HEADERSから描く
   sgRbn.RowCount := 1;
@@ -690,14 +754,14 @@ begin
   tmrReconnect.Enabled := False;
   if sbRbn.Panels.Count > 1 then
     sbRbn.Panels[1].Text := '';   //a pending "Reconnecting in n s" is void now
-  if lTelnet.Connected then
-  begin
-    lTelnet.Disconnect;
-    tmrUnfocus.Enabled:=false;
-    tmrSpotRate.Enabled:=false;
-    tbtnConnect.Action := acConnect;
-    sbRbn.Panels[0].Text := 'Disconnected'
-  end;
+  //forced and unconditional: a soft disconnect left the old socket waiting for the server (its late OnDisconnect
+  //then hit a newer connection) and a connect still in progress was not cancelled. Disconnect(True) closes and
+  //frees the socket at once and fires no OnDisconnect, so the UI is set here.
+  lTelnet.Disconnect(True);
+  tmrUnfocus.Enabled:=false;
+  tmrSpotRate.Enabled:=false;
+  tbtnConnect.Action := acConnect;
+  sbRbn.Panels[0].Text := 'Disconnected'
 end;
 
 procedure TfrmRbnMonitor.acFilterExecute(Sender: TObject);
@@ -767,7 +831,7 @@ begin
     cqrini.WriteInteger('WindowSize','RbnCol'+IntToStr(i),sgRbn.ColWidths[i]);
   acDisconnectExecute(nil);
   SrcCalls.Clear;
-  slDupeCheck.Clear;
+  ClearDupeList;
   dmUtils.SaveWindowPos(self);
   tmrUnfocus.Enabled:=false;
   FreeAndNil(FSpotRatePopup); // 20260803-nakajimak: ウィンドウを隠す際にポップアップが残らないようにする
@@ -786,6 +850,8 @@ begin
   slDupeCheck.Sorted := True;           // ★必須：二分探索を有効化
   slDupeCheck.Duplicates := dupIgnore;  // 重複追加を自動抑制
   slDupeCheck.CaseSensitive := True;    // 必要に応じて調整
+  FDupeHead := 0;                       // FIFO of the keys, see lReceive
+  FDupeCnt  := 0;
   
   SrcCalls    := TStringList.Create;
   
@@ -975,8 +1041,19 @@ begin
 
   if (FSpotCount.minute=0) and NoSpotsRcvd then  //takes two minutes(rounds) to initiate reconnect when zero spots received.
   begin
-    lTelnet.Disconnect;      //lDisconnect schedules the reconnect (the link is still wanted)
-    ScheduleReconnect
+    //forced: no OnDisconnect follows, so what lDisconnect does is done here (the link is still wanted).
+    //lConnect starts the counters and this timer again.
+    lTelnet.Disconnect(True);
+    tbtnConnect.Action := acConnect;
+    sbRbn.Panels[0].Text := 'Disconected';
+    sbRbn.Panels[1].Text := '';
+    lblRate.Hint:='';
+    lblRate.Caption:= '';
+    lblRate.Repaint;
+    NoSpotsRcvd := False;
+    tmrSpotRate.Enabled := False;
+    ScheduleReconnect;
+    exit
   end;
   NoSpotsRcvd:=(FSpotCount.minute=0);
   ClearCounters;
@@ -1033,6 +1110,21 @@ begin
      end;
     fil_AllowOnlyCallReg      := cqrini.ReadBool('RBNFilter','AllowOnlyCallReg',False);
     fil_AllowOnlyCallRegValue := cqrini.ReadString('RBNFilter','AllowOnlyCallRegValue','');
+    //an invalid expression (e.g. "*JA") raised at every spot: check it once here and switch the filter off for
+    //this session when it does not compile (no dialog, LoadConfig also runs on the reconnect path)
+    if fil_AllowOnlyCallReg and (trim(fil_AllowOnlyCallRegValue) <> '') then
+    begin
+      try
+        reg.Expression := fil_AllowOnlyCallRegValue;
+        reg.Compile
+      except
+        on E : Exception do
+        begin
+          fil_AllowOnlyCallReg := False;
+          if DebugThis then Writeln('RBNMonitor: invalid callsign regexp, filter is off - ', E.Message)
+        end
+      end
+    end;
 
     fil_AllowCont  := cqrini.ReadString('RBNFilter','AllowCont',C_RBN_CONT);
     fil_AllowBands := cqrini.ReadString('RBNFilter','AllowBands',C_RBN_BANDS);
@@ -1396,7 +1488,9 @@ begin
     if DebugThis then
        Writeln('RBNMonitor: LotW+eQSL - ',dxstn,' - ',LoTW,eQSL);
 
-    if AllowedSpot(CSpot) then
+    //a frequency that is not a number > 0 gives no row and no Band map entry (it was added at 0 kHz)
+    dFreq := 0.0;
+    if AllowedSpot(CSpot) and TryStrToFloat(freq, dFreq, g_RbnFmt) and (dFreq > 0) then
     begin
       sgRbn.BeginUpdate;
       try
@@ -1434,10 +1528,7 @@ begin
         //  AllowedSpotの時点でexitしておりこのブロックには到達しない=従来通りの挙動)
         if fil_ToBandMap and frmBandMap.Showing then
         begin
-          dFreq := 0.0; 
-          MFreq := '0.0';
-          if TryStrToFloat(freq, dFreq, g_RbnFmt) then
-            Mfreq := FloatToStr(dFreq / 1000, g_RbnFmt);
+          Mfreq := FloatToStr(dFreq / 1000, g_RbnFmt);   //dFreq was converted and checked above
           
           bkColor := clWindow;
           sColor  := clDefault;

@@ -574,8 +574,11 @@ begin
     end;
     SendFmemory(VK_F4)
   end;
-  frmNewQSO.btnSave.Click;
-  frmNewQSO.cmbRunSp.ItemIndex := 0;   //a QSO saved from New QSO later must not inherit it
+  try
+    frmNewQSO.btnSave.Click
+  finally
+    frmNewQSO.cmbRunSp.ItemIndex := 0   //a QSO saved from New QSO later must not inherit it (also when the save raises)
+  end;
   if not frmNewQSO.LastSaveOk then
   begin
     //the save was refused (empty call, no mode, bad frequency/date/time/zone): keep the serial number and what was
@@ -587,9 +590,13 @@ begin
   end;
   if dmData.DebugLevel >= 1 then
     Writeln('input finale');
-  ChkSerialNrUpd(chkNRInc.Checked);
-  tmrScore.Enabled:=true;
-  initInput;
+  //the QSO is saved at this point: the score timer and the input fields must be reset even if the serial number update raises
+  try
+    ChkSerialNrUpd(chkNRInc.Checked)
+  finally
+    tmrScore.Enabled:=true;
+    initInput
+  end;
 end;
 
 procedure TfrmContest.btClearAllClick(Sender: TObject);
@@ -700,7 +707,10 @@ end;
 procedure TfrmContest.AsyncWarnDupeFrom(Data : PtrInt);
 begin
   if Showing then
-    WarnIfDupeFromTooLate
+  begin
+    WarnIfDupeFromTooLate;
+    RefreshBandMapStars   //FormHide cleared FStarKey: slots added while the window was hidden get their star
+  end
 end;
 
 procedure TfrmContest.btnCQstartClick(Sender: TObject);
@@ -866,7 +876,7 @@ begin
      Begin
       dmData.qCQRLOG.Close;
       dmData.qCQRLOG.SQL.Text :=  'SELECT * FROM view_cqrlog_main_by_qsodate WHERE contestname='
-                                   + QuotedStr(cmbContestName.Text);
+                                   + QuotedSqlStr(cmbContestName.Text);
       if dmData.DebugLevel >=1 then
         Writeln(dmData.qCQRLOG.SQL.Text);
       if dmData.trCQRLOG.Active then
@@ -1455,7 +1465,7 @@ begin
   cqrini.WriteBool('frmContest', 'mnuCountyrCountAll',mnuCountyrCountAll.Checked);
   cqrini.WriteBool('frmContest', 'mnuDXCountryCount',mnuDXCountryCount.Checked);
   cqrini.WriteBool('frmContest', 'mnuDXCountryList',mnuDXCountryList.Checked);
-  cqrini.WriteBool('frmContest', 'mnuDXCountryList',mnuDXCountryList.Checked);
+  cqrini.WriteBool('frmContest', 'mnuOwnCountryCount',mnuOwnCountryCount.Checked);   //was mnuDXCountryList twice
   cqrini.WriteBool('frmContest', 'mnuOwnCountryList',mnuOwnCountryList.Checked);
   cqrini.WriteBool('frmContest', 'mnuMsgMultipCount',mnuMsgMultipCount.Checked);
   cqrini.WriteBool('frmContest', 'mnuMsgMultipList',mnuMsgMultipList.Checked);
@@ -1492,6 +1502,7 @@ procedure TfrmContest.FormHide(Sender: TObject);
 begin
   frmNewQSO.pnlContest.Visible := false;
   dmUtils.SaveWindowPos(Self);
+  FStarKey := '';   //Band map slots added while the window is hidden get no star: recompute at the next show
   tmrScore.Enabled:=false;
   tmrESC2.Enabled:=false;
   tmrCQ.Enabled:=false;
@@ -1520,6 +1531,7 @@ begin
     rbDupeCheck.Checked := True;   //old configs stored NoMode4Dupe as a third radio (DupeCheck=0): it is now the Mode check box
   chkDupeByName.Checked     := cqrini.ReadBool('frmContest', 'DupeByName', True);
   DupeFromDate              := cqrini.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',dmUtils.GetDateTime(0) )); //QSO dates in the log are UTC
+  cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);   //ContestDupeSql (dUtils) reads the ini key: keep it equal to the date shown here
   chkMarkDupe.Checked       := cqrini.ReadBool('frmContest', 'MarkDupe', True);
   chkSpace.Checked          := cqrini.ReadBool('frmContest', 'SpaceIsTab', False);
   chkTrueRST.Checked        := cqrini.ReadBool('frmContest', 'TrueRST', False);
@@ -1544,7 +1556,7 @@ begin
   mnuCountyrCountAll.Checked:=cqrini.ReadBool('frmContest', 'mnuCountyrCountAll',True);
   mnuDXCountryCount.Checked :=cqrini.ReadBool('frmContest', 'mnuDXCountryCount',True);
   mnuDXCountryList.Checked  :=cqrini.ReadBool('frmContest', 'mnuDXCountryList',True);
-  mnuDXCountryList.Checked  :=cqrini.ReadBool('frmContest', 'mnuDXCountryList',True);
+  mnuOwnCountryCount.Checked:=cqrini.ReadBool('frmContest', 'mnuOwnCountryCount',True);   //was mnuDXCountryList twice
   mnuOwnCountryList.Checked :=cqrini.ReadBool('frmContest', 'mnuOwnCountryList',True);
   mnuMsgMultipCount.Checked :=cqrini.ReadBool('frmContest', 'mnuMsgMultipCount',True);
   mnuMsgMultipList.Checked  :=cqrini.ReadBool('frmContest', 'mnuMsgMultipList',True);
@@ -1699,7 +1711,7 @@ begin
       CTST.WriteBool('frmContest', 'SpaceIsTab', chkSpace.Checked);
       CTST.WriteBool('frmContest', 'TrueRST', chkTrueRST.Checked);
       CTST.WriteBool('frmContest', 'NRInc', chkNRInc.Checked);
-      CTST.WriteBool('frmContest', 'NString', chkNRString.Checked);
+      CTST.WriteBool('frmContest', 'NRString', chkNRString.Checked);   //LoadClick reads 'NRString'
 
       CTST.WriteBool('frmContest', 'QSP', chkQsp.Checked);
       CTST.WriteBool('frmContest', 'NoNR', chkNoNr.Checked);
@@ -1716,7 +1728,7 @@ begin
       CTST.WriteBool('frmContest', 'mnuCountyrCountAll',mnuCountyrCountAll.Checked);
       CTST.WriteBool('frmContest', 'mnuDXCountryCount',mnuDXCountryCount.Checked);
       CTST.WriteBool('frmContest', 'mnuDXCountryList',mnuDXCountryList.Checked);
-      CTST.WriteBool('frmContest', 'mnuDXCountryList',mnuDXCountryList.Checked);
+      CTST.WriteBool('frmContest', 'mnuOwnCountryCount',mnuOwnCountryCount.Checked);   //was mnuDXCountryList twice
       CTST.WriteBool('frmContest', 'mnuOwnCountryList',mnuOwnCountryList.Checked);
       CTST.WriteBool('frmContest', 'mnuMsgMultipCount',mnuMsgMultipCount.Checked);
       CTST.WriteBool('frmContest', 'mnuMsgMultipList',mnuMsgMultipList.Checked);
@@ -1813,7 +1825,9 @@ begin
       if not rbIgnoreDupes.Checked then
         rbDupeCheck.Checked := True;
       chkDupeByName.Checked     := CTST.ReadBool('frmContest', 'DupeByName', True);
-      DupeFromDate              := CTST.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',now() ));
+      DupeFromDate              := CTST.ReadString('frmContest', 'DupeFrom', FormatDateTime( 'yyyy-mm-dd',dmUtils.GetDateTime(0) )); //UTC date like FormShow
+      cqrini.WriteString('frmContest', 'DupeFrom', DupeFromDate);   //ContestDupeSql (dUtils) reads the ini key
+      btDupChkStart.Caption     := DupeFromDate;
       chkMarkDupe.Checked       := CTST.ReadBool('frmContest', 'MarkDupe', True);
       chkSpace.Checked          := CTST.ReadBool('frmContest', 'SpaceIsTab', False);
       chkTrueRST.Checked        := CTST.ReadBool('frmContest', 'TrueRST', False);
@@ -1835,7 +1849,7 @@ begin
       mnuCountyrCountAll.Checked:=CTST.ReadBool('frmContest', 'mnuCountyrCountAll',True);
       mnuDXCountryCount.Checked :=CTST.ReadBool('frmContest', 'mnuDXCountryCount',True);
       mnuDXCountryList.Checked  :=CTST.ReadBool('frmContest', 'mnuDXCountryList',True);
-      mnuDXCountryList.Checked  :=CTST.ReadBool('frmContest', 'mnuDXCountryList',True);
+      mnuOwnCountryCount.Checked:=CTST.ReadBool('frmContest', 'mnuOwnCountryCount',True);   //was mnuDXCountryList twice
       mnuOwnCountryList.Checked :=CTST.ReadBool('frmContest', 'mnuOwnCountryList',True);
       mnuMsgMultipCount.Checked :=CTST.ReadBool('frmContest', 'mnuMsgMultipCount',True);
       mnuMsgMultipList.Checked  :=CTST.ReadBool('frmContest', 'mnuMsgMultipList',True);
@@ -1854,6 +1868,9 @@ begin
    finally
      FreeAndNil(CTST);
    end;
+   //the loaded name / rule / "Dupe check from" may differ: same follow-up as the date button
+   RefreshBandMapStars;
+   WarnIfDupeFromTooLate;
  end;
 end;
 
@@ -1996,13 +2013,13 @@ try
         // 2. オール三重コンテスト判定
     else if (Pos('ALLYAMAGUCHI', ContestUpper) > 0) then
     begin
-      UseStatus := 14; // 三重用ID
+      UseStatus := 13; // same id as cmbContestNameExit (14 is JARL-FieldDay)
       //SetContestInputMode(True); 
       ALLYamaguchiStatus;
     end
     
     // 2. オール三重コンテスト判定
-    else if (Pos('MIE', ContestUpper) > 0) or (Pos('三重', ContestUpper) > 0) then
+    else if (Pos('ALLMIE', ContestUpper) > 0) or (Pos('三重', ContestUpper) > 0) then // 'ALLMIE' like cmbContestNameExit
     begin
       UseStatus := 11; // 三重用ID
       //SetContestInputMode(True); 
@@ -2032,7 +2049,7 @@ try
     end; 
   finally
     // 更新頻度を保つためタイマーを再開
-    tmrScore.Enabled := true; 
+    tmrScore.Enabled := Showing;   //not when the window was hidden while a dialog of this tick was open
   end;
 end;
 
@@ -2105,7 +2122,7 @@ begin
   if IncNr then
   begin
     stxlen := length(stx);
-    if chkNRInc.Checked then //inc of number requested
+    if chkNRInc.Checked and (stx <> '') then //inc of number requested; an empty field has no stx[1] (access violation)
     begin
       lZero := stx[1] = '0'; //do we have leading zero(es)
       if dmData.DebugLevel >= 1 then
@@ -2256,6 +2273,11 @@ Begin
           edtCall.Font.Color:=clDefault;
           edtCall.Font.Style:= [];
          end;
+    end
+   else
+    begin   //"Ignore dupes": a call that was red must not stay red
+      edtCall.Font.Color:=clDefault;
+      edtCall.Font.Style:= [];
     end;
 end;
 
@@ -2288,7 +2310,7 @@ Begin
         if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
                'SELECT COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW');
+               QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW');
           if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
          dmData.CQ.Open();
@@ -2310,7 +2332,7 @@ Begin
          if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
                'SELECT COUNT(callsign) AS Dcount FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW')+
+               QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW')+
                'AND rst_s LIKE '+QuotedStr('%/Dupe');
           if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
@@ -2324,7 +2346,7 @@ Begin
           if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
                'SELECT ASCII(MID(callsign,LENGTH(callsign),1)) AS SuffixEnd FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW')+
+               QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW')+
                'AND rst_s NOT LIKE '+QuotedStr('%/Dupe');
 
           if dmData.DebugLevel >=1 then
@@ -2407,7 +2429,7 @@ Begin
     dmData.CQ.Close;
     if dmData.trCQ.Active then dmData.trCQ.Rollback;
     dmData.CQ.SQL.Text :=
-        'SELECT  COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+ QuotedStr(cmbContestName.Text)+
+        'SELECT  COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text)+
          ' AND freq > 27.99999';
     if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
@@ -2420,7 +2442,7 @@ Begin
     dmData.CQ.Close;
     if dmData.trCQ.Active then dmData.trCQ.Rollback;
     dmData.CQ.SQL.Text :=
-        'SELECT  COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+ QuotedStr(cmbContestName.Text)+
+        'SELECT  COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text)+
          ' AND freq > 27.99999 AND rst_s LIKE '+ QuotedStr('%Dupe%');
     if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
@@ -2434,7 +2456,7 @@ Begin
     dmData.CQ.Close;
     if dmData.trCQ.Active then dmData.trCQ.Rollback;
     dmData.CQ.SQL.Text :=
-        'SELECT  my_loc,loc,band FROM cqrlog_main WHERE contestname='+ QuotedStr(cmbContestName.Text)+
+        'SELECT  my_loc,loc,band FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text)+
          ' AND freq > 27.99999 AND rst_s NOT LIKE '+ QuotedStr('%Dupe%');
     if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
@@ -2477,7 +2499,7 @@ Begin
     if dmData.trCQ.Active then dmData.trCQ.Rollback;
     dmData.CQ.SQL.Text :=
         'SELECT DISTINCT(SUBSTRING(UPPER(loc),1,4)) AS MainLoc FROM cqrlog_main WHERE contestname='+
-        QuotedStr(cmbContestName.Text)+' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%')+' ORDER BY MainLoc ASC';
+        QuotedSqlStr(cmbContestName.Text)+' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%')+' ORDER BY MainLoc ASC';
     if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
      dmData.CQ.Open();
@@ -2539,7 +2561,7 @@ Begin
         if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
                'SELECT COUNT(callsign) AS QSOCount FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8');
+               QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8');
           if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
          dmData.CQ.Open();
@@ -2550,7 +2572,7 @@ Begin
          if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
                'SELECT COUNT(callsign) AS Dcount FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8')+
+               QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8')+
                'AND rst_s LIKE '+QuotedStr('%/Dupe');
           if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
@@ -2566,7 +2588,7 @@ Begin
          if dmData.trCQ.Active then dmData.trCQ.Rollback;
          dmData.CQ.SQL.Text :=
              'SELECT DISTINCT(SUBSTRING(UPPER(srx_string),1,4)) AS MainLoc FROM cqrlog_main WHERE contestname='+
-             QuotedStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8')+
+             QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('FT8')+
              ' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%')+' ORDER BY MainLoc ASC';
          if dmData.DebugLevel >=1 then
                                           Writeln(dmData.CQ.SQL.Text);
@@ -2714,7 +2736,7 @@ begin
       CodesList.Add(Format('%.2d', [i]));
     TotalPossibleMult := CodesList.Count;
 
-    cName := QuotedStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
+    cName := QuotedSqlStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
 
     if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
     try
@@ -2897,6 +2919,9 @@ begin
       end;
 
       dmData.trCQ.Commit;
+      //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+      AllQsos := TotalQSO;
+      Rates;
     except
       on E: Exception do begin
         mStatus.Lines.EndUpdate;
@@ -2925,7 +2950,7 @@ begin
     '21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,' +
     '41,42,43,44,45,46,47,48,101,102,103,104,105,106,107,108,109,110,111,112,113,114,';
 
-  cName := QuotedStr('%SHIZUOKA%');
+  cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus), not every '%SHIZUOKA%' QSO
   SL := TStringList.Create;
   SL.CaseSensitive := False;
 
@@ -2948,7 +2973,7 @@ begin
           'SELECT DISTINCT UPPER(code) as ucode FROM (' +
           '  SELECT REPLACE(REPLACE(REPLACE(srx_string, "599", ""), "59", ""), " ", "") as code ' +
           '  FROM cqrlog_main ' +
-          '  WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
+          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
           '  AND rst_s NOT LIKE "%/Dupe"' +
           ') as t1 WHERE ' + QuotedStr(ValidCodes) + ' LIKE CONCAT("%,", code, ",%") AND code <> ""';
 
@@ -2969,7 +2994,7 @@ begin
         dmData.CQ.Close;
         dmData.CQ.SQL.Text := Format(
           'SELECT COUNT(*) as qcount FROM cqrlog_main ' +
-          'WHERE (contestname LIKE %s) AND %s AND rst_s NOT LIKE "%%/Dupe"',
+          'WHERE (contestname = %s) AND %s AND rst_s NOT LIKE "%%/Dupe"',
           [cName, bandQuery]);
         dmData.CQ.Open;
         qCount := dmData.CQ.FieldByName('qcount').AsInteger;
@@ -2991,6 +3016,9 @@ begin
       SL.Free;
     end;
     dmData.trCQ.Commit;
+    //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+    AllQsos := TotalQSO;
+    Rates;
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
@@ -3007,7 +3035,7 @@ var
   sqlStr, cName, code, bandQuery: string;
   SL: TStringList;
 begin
-  cName := QuotedStr('%ALLYAMAGUCHI%');
+  cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
   SL := TStringList.Create;
   SL.Sorted := True;
   SL.Duplicates := dupIgnore;
@@ -3027,7 +3055,7 @@ begin
       // 1. マルチ抽出 (RSTを除去したコード)
       dmData.CQ.Close;
       sqlStr := 'SELECT DISTINCT code FROM (SELECT TRIM(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", "")) as code ' +
-                'FROM cqrlog_main WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
+                'FROM cqrlog_main WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
                 ' AND rst_s NOT LIKE "%/Dupe") as t1 WHERE code <> "" ORDER BY code ASC';
       dmData.CQ.SQL.Text := sqlStr;
       dmData.CQ.Open;
@@ -3043,7 +3071,7 @@ begin
       // 2. 得点計算 (山口県内局[33xx]は2点、他1点)
       dmData.CQ.Close;
       sqlStr := 'SELECT COUNT(*) as qcount, SUM(CASE WHEN TRIM(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", "")) LIKE "33%" THEN 2 ELSE 1 END) as pcount ' +
-                'FROM cqrlog_main WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + ' AND rst_s NOT LIKE "%/Dupe"';
+                'FROM cqrlog_main WHERE (contestname = ' + cName + ') AND ' + bandQuery + ' AND rst_s NOT LIKE "%/Dupe"';
       dmData.CQ.SQL.Text := sqlStr;
       dmData.CQ.Open;
       
@@ -3063,6 +3091,9 @@ begin
     SL.Free;
     dmData.trCQ.Commit;
   end;
+  //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+  AllQsos := TotalQSO;
+  Rates;
 end;
 
 procedure TfrmContest.ALLMieStatus;
@@ -3076,7 +3107,7 @@ var
   SL: TStringList;
 begin
   UseStatus := 11;
-  cName := QuotedStr('%MIE%');
+  cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
   SL := TStringList.Create;
   
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
@@ -3099,7 +3130,7 @@ begin
           'SELECT DISTINCT age FROM (' +
           '  SELECT TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", ""), "MEJ", ""), "ME", ""), " ", "")) as age ' +
           '  FROM cqrlog_main ' +
-          '  WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
+          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
           '  AND rst_s NOT LIKE "%/Dupe"' +
           ') as t1 WHERE age REGEXP "[0-9]+" ' + 
           'ORDER BY CAST(age AS UNSIGNED) ASC';
@@ -3123,7 +3154,7 @@ begin
           'SELECT COUNT(*) as qcount, ' +
           'SUM(CASE WHEN UPPER(srx_string) LIKE "%ME%" THEN 3 ELSE 1 END) as pcount ' +
           'FROM cqrlog_main ' +
-          'WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
+          'WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
           '  AND rst_s NOT LIKE "%/Dupe"';
           
         dmData.CQ.SQL.Text := sqlStr;
@@ -3151,6 +3182,9 @@ begin
       SL.Free;
     end;
     dmData.trCQ.Commit;
+    //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+    AllQsos := TotalQSO;
+    Rates;
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
@@ -3177,7 +3211,7 @@ var
   SL: TStringList;
 begin
   UseStatus := 12;
-  cName := QuotedStr('%QRP%');
+  cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
   SL := TStringList.Create;
 
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
@@ -3199,7 +3233,7 @@ begin
           'SELECT DISTINCT pref FROM (' +
           '  SELECT TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", ""), "P", ""), "Q", ""), " ", "")) as pref ' +
           '  FROM cqrlog_main ' +
-          '  WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery +
+          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery +
           '  AND rst_s NOT LIKE "%/Dupe"' +
           ') as t1 WHERE pref REGEXP "[0-9]+" ' +
           'ORDER BY CAST(pref AS UNSIGNED) ASC';
@@ -3222,7 +3256,7 @@ begin
           '  WHEN UPPER(srx_string) LIKE "%P" THEN 2 ' +
           '  ELSE 1 END) as pcount ' +
           'FROM cqrlog_main ' +
-          'WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery +
+          'WHERE (contestname = ' + cName + ') AND ' + bandQuery +
           '  AND rst_s NOT LIKE "%/Dupe"';
 
         dmData.CQ.SQL.Text := sqlStr;
@@ -3249,6 +3283,9 @@ begin
       SL.Free;
     end;
     dmData.trCQ.Commit;
+    //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+    AllQsos := TotalQSO;
+    Rates;
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
@@ -3424,7 +3461,7 @@ var
             dmData.CQ.Close;
             if dmData.trCQ.Active then dmData.trCQ.Rollback;
             dmData.CQ.SQL.Text :=
-               'SELECT COUNT(callsign) AS QSOs '+'FROM cqrlog_main WHERE contestname='+ QuotedStr(cmbContestName.Text);
+               'SELECT COUNT(callsign) AS QSOs '+'FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text);
 
              if dmData.DebugLevel >=1 then
                                          Writeln(dmData.CQ.SQL.Text);
@@ -3438,7 +3475,7 @@ var
             if dmData.trCQ.Active then dmData.trCQ.Rollback;
             dmData.CQ.SQL.Text :=
                'SELECT COUNT(callsign) AS DUPEs '+'FROM cqrlog_main WHERE contestname='
-               + QuotedStr(cmbContestName.Text)+ ' AND rst_s LIKE '+ QuotedStr('%Dupe%');
+               + QuotedSqlStr(cmbContestName.Text)+ ' AND rst_s LIKE '+ QuotedStr('%Dupe%');
 
              if dmData.DebugLevel >=1 then
                                          Writeln(dmData.CQ.SQL.Text);
@@ -3454,7 +3491,7 @@ var
             dmData.CQ.Close;
             if dmData.trCQ.Active then dmData.trCQ.Rollback;
             dmData.CQ.SQL.Text :=
-               'SELECT COUNT(DISTINCT(adif)) AS Countries '+'FROM cqrlog_main WHERE contestname='+QuotedStr(cmbContestName.Text);
+               'SELECT COUNT(DISTINCT(adif)) AS Countries '+'FROM cqrlog_main WHERE contestname='+QuotedSqlStr(cmbContestName.Text);
 
             if dmData.DebugLevel >=1 then
                                          Writeln(dmData.CQ.SQL.Text);
@@ -3473,7 +3510,7 @@ var
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
           'SELECT COUNT(callsign) AS DXs  FROM cqrlog_main WHERE contestname='+
-           QuotedStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont)+ ' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%');
+           QuotedSqlStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont)+ ' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%');
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
@@ -3490,7 +3527,7 @@ var
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
           'SELECT COUNT(DISTINCT(adif)) AS DXCntrs  FROM cqrlog_main WHERE contestname='+
-           QuotedStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont);
+           QuotedSqlStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont);
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
@@ -3508,7 +3545,7 @@ var
       dmData.CQ.SQL.Text :=
          'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
          'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+
-           QuotedStr(cmbContestName.Text)+' AND cqrlog_main.cont<>'+QuotedStr(mycont)
+           QuotedSqlStr(cmbContestName.Text)+' AND cqrlog_main.cont<>'+QuotedStr(mycont)
            +' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
@@ -3534,7 +3571,7 @@ var
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
           'SELECT COUNT(DISTINCT(adif)) AS MYCntrs  FROM cqrlog_main WHERE contestname='+
-           QuotedStr(cmbContestName.Text)+' AND cont='+QuotedStr(Mycont);
+           QuotedSqlStr(cmbContestName.Text)+' AND cont='+QuotedStr(Mycont);
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
@@ -3553,7 +3590,7 @@ var
       dmData.CQ.SQL.Text :=
       'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
       'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+
-        QuotedStr(cmbContestName.Text)+' AND cqrlog_main.cont='+QuotedStr(Mycont)
+        QuotedSqlStr(cmbContestName.Text)+' AND cqrlog_main.cont='+QuotedStr(Mycont)
         +' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
        if dmData.DebugLevel >=1 then
                                         Writeln(dmData.CQ.SQL.Text);
@@ -3580,7 +3617,7 @@ var
         if dmData.trCQ.Active then dmData.trCQ.Rollback;
         dmData.CQ.SQL.Text :=
            'SELECT COUNT(DISTINCT(UPPER(srx_string))) AS Msgs FROM cqrlog_main WHERE contestname='+
-             QuotedStr(cmbContestName.Text)+' AND srx_string<>""';
+             QuotedSqlStr(cmbContestName.Text)+' AND srx_string<>""';
 
         if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
@@ -3601,7 +3638,7 @@ var
           if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
               'SELECT DISTINCT(UPPER(srx_string)) AS srx_msg FROM cqrlog_main WHERE contestname='+
-               QuotedStr(cmbContestName.Text)+ ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[b]])
+               QuotedSqlStr(cmbContestName.Text)+ ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[b]])
                +' ORDER BY srx_msg ASC';
           if dmData.DebugLevel >=1 then
                                            Writeln(dmData.CQ.SQL.Text);
@@ -3693,7 +3730,12 @@ Begin
       dmData.CQ.Close;
       dmData.trCQ.Rollback;
     end;
-    end;   // AllQsos>0
+    end   // AllQsos>0
+  else
+    begin   //no QSO in this contest: do not keep the RUN/S&P numbers of the contest shown before (design-time texts)
+      lblRunSp.Caption := 'RUN -' + LineEnding + 'S&&P -';
+      lblRunSp.Hint := 'RUN / S&P QSOs of this contest (the Save QSO button stores the S&P checkbox state with each QSO)'
+    end;
 
 end;
 

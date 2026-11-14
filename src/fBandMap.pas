@@ -64,6 +64,8 @@ type
 
     function ItemExists(const call, band, mode: String; const freq: Double) : Integer;
     function FindFirstEmptyPos : Word;
+    function FindOldestPos : Word;      // slot with the oldest TimeStamp (0 = map empty)
+    procedure RebuildIndex;             // FIndex + Position from the slots as they are now (after a sort)
     function MakeIndexKey(const ACall, ABand, AMode: String) : String; inline;
   protected
     function  IncColor(AColor: TColor; AQuantity: Byte) : TColor;
@@ -236,6 +238,12 @@ var
   i : Integer;
   ContestWorked : Boolean;
 begin
+  // an empty call would be shown as a bare "*" (New QSO entries get a "*" prefix)
+  if (Trim(Call) = '') or (Trim(Call) = '*') then
+    exit;
+  // frequency 0 marks an empty slot (and would be shown as "0.00 CALL")
+  if Freq <= 0 then
+    exit;
   // Contest window's own dupe-rule (check boxes Band / Mode, mode = CW/PHONE/DIGI
   // category) decides what counts as "already worked" here too, so the Band
   // Map marking always agrees with what the operator configured for this
@@ -290,6 +298,8 @@ begin
     DeleteFromBandMapArr[i].Call := call;
     DeleteFromBandMapArr[i].Band := band;
     DeleteFromBandMapArr[i].Mode := mode;
+    // time of the request: the worker keeps a New QSO ("*CALL") entry that was queued just before it
+    DeleteFromBandMapArr[i].TimeStamp := now;
     Inc(DeleteFromBandMapArrCount);
   finally
     LeaveCriticalSection(BandMapCrit)
@@ -360,7 +370,7 @@ type
   end;
 var
   Snap    : array of TSnap;
-  i, n    : Integer;
+  i, n, k : Integer;
   UseB, UseM : Boolean;
   AnyChange : Boolean;
 begin
@@ -390,15 +400,19 @@ begin
   AnyChange := False;
   EnterCriticalSection(BandMapCrit);
   try
+    // applied by content, not by slot number: a sort between the two phases moves the records
     for i := 0 to n - 1 do
-      with BandMapItems[Snap[i].Idx] do
+      for k := 1 to MAX_ITEMS do
       begin
-        if (Freq <> Snap[i].Freq) or (Call <> Snap[i].Call) then Continue;   //slot was replaced meanwhile
-        if ContestWorked <> Snap[i].Worked then
+        if BandMapItems[k].Freq <> Snap[i].Freq then Continue;
+        if (BandMapItems[k].Call <> Snap[i].Call) or (BandMapItems[k].Band <> Snap[i].Band) or
+           (BandMapItems[k].Mode <> Snap[i].Mode) then Continue;
+        if BandMapItems[k].ContestWorked <> Snap[i].Worked then
         begin
-          ContestWorked := Snap[i].Worked;
+          BandMapItems[k].ContestWorked := Snap[i].Worked;
           AnyChange := True;
         end;
+        Break;
       end;
   finally
     LeaveCriticalSection(BandMapCrit)
@@ -581,11 +595,28 @@ procedure TfrmBandMap.BandMapDbClick(where:longint;mb:TmouseButton;ms:TShiftStat
 var
   i : Integer=0;
   SavedMethod : TMethod; // メソッドポインタ安全退避用の構造体を追加
+  // copies of the clicked item, taken under BandMapCrit (the worker thread sorts / replaces the slots)
+  cCall, cMode : String;
+  cFreq : Double;
 begin
   if (where>=0) and (where <= MAX_ITEMS-1) then
   begin
     if dmData.DebugLevel>=1 then Writeln('Clicked to:',where);
-    i := GetIndexFromPosition(where);
+    cCall := '';
+    cMode := '';
+    cFreq := 0;
+    EnterCriticalSection(BandMapCrit);
+    try
+      i := GetIndexFromPosition(where);
+      if i > 0 then
+      begin
+        cCall := BandMapItems[i].Call;
+        cMode := BandMapItems[i].Mode;
+        cFreq := BandMapItems[i].Freq;
+      end;
+    finally
+      LeaveCriticalSection(BandMapCrit)
+    end;
     if dmData.DebugLevel>=1 then Writeln('Array pos: ',i);
     if i=0 then exit;
     
@@ -598,7 +629,8 @@ begin
     // 描画のチャタリングを抑制
     BandMap.DisableAutoRepaint(True);
     try
-      EmitBandMapClick(Self,BandMapItems[i].Call,BandMapItems[i].Mode,BandMapItems[i].Freq);
+      // the lock is not held here: the click handler calls into other forms
+      EmitBandMapClick(Self,cCall,cMode,cFreq);
     finally
       // 描画抑制を解除
       BandMap.DisableAutoRepaint(False);
@@ -609,14 +641,19 @@ begin
 
   if dmData.DebugLevel>=1 then
   begin
-    for i:=1 to MAX_ITEMS do
-    begin
-      if BandMapItems[i].Freq<>0 then
+    EnterCriticalSection(BandMapCrit);   // debug dump: read the slots under the lock too
+    try
+      for i:=1 to MAX_ITEMS do
       begin
-        Writeln('BandMapItems[',i,'].Freq:',BandMapItems[i].Freq);
-        Writeln('BandMapItems[',i,'].Call:',BandMapItems[i].Call);
-        Writeln('BandMapItems[',i,'].Position:',BandMapItems[i].Position)
+        if BandMapItems[i].Freq<>0 then
+        begin
+          Writeln('BandMapItems[',i,'].Freq:',BandMapItems[i].Freq);
+          Writeln('BandMapItems[',i,'].Call:',BandMapItems[i].Call);
+          Writeln('BandMapItems[',i,'].Position:',BandMapItems[i].Position)
+        end
       end
+    finally
+      LeaveCriticalSection(BandMapCrit)
     end
   end;
 
@@ -662,6 +699,7 @@ begin
   until h = 1;
 end;
 
+// The caller must hold BandMapCrit: the returned slot number is only valid while the worker cannot sort.
 function TfrmBandMap.GetIndexFromPosition(ItemPos : Word) : Integer;
 var
   i : Integer;
@@ -738,17 +776,22 @@ end;
 procedure TfrmBandMap.FormClose(Sender: TObject; var CloseAction: TCloseAction);
 begin
   dmUtils.SaveWindowPos(Self);
-  if cqrini.ReadBool('BandMap', 'Save', False) then
-     frmBandMap.SaveBandMapItemsToFile(dmData.HomeDir+'bandmap.csv');
   // 20260803-nakajimak: 以前はTerminateを呼ぶだけで停止を待たずにウィンドウが閉じて(隠れて)いた。
   // このフォームはApplication.CreateFormで1度だけ生成されるシングルトンで、閉じても実際には
   // 破棄されず隠れるだけ(Close→既定でcaHide)なので、バックグラウンドスレッドがまだ
   // frmBandMapのフィールド(BandMapItems/BandMapCrit等)を参照している間にフォームが
   // 破棄されるケースは通常ないが、念のためWaitForで完全停止を確認してから解放する。
   // 再度Showされた際はFormShowで新しいスレッドを作り直す。
-  BandMapThread.Terminate;
-  BandMapThread.WaitFor;
-  FreeAndNil(BandMapThread);
+  // Assigned: OnClose also comes for a form that is already hidden (thread already freed)
+  if Assigned(BandMapThread) then
+  begin
+    BandMapThread.Terminate;
+    BandMapThread.WaitFor;
+    FreeAndNil(BandMapThread);
+  end;
+  // saved only after the worker stopped: it must not change BandMapItems while the file is written
+  if cqrini.ReadBool('BandMap', 'Save', False) then
+     frmBandMap.SaveBandMapItemsToFile(dmData.HomeDir+'bandmap.csv');
 end;
 
 procedure TfrmBandMap.acFilterExecute(Sender: TObject);
@@ -810,24 +853,25 @@ var
    i: word;
 begin
   ClearAll;
-  for i:=1 to MAX_ITEMS do
-   begin
-      EnterCriticalSection(BandMapCrit);
-    try
+  // one lock for the whole clearing (was one Enter/Leave per item)
+  EnterCriticalSection(BandMapCrit);
+  try
+    for i:=1 to MAX_ITEMS do
+    begin
       frmBandMap.BandMapItems[i].Freq := 0;
       frmBandMap.BandMapItems[i].Call := '';
       frmBandMap.BandMapItems[i].Mode := '';
       frmBandMap.BandMapItems[i].Band := '';
       frmBandMap.BandMapItems[i].Flag := ''
-    finally
-        BandMapItemsCount := 0;
-        LeaveCriticalSection(BandMapCrit)
     end;
-   end;
-  // 20260803-nakajimak: BandMapItemsを直接全消去したため、ItemExists用の索引(FIndex)も同期して空にする
-  EnterCriticalSection(BandMapCrit);
-  try
-    BandMapThread.ClearIndex;
+    BandMapItemsCount := 0;
+    // spots / delete requests still waiting in the queues belong to the cleared list too
+    AddToBandMapArrCount := 0;
+    DeleteFromBandMapArrCount := 0;
+    // 20260803-nakajimak: BandMapItemsを直接全消去したため、ItemExists用の索引(FIndex)も同期して空にする
+    // the thread is nil while the window is closed (FormClose frees it; log switch calls this right after)
+    if Assigned(BandMapThread) then
+      BandMapThread.ClearIndex;
   finally
     LeaveCriticalSection(BandMapCrit);
   end;
@@ -896,6 +940,12 @@ begin
   dmUtils.LoadWindowPos(Self);
   // 20260803-nakajimak: FormCloseでTerminate+解放したスレッドを、再表示時に作り直す。
   // (このフォームはシングルトンで、閉じても破棄されず隠れるだけのため再作成が必要)
+  // a thread that ended by itself (Finished) is replaced too, otherwise the map would stay frozen
+  if Assigned(BandMapThread) and BandMapThread.Finished then
+  begin
+    BandMapThread.WaitFor;
+    FreeAndNil(BandMapThread);
+  end;
   if not Assigned(BandMapThread) then
   begin
     BandMapThread := TBandMapThread.Create(True);
@@ -941,6 +991,9 @@ var
   i : Integer=0;
   a : TExplodeArray;
   s : String;
+  bNew, bLoTW, bEQSL : Boolean;
+  dFreq, dLat, dLong, dTime : Double;
+  nColor, nBgColor : LongInt;
 begin
   if not FileExists(FileName) then exit;
   BandMap.DisableAutoRepaint(True);
@@ -955,31 +1008,47 @@ begin
       ReadLn(f,s);
       a := dmUtils.Explode(ITEM_SEP,s);
       if Length(a)<12 then Continue; //probably corrupted line
+      if (Trim(a[2]) = '') or (Trim(a[2]) = '*') then Continue; //line without a callsign (saved by an older build)
       if (i>MAX_ITEMS-1) then Continue;
       if i >= Length(AddToBandMapArr) then
         SetLength(AddToBandMapArr, Length(AddToBandMapArr) + ARR_GROW_CHUNK);
-      AddToBandMapArr[i].frmNewQSO := StrToBool(a[0]);
-      AddToBandMapArr[i].Freq      := StrToFloat(a[1]);
+      // a line that cannot be converted is skipped (it used to raise and end the whole load)
+      if not TryStrToBool(Trim(a[0]), bNew) then Continue;
+      if not TryStrToFloat(Trim(a[1]), dFreq) then Continue;
+      if dFreq <= 0 then Continue;
+      if not TryStrToFloat(Trim(a[6]), dLat) then dLat := 0;
+      if not TryStrToFloat(Trim(a[7]), dLong) then dLong := 0;
+      if not TryStrToInt(Trim(a[8]), nColor) then Continue;
+      if not TryStrToInt(Trim(a[9]), nBgColor) then Continue;
+      if not TryStrToFloat(Trim(a[10]), dTime) then Continue;
+      // columns (SaveBandMapItemsToFile): ... 11 TextValue, 12 Position, 13 isLoTW, 14 isEQSL (+ an empty one
+      // after the trailing separator); the old test "i<14" looked at the record counter and read 12/13
+      bLoTW := False;
+      bEQSL := False;
+      if Length(a) >= 15 then
+      begin
+        if not TryStrToBool(Trim(a[13]), bLoTW) then bLoTW := False;
+        if not TryStrToBool(Trim(a[14]), bEQSL) then bEQSL := False;
+      end;
+      AddToBandMapArr[i].frmNewQSO := bNew;
+      AddToBandMapArr[i].Freq      := dFreq;
       AddToBandMapArr[i].Call      := a[2];
       AddToBandMapArr[i].Mode      := a[3];
       AddToBandMapArr[i].Band      := a[4];
       AddToBandMapArr[i].SplitInfo := a[5];
-      AddToBandMapArr[i].Lat       := StrToFloat(a[6]);
-      AddToBandMapArr[i].Long      := StrToFloat(a[7]);
-      AddToBandMapArr[i].Color     := StrToInt(a[8]);
-      AddToBandMapArr[i].BgColor   := StrToInt(a[9]);
-      AddToBandMapArr[i].TimeStamp := StrToFloat(a[10]);
+      AddToBandMapArr[i].Lat       := dLat;
+      AddToBandMapArr[i].Long      := dLong;
+      AddToBandMapArr[i].Color     := nColor;
+      AddToBandMapArr[i].BgColor   := nBgColor;
+      AddToBandMapArr[i].TimeStamp := dTime;
       AddToBandMapArr[i].TextValue := a[11];
       AddToBandMapArr[i].Position  := i;
-      if i<14 then
-      begin
-        AddToBandMapArr[i].isLoTW := False;
-        AddToBandMapArr[i].isEQSL := False
-      end
-      else begin
-        AddToBandMapArr[i].isLoTW := StrToBool(a[12]);
-        AddToBandMapArr[i].isEQSL := StrToBool(a[13])
-      end;
+      AddToBandMapArr[i].isLoTW    := bLoTW;
+      AddToBandMapArr[i].isEQSL    := bEQSL;
+      // not in the file: the queue entry may still hold the values of an earlier spot
+      AddToBandMapArr[i].Flag          := '';
+      AddToBandMapArr[i].Source        := '';
+      AddToBandMapArr[i].ContestWorked := False;
       inc(i)
     end;
     AddToBandMapArrCount := i; // 20260820-nakajimak: 読み込んだ実件数をArrCountに反映(スレッド側はこの件数のみを処理する)
@@ -1186,16 +1255,48 @@ begin
   end
 end;
 
+// used when all MAX_ITEMS slots are taken: the oldest spot makes room for a new one
+function TBandMapThread.FindOldestPos : Word;
+var
+  i : Integer;
+begin
+  Result := 0;
+  for i:=1 to MAX_ITEMS do
+  begin
+    if frmBandMap.BandMapItems[i].Freq = 0 then Continue;
+    if (Result = 0) or (frmBandMap.BandMapItems[i].TimeStamp < frmBandMap.BandMapItems[Result].TimeStamp) then
+      Result := i
+  end
+end;
+
+// SortBandMapArray moves the records, so the slot numbers in FIndex (and Position) are wrong after it and the
+// keys of deleted items would stay for ever. Caller holds BandMapCrit.
+procedure TBandMapThread.RebuildIndex;
+var
+  i : Integer;
+begin
+  FIndex.Clear;
+  for i:=1 to MAX_ITEMS do
+  begin
+    if frmBandMap.BandMapItems[i].Freq = 0 then Continue;
+    FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[i].Call, frmBandMap.BandMapItems[i].Band, frmBandMap.BandMapItems[i].Mode), i);
+    frmBandMap.BandMapItems[i].Position := i
+  end
+end;
+
 procedure TBandMapThread.Execute;
 var
   y, i: Integer;
   Changed: Boolean;
   StructuralChanged: Boolean; // 20260820-nakajimak: 追加/削除/並び替えが発生した場合のみtrue。falseならSyncBandMapColorsで十分
   When: TDateTime;
+  Hit: Boolean;
 begin
-  try
-    while not Terminated do
-    begin
+  while not Terminated do
+  begin
+    // try/except per cycle: one exception (also one re-raised from a Synchronize'd method) must not end the
+    // thread for good (the map would freeze). BandMapCrit is always left by the finally blocks below.
+    try
       Changed := False;
       StructuralChanged := False;
       When := Now;
@@ -1233,6 +1334,39 @@ begin
           end;
         end;
 
+        // --- 3. キュー処理：削除リクエスト ---
+        // Runs BEFORE the add queue: with [BandMap] AddAfterQSO New QSO queues its own "*CALL" entry and then
+        // this delete request (same Call/Band/Mode); delete first, add second lets that entry survive.
+        // The request carries no frequency, so EVERY slot with the same Call, Band and Mode is deleted
+        // (ItemExists with Freq = 0 never matched anything).
+        if frmBandMap.DeleteFromBandMapArrCount > 0 then
+        begin
+          for i := 0 to frmBandMap.DeleteFromBandMapArrCount - 1 do
+          begin
+            Hit := False;
+            for y := 1 to MAX_ITEMS do
+            begin
+              if frmBandMap.BandMapItems[y].Freq = 0 then Continue;
+              if (frmBandMap.BandMapItems[y].Call <> frmBandMap.DeleteFromBandMapArr[i].Call) or
+                 (frmBandMap.BandMapItems[y].Band <> frmBandMap.DeleteFromBandMapArr[i].Band) or
+                 (frmBandMap.BandMapItems[y].Mode <> frmBandMap.DeleteFromBandMapArr[i].Mode) then Continue;
+              // New QSO's own entry queued just before this request and already promoted by the previous
+              // cycle (the worker ran between the two queue calls): keep it
+              if frmBandMap.BandMapItems[y].FrmNewQSO and
+                 (frmBandMap.BandMapItems[y].TimeStamp > frmBandMap.DeleteFromBandMapArr[i].TimeStamp - 1/86400) then Continue;
+              DeleteFromArray(y);
+              Hit := True;
+            end;
+            if Hit then
+            begin
+              NewAdded := True;
+              Changed := True;
+              StructuralChanged := True;
+            end;
+          end;
+          frmBandMap.DeleteFromBandMapArrCount := 0; // 20260820-nakajimak: 容量(Length)は保持したまま件数のみリセット
+        end;
+
         // --- 2. キュー処理：追加リクエスト ---
         if frmBandMap.AddToBandMapArrCount > 0 then
         begin
@@ -1247,18 +1381,25 @@ begin
             begin
               frmBandMap.BandMapItems[y] := frmBandMap.AddToBandMapArr[i];
               frmBandMap.BandMapItems[y].Position := y;
-              frmBandMap.BandMapItems[y].TimeStamp := When;
+              // TimeStamp stays as queued (AddToBandMap: now; LoadBandMapItemsFromFile: the saved time)
               // 20260803-nakajimak: 索引を最新スロットに同期(キー自体は変わらないためAddOrSetValueで上書き)
               FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[y].Call, frmBandMap.BandMapItems[y].Band, frmBandMap.BandMapItems[y].Mode), y);
             end
             else
             begin
               y := FindFirstEmptyPos;
+              if y = 0 then
+              begin
+                // all MAX_ITEMS slots are used: the oldest spot gives its slot (the new one was dropped silently)
+                y := FindOldestPos;
+                if y > 0 then
+                  DeleteFromArray(y);
+              end;
               if y > 0 then
               begin
                 frmBandMap.BandMapItems[y] := frmBandMap.AddToBandMapArr[i];
                 frmBandMap.BandMapItems[y].Position := y;
-                frmBandMap.BandMapItems[y].TimeStamp := When;
+                // TimeStamp stays as queued (see above): a spot loaded from bandmap.csv keeps its saved time
                 // 20260803-nakajimak: 新規スロットを索引に登録
                 FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[y].Call, frmBandMap.BandMapItems[y].Band, frmBandMap.BandMapItems[y].Mode), y);
               end;
@@ -1270,26 +1411,6 @@ begin
           Changed := True;
           StructuralChanged := True;
         end;
-
-        // --- 3. キュー処理：削除リクエスト ---
-        if frmBandMap.DeleteFromBandMapArrCount > 0 then
-        begin
-          for i := 0 to frmBandMap.DeleteFromBandMapArrCount - 1 do
-          begin
-			y := ItemExists(frmBandMap.DeleteFromBandMapArr[i].Call, 
-                            frmBandMap.DeleteFromBandMapArr[i].Band, 
-                            frmBandMap.DeleteFromBandMapArr[i].Mode,
-                            frmBandMap.DeleteFromBandMapArr[i].Freq);
-            if y > 0 then 
-            begin
-              DeleteFromArray(y);
-              NewAdded := True;
-              Changed := True;
-              StructuralChanged := True;
-            end;
-          end;
-          frmBandMap.DeleteFromBandMapArrCount := 0; // 20260820-nakajimak: 容量(Length)は保持したまま件数のみリセット
-        end;
       finally
         LeaveCriticalSection(frmBandMap.BandMapCrit);
       end;
@@ -1300,6 +1421,7 @@ begin
         EnterCriticalSection(frmBandMap.BandMapCrit);
         try
           frmBandMap.SortBandMapArray(1, MAX_ITEMS, cqrini.ReadBool('BandMap', 'ReverseOrder', False));
+          RebuildIndex; // the sort moved the records: slot numbers in FIndex / Position are renewed
           NewAdded := False;
           Changed := True;
           StructuralChanged := True; // 並び替えで表示順序が変わるため構造変化扱い
@@ -1325,12 +1447,13 @@ begin
         Synchronize(@frmBandMap.SyncBandMapColors);
       Synchronize(@frmBandMap.SyncIfChanged);
       Changed := False;
-
-      Sleep(500);
+    except
+      on E: Exception do
+        if dmData.DebugLevel >= 1 then
+          Writeln('Bandmap thread error: ', E.ClassName, ': ', E.Message);
     end;
-  except
-    on E: Exception do
-      Writeln('Bandmap thread error: ', E.Message);
+
+    Sleep(500);
   end;
 end;
 
@@ -1341,9 +1464,10 @@ var
   R, G, B : Byte;
 begin
   RedGreenBlue(ColorToRGB(AColor), R, G, B);
-  R := Max(0, Integer(R) + AQuantity);
-  G := Max(0, Integer(G) + AQuantity);
-  B := Max(0, Integer(B) + AQuantity);
+  // Min(255,..): a sum above 255 wrapped around when it was assigned back to the Byte
+  R := Min(255, Integer(R) + AQuantity);
+  G := Min(255, Integer(G) + AQuantity);
+  B := Min(255, Integer(B) + AQuantity);
   Result := RGBToColor(R, G, B);
 end;
 

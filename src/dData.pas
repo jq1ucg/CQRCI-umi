@@ -5249,26 +5249,45 @@ begin
     if (not FRbnBatch) and trQCallInLogR.Active then trQCallInLogR.Rollback;
     QCallInLogR.Close;
 
+    //callsign/band/mode come from spot text: QuotedSqlStr also escapes the backslash (QuotedStr does not)
     //the qsodate/time_on columns are Varchar() (a mistake of the original author, Petr OK2CQR), hence str_to_date
     if Exact then
       sql := 'select date_format(max(str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+QuotedStr('%Y-%m-%d %H:%i')+
-             ')), '+QuotedStr('%Y-%m-%d %H:%i')+') from cqrlog_main where (callsign= '+QuotedStr(callsign)+') and (band = '+
-             QuotedStr(band)+') and (mode = '+QuotedStr(mode)+')'
+             ')), '+QuotedStr('%Y-%m-%d %H:%i')+') from cqrlog_main where (callsign= '+QuotedSqlStr(callsign)+') and (band = '+
+             QuotedSqlStr(band)+') and (mode = '+QuotedSqlStr(mode)+')'
     else
-      sql := 'select id_cqrlog_main from cqrlog_main where (callsign= '+QuotedStr(callsign)+') and (band = '+QuotedStr(band)+') '+
-             'and (mode = '+QuotedStr(mode)+') and (str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+
+      sql := 'select id_cqrlog_main from cqrlog_main where (callsign= '+QuotedSqlStr(callsign)+') and (band = '+QuotedSqlStr(band)+') '+
+             'and (mode = '+QuotedSqlStr(mode)+') and (str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+
              QuotedStr('%Y-%m-%d %H:%i')+')) > str_to_date('+QuotedStr(LastDate+' '+LastTime)+', '+QuotedStr('%Y-%m-%d %H:%i')+')';
     QCallInLogR.SQL.Text := sql;
     if fDebugLevel>=1 then
                       Writeln(QCallInLogR.SQL.Text);
-    QCallInLogR.Open;
-    if Exact then
-    begin
-      latest := QCallInLogR.Fields[0].AsString;     //'' when there is no QSO (NULL)
-      Result := (latest <> '') and (latest > lastStr)
-    end
-    else
-      Result := QCallInLogR.RecordCount > 0;
+    //an SQL error must not raise into the RBN receive path: answer "not in the log" (the spot is shown), nothing is
+    //cached. The transaction is rolled back also inside a batch: the next look-up's Open starts it again and
+    //RbnBatchEnd only rolls back when it is active.
+    try
+      QCallInLogR.Open;
+      if Exact then
+      begin
+        latest := QCallInLogR.Fields[0].AsString;     //'' when there is no QSO (NULL)
+        Result := (latest <> '') and (latest > lastStr)
+      end
+      else
+        Result := QCallInLogR.RecordCount > 0
+    except
+      on E : Exception do
+      begin
+        if fDebugLevel>=1 then
+                          Writeln('IsCallInLogR query failed: ',E.Message);
+        Result := False;
+        try
+          QCallInLogR.Close;
+          if trQCallInLogR.Active then trQCallInLogR.Rollback
+        except
+        end;
+        exit
+      end
+    end;
     if fDebugLevel>=1 then
                       writeln ('IsInLog from RBNmonitor call:',callsign,' Band:',band, ' mode:',mode,' LDate:',Lastdate,' Ltime:',LastTime,' ',Result);
     QCallInLogR.Close;

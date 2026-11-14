@@ -221,6 +221,11 @@ type
       BiggerFetch : Boolean;
       WebURL  : String;
       procedure Execute; override;
+      // ShowSpot + SynWeb for CurSpot on the main thread (Synchronize), like TTelThread.ProcessSpot:
+      // ShowSpot reads LCL controls and uses the DB connection / caches of the main thread (AddToBandMap)
+      procedure ProcessSpot;
+    private
+      CurSpot : String;
   end;
 
   type
@@ -1198,6 +1203,27 @@ begin
   end;
 end;
 
+function SpotCallLooksValid(const call : String) : Boolean;
+const
+  NotCalls : array[0..13] of String = ('CW','SSB','USB','LSB','FM','AM','RTTY','FT8','FT4','PSK','PSK31','DIGI','DATA','JT65');
+var
+  i : Integer;
+  hasAlnum : Boolean = False;
+begin
+  Result := False;
+  if Trim(call) = '' then
+    exit;
+  for i := 1 to length(call) do
+    if call[i] in ['A'..'Z','a'..'z','0'..'9'] then
+      hasAlnum := True;
+  if not hasAlnum then   // "*", "-", ...
+    exit;
+  for i := 0 to High(NotCalls) do
+    if UpperCase(Trim(call)) = NotCalls[i] then
+      exit;
+  Result := True
+end;
+
 function TfrmDXCluster.ShowSpot(spot : String; var sColor : Integer; var Country : String; FromTelnet : Boolean = True) : Boolean;
 var
   kmitocet : Extended = 0.0;
@@ -1299,6 +1325,13 @@ begin
     LeaveCriticalSection(csDXCPref)
   end;
   dmDXCluster.GetSplitSpot(Spot,call,freq,info);
+  // a spot with an empty call field makes the parser take the next word (mode, "CW", ...) or "*" as the call
+  if not SpotCallLooksValid(call) then
+  begin
+    if dmData.DebugLevel >=1 then Writeln('Spot ignored, no valid callsign: ',call);
+    Result := False;
+    exit
+  end;
   splitstr := GetSplit(info);
   kHz := Freq;
   tmp := Pos('.',freq);
@@ -1646,6 +1679,26 @@ begin
   end
 end;
 
+// runs on the main thread (Synchronize from TWebThread.Execute)
+procedure TWebThread.ProcessSpot;
+var
+  dx      : String;
+  sColor  : TColor;
+  Country : String;
+begin
+  dx := CurSpot;
+  if frmDXCluster.ShowSpot(dx,sColor, Country) then
+  begin
+    if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
+      ThSpot := dx + ' ' + Country
+    else
+      ThSpot := dx;
+    ThColor   := sColor;
+    ThInfo    := '';
+    frmDXCluster.SynWeb
+  end
+end;
+
 procedure TWebThread.Execute;
 
   function SpacesFromLeft(What : String; TargetLen : Integer) : String;
@@ -1710,8 +1763,6 @@ var
   sp      : TStringList;
   spot    : String;
   a       : TExplodeArray;
-  sColor  : TColor;
-  Country : String;
   x       : String;
   limit   : String;
 
@@ -1765,20 +1816,15 @@ begin
         Writeln(copy(a[4],1,4)+'Z','|',Length(copy(a[4],1,4)+'Z'));
         }
         if dmData.DebugLevel>=1 then Writeln('Adding from web:',spot);
-        if frmDXCluster.ShowSpot(spot,sColor, Country) then
-        begin
-          if cqrini.ReadBool('DXCluster','ShowDxcCountry',False) then
-            ThSpot := spot + ' ' + Country
-          else
-            ThSpot := spot;
-          ThColor   := sColor;
-          ThInfo    := '';
-          Synchronize(@frmDXCluster.SynWeb)
-        end
+        CurSpot := spot
       finally
         LeaveCriticalsection(frmDXCluster.csTelnet);
         if dmData.DebugLevel>=1 then Writeln('Leave critical section TWebThread.Execute')
-      end
+      end;
+      // ShowSpot must not run in this thread (LCL controls, shared DB connection via AddToBandMap): the whole
+      // per-spot handling runs on the main thread. Called after csTelnet was left (a "Continue" above skips
+      // it): the main thread takes csTelnet in lReceive and would dead-lock with a Synchronize under the lock.
+      Synchronize(@ProcessSpot)
     end
   finally
     ThInfo := '';

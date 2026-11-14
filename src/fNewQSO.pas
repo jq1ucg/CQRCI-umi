@@ -4999,6 +4999,8 @@ var
   f : Double;
   lat, lng : Currency;
 begin
+  if Trim(edtCall.Text) = '' then   // nothing to add (would give a bare "*" line)
+    exit;
   f := frmTRXControl.GetFreqMHz;
   if (f = 0.0) and  (cmbFreq.Text<>'') then
         f := StrToFloat(cmbFreq.Text);
@@ -6104,7 +6106,12 @@ begin
       if Assigned(frmRbnMonitor) then
         frmRbnMonitor.acClear.Execute;
       if Assigned(frmBandMap) then
+      begin
         frmBandMap.acClear.Execute;
+        //with [BandMap] Save the Band map's FormClose (CloseAllWindows) has just written the old log's spots;
+        //LoadSettings below would load them again
+        DeleteFileUTF8(dmData.HomeDir+'bandmap.csv')
+      end;
       if Assigned(frmLogUploadStatus) then
         frmLogUploadStatus.ClHighLogSwitched;   //High-RealtimeUpload counter belongs to the log (log_changes ids)
       SaveSettings;
