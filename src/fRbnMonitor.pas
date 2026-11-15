@@ -144,6 +144,7 @@ type
     FDupeFifo      : array[0..C_MAX_DUPE_LIST-1] of String;
     FDupeHead      : Integer;
     FDupeCnt       : Integer;
+    FPanel1Full    : String;     // whole text of status panel 1 (shown cut to fit, see FitStatusPanels)
     DupeFiltUsed   : boolean;
     DupeResolution : integer;
     WaitMe         : boolean;
@@ -217,6 +218,7 @@ type
     procedure SetPanel1Text(const s : String);               // status panel 1 text, panel fitted to the free room
     procedure FitStatusPanels;
     procedure sbRbnResizeFit(Sender : TObject);
+    procedure sbRbnDrawPanelClip(StatusBar : TStatusBar; Panel : TStatusPanel; const Rect : TRect);
     procedure ParseSpots(spot:String; var InSpot:TRBNSpot);
     procedure SpotChecksAndShow(const tmp:String; var CSpot:TRBNSpot);
     procedure ScheduleReconnect;
@@ -284,18 +286,37 @@ end;
 procedure TfrmRbnMonitor.SetPanel1Text(const s : String);
 begin
   if sbRbn.Panels.Count < 3 then exit;
-  sbRbn.Panels[1].Text := s;
+  FPanel1Full := s;
   FitStatusPanels
 end;
 
+//Panel 1 is drawn by sbRbnDrawPanel with TextRect, which clips at the panel: Qt did not clip a plain panel's text,
+//so a long "Spot rate" line ran under "Fail:". The whole text is in the status bar hint when it does not fit.
 procedure TfrmRbnMonitor.FitStatusPanels;
 var
   w : Integer;
 begin
   if sbRbn.Panels.Count < 3 then exit;
-  w := Max(40, sbRbn.ClientWidth - sbRbn.Panels[0].Width - sbRbn.Panels[2].Width);
+  //C_QT_PANEL_GAP: Qt puts spacing between the panels and the size grip at the right end, so the real panels end
+  //about 30 px further right than the plain sum (measured: the clipped text ran 31 px under "Fail:")
+  w := Max(40, sbRbn.Width - sbRbn.Panels[0].Width - sbRbn.Panels[2].Width - 40);
   if sbRbn.Panels[1].Width <> w then
-    sbRbn.Panels[1].Width := w
+    sbRbn.Panels[1].Width := w;
+  if sbRbn.Panels[1].Text <> FPanel1Full then
+    sbRbn.Panels[1].Text := FPanel1Full;
+  if (FPanel1Full <> '') and (sbRbn.Canvas.TextWidth(FPanel1Full) > w - 8) then
+    sbRbn.Hint := FPanel1Full
+  else
+    sbRbn.Hint := '';
+  sbRbn.Invalidate
+end;
+
+procedure TfrmRbnMonitor.sbRbnDrawPanelClip(StatusBar : TStatusBar; Panel : TStatusPanel; const Rect : TRect);
+var
+  y : Integer;
+begin
+  y := Rect.Top + (Rect.Bottom - Rect.Top - StatusBar.Canvas.TextHeight('Wg')) div 2;
+  StatusBar.Canvas.TextRect(Rect, Rect.Left + 4, y, Panel.Text)   //clipped at the panel
 end;
 
 procedure TfrmRbnMonitor.sbRbnResizeFit(Sender : TObject);
@@ -868,6 +889,10 @@ end;
 procedure TfrmRbnMonitor.FormCreate(Sender: TObject);
 begin
   sbRbn.OnResize := @sbRbnResizeFit;   //panel 1 always takes the room between the status and "Fail:" panels
+  sbRbn.OnDrawPanel := @sbRbnDrawPanelClip;
+  if sbRbn.Panels.Count > 1 then
+    sbRbn.Panels[1].Style := psOwnerDraw;   //drawn clipped, see FitStatusPanels
+  sbRbn.ShowHint := True;
   sgRbn.RowCount := 1;
   SetLength(FRows, C_MAX_ROWS + 2);
   FRowHead := 0;

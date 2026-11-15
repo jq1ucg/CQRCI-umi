@@ -753,6 +753,7 @@ begin
   BandMap.AutoScroll  := True;
   BandMap.Align       := alClient;
   BandMap.oncDblClick := @BandMapDbClick;
+  BandMap.CopyInfoOnDblClick := False;   //a Band map line has no spot comment: do not overwrite the clipboard
   BandMap.setLanguage(1);
   for i:=1 to MAX_ITEMS do
       BandMapItems[i].Freq:=0;

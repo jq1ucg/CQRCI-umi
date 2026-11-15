@@ -3442,7 +3442,7 @@ begin
     sentNr := Trim(edtContestSerialSent.Text);   //read before the save: it clears the form
     btnSave.Click;
     if LastSaveOk and (sentNr <> '') and (sentNr = Trim(frmContest.edtSTX.Text)) then
-      frmContest.ChkSerialNrUpd(frmContest.chkNRInc.Checked);
+      frmContest.AdvanceSerialAfterNewQSOSave;
     exit
   end;
   edtCall.Text:=UpperCase(edtCall.Text); //to be sure call is upper case. It should, but managed once save call with low case last letter with fast typing!!

@@ -242,7 +242,8 @@ type
   public
     { public declarations }
     ContestReady: Boolean;
-    procedure ChkSerialNrUpd(IncNr: boolean);   //public: New QSO advances the serial after its own contest save
+    procedure ChkSerialNrUpd(IncNr: boolean);
+    procedure AdvanceSerialAfterNewQSOSave;   //New QSO saved another call with this window's serial: next number
     procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
     function  QsoCountsForStar(const QsoContest : String; QsoDate : TDateTime) : Boolean;  // a just saved/edited QSO makes its slots "worked"?
     procedure RefreshBandMapStars;          // rule/name/date changed: recompute the "*" of the slots already on the map
@@ -1311,7 +1312,21 @@ Begin
 end;
 
 procedure TfrmContest.edtCallChange(Sender: TObject);
+var
+  i : Integer;
+  t : String;
 begin
+  //pasted text is not filtered by edtCallKeyPress: keep letters, digits and '/' only
+  t := '';
+  for i := 1 to Length(edtCall.Text) do
+    if edtCall.Text[i] in ['a'..'z','A'..'Z','0'..'9','/'] then
+      t := t + UpCase(edtCall.Text[i]);
+  if t <> edtCall.Text then
+  begin
+    edtCall.Text := t;            //runs this handler again with the clean text
+    edtCall.SelStart := Length(t);
+    exit
+  end;
   CQstart(false);
   if frmSCP.Showing and (Length(edtCall.Text)>2) then
     frmSCP.mSCP.Text := dmData.GetSCPCalls(edtCall.Text)
@@ -1326,6 +1341,15 @@ end;
 procedure TfrmContest.edtCallKeyDown(Sender: TObject; var Key: word;
   Shift: TShiftState);
 begin
+  //with Ctrl held only the Ctrl+letter rule below applies: the allow-list zeroed the Ctrl key's own KeyDown
+  //(VK_CONTROL), and Qt then did not run copy / cut / paste / undo
+  if ssCtrl in Shift then
+  begin
+    if (key in [VK_A..VK_Z]) and not (key in [VK_C, VK_X, VK_V, VK_Z]) then
+      Key := 0;
+    exit
+  end;
+
   if ((Key = VK_SPACE) and (chkSpace.Checked)) then
   begin
     Key := 0;
@@ -1337,14 +1361,17 @@ begin
     VK_HOME,VK_DIVIDE, VK_END]) then
      key := 0;
 
+  //Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+Z work as in every edit field (they were blocked: Ctrl+C copied nothing and the
+  //clipboard kept older text); the other Ctrl+letter keys stay blocked here (Ctrl+A is handled by FormKeyDown)
   if (Shift = [ssCTRL]) then
-    if key in [VK_A..VK_Z] then  Key:=0;
+    if (key in [VK_A..VK_Z]) and not (key in [VK_C, VK_X, VK_V, VK_Z]) then  Key:=0;
 end;
 
 procedure TfrmContest.edtCallKeyPress(Sender: TObject; var Key: char);
 begin
+  //#3 #22 #24 #26 = Ctrl+C / V / X / Z: let the edit copy, paste, cut and undo (edtCallChange cleans pasted text)
   if not (key in ['a'..'z','A'..'Z', '0'..'9',
-    '/',#08]) then
+    '/',#08,#3,#22,#24,#26,#127]) then
     key := #0;
 end;
 
@@ -1400,14 +1427,15 @@ procedure TfrmContest.edtSTXKeyPress(Sender: TObject; var Key: char);
 begin
   if chkNRString.Checked then
    begin
+    //#3 #22 #24 #26 = Ctrl+C / V / X / Z (copy, paste, cut, undo), #127 = Delete
     if not (key in ['0'..'9','A'..'Z','a'..'z', chr(VK_SPACE), chr(VK_DELETE), chr(VK_BACK),
-    chr(VK_RIGHT), chr(VK_LEFT)]) then
+    chr(VK_RIGHT), chr(VK_LEFT), #3, #22, #24, #26, #127]) then
                                   key := #0;
    end
   else
    begin
     if not (key in ['0'..'9', chr(VK_SPACE), chr(VK_DELETE), chr(VK_BACK),
-    chr(VK_RIGHT), chr(VK_LEFT)]) then
+    chr(VK_RIGHT), chr(VK_LEFT), #3, #22, #24, #26, #127]) then
                                   key := #0;
    end;
 end;
@@ -2113,6 +2141,15 @@ Begin
   frmContest.SetFocus;
   edtCall.SetFocus;
 
+end;
+
+//New QSO saved a QSO with this window's sent serial (another call than the one typed here): advance it like a save
+//from this window does. ChkSerialNrUpd only stores the next value in ResetStx; InitInput normally shows it.
+procedure TfrmContest.AdvanceSerialAfterNewQSOSave;
+begin
+  ChkSerialNrUpd(chkNRInc.Checked);
+  if chkNRInc.Checked and (ResetStx <> '') then
+    edtSTX.Text := ResetStx
 end;
 
 procedure TfrmContest.ChkSerialNrUpd(IncNr: boolean);   // do we need serial nr inc

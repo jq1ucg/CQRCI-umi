@@ -43,6 +43,9 @@ Type Tveta=record
 type
    TcolorMemo = class(TPanel)
     public
+       //double click copies the DX cluster spot comment to the clipboard; the Band map turns this off (its lines
+       //have no comment: the clipboard got "[ 02:30 RBN ]" and a later paste put "0230RBN" into a Call field)
+       CopyInfoOnDblClick : Boolean;
        oncClick : procedure(Where:longint;mb:TmouseButton;ms:TShiftState) of object;
        oncDblClick : procedure(Where:longint;mb:TmouseButton;ms:TShiftState) of object;
 
@@ -183,6 +186,7 @@ constructor TcolorMemo.Create(TheOwner: TComponent);
   begin
     inherited create(theowner);
 
+    CopyInfoOnDblClick := True;
     oncClick:=nil;
     oncDblClick:=nil;
     onMyPopup:=nil;
@@ -686,6 +690,7 @@ var z,c,v,a:longint;
      if vetp < 0 then exit; //otherwise double click on empty memo crashes program (band map, dx cluster)
       for v:=x to c do ua:=ua+vety[v]^.te+#13#10;
      //writeln('Spot line: ',ua);
+     if not CopyInfoOnDblClick then exit;
      dmDXCluster.GetSplitSpot(ua,call,freq,info);
      Clipboard.Clear;
      Clipboard.astext:= info; //info is now in clipboard
