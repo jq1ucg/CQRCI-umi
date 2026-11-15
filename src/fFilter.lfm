@@ -16006,7 +16006,7 @@ object frmFilter: TfrmFilter
       BorderSpacing.Left = 8
       BorderSpacing.Top = 6
       TabOrder = 0
-      OnChange = edtMyLocChange
+      OnChange = edtLocatorChange
     end
     object rbIncludeMyLoc: TRadioButton
       AnchorSideLeft.Control = edtMyLoc

@@ -91,6 +91,7 @@ begin
   cmbSearch.Items.Add('POTA');
   cmbSearch.Items.Add('SOTA');
   cmbSearch.Items.Add('Remarks');
+  cmbSearch.Items.Add('Locator');
 end;
 
 procedure TfrmSearch.btnSearchClick(Sender: TObject);
@@ -106,8 +107,19 @@ Begin
   Close;
 end;
 
-procedure FieldSearch(const fld: String);
+procedure FieldSearch(const fld: String; CaseInsens: Boolean = False);
+var
+  col, txt : String;
 begin
+  if CaseInsens then
+  begin
+    col := 'upper(' + fld + ')';
+    txt := UpCase(edtText.Text)
+  end
+  else begin
+    col := fld;
+    txt := edtText.Text
+  end;
   if dmData.IsFilter and (not dmData.IsSFilter) then
   begin
     if dmData.QueryLocate(dmData.qCQRLOG,fld,edtText.Text,False,not chkInclude.Checked) then
@@ -122,11 +134,11 @@ begin
   else begin
     if chkInclude.Checked then
      if ((pos('%',edtText.Text)>0) or (pos('_',edtText.Text)>0)) then
-       sql := sql + ' where ' + fld + ' like '+ QuotedSqlStr(edtText.Text)
+       sql := sql + ' where ' + col + ' like '+ QuotedSqlStr(txt)
      else
-       sql := sql + ' where (' + fld + ' like ' + QuotedSqlLikeStr('%' + edtText.Text + '%') + ')'
+       sql := sql + ' where (' + col + ' like ' + QuotedSqlLikeStr('%' + txt + '%') + ')'
     else
-      sql := sql + ' where ' + fld + ' = '+ QuotedSqlStr(edtText.Text);
+      sql := sql + ' where ' + col + ' = '+ QuotedSqlStr(txt);
     if chkSortByDate.Checked then
       sql := sql + ' order by qsodate'
   end
@@ -234,7 +246,8 @@ begin
         end;
     4 : FieldSearch('pota');
     5 : FieldSearch('sota');
-    6 : FieldSearch('remarks')
+    6 : FieldSearch('remarks');
+    7 : FieldSearch('loc',True)
   end; //case
 
   if sql<>'' then
@@ -280,7 +293,7 @@ end;
 
 procedure TfrmSearch.cmbSearchChange(Sender: TObject);
 begin
-  if cmbSearch.ItemIndex in [1,4,5] then
+  if cmbSearch.ItemIndex in [1,4,5,7] then
     edtText.CharCase := ecUppercase
   else
     edtText.CharCase := ecNormal;
