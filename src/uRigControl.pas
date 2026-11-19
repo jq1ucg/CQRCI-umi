@@ -5,7 +5,7 @@ unit uRigControl;
 interface
 
 uses
-  Classes, SysUtils, Process, ExtCtrls, lNetComponents, lnet, Forms, strutils, DateUtils;
+  Classes, SysUtils, Process, ExtCtrls, lNetComponents, lnet, Forms, strutils, DateUtils, Math;
 
 const
     StartupPoll = 100;  //polling ms during rig init (replaces user value during int)
@@ -101,6 +101,7 @@ type TRigControl = class
     fPttTail        : integer;
     fResponseTimeout: Boolean;
     AllowCommand    : integer; //for command priority
+    fRawHoldUntil   : TDateTime; //no command before this time (after a raw "w \" user command), 0 = none
     ErrorRigctldConnect : Boolean;
     ConnectionDone  : Boolean;
     PowerOffIssued  : Boolean;
@@ -1031,6 +1032,16 @@ begin
  tmrRigPoll.Enabled:=false;
  if fPollSuspended then exit; //defensive: SuspendPolling should already prevent this timer from firing
 
+ //500 ms after a raw "w \" command nothing is sent (the rig may still be busy with the raw bytes)
+ if (fRawHoldUntil > 0) and (Now < fRawHoldUntil) then
+   Begin
+     tmrRigPoll.Interval := Max(20, Round((fRawHoldUntil - Now) * 86400000) + 5);
+     fUsingMinAdvanceInterval := true;   //the tick after the hold restores fRigPoll
+     tmrRigPoll.Enabled := true;
+     Exit
+   end;
+ fRawHoldUntil := 0;
+
  //【全体最適化①】直前にfPollMinAdvanceMs(短い一時Interval)で起動された場合は、
  //ここで通常のfRigPoll間隔に復帰させる。この復帰を怠ると、以後のポーリング全体が
  //fPollMinAdvanceMs間隔のまま固定されてしまい、fPollTimeoutが前提とするタイムアウト
@@ -1264,6 +1275,20 @@ begin
                      else
                        fPollCount :=  fPollTimeout;
                fPollReplyPending := 1;  //【不具合修正】単発コマンド送信、期待するRPRTは1個
+               //upstream 040750b: a user command "w \0x.." (raw bytes, default protocol) gets no RPRT from rigctld
+               //(hamlib 4.5.5: no answer at all; 5.0 git: only a reply line). Waiting for one ended in TRX-NG.
+               //Only the plain "w \" form: "+w \" is answered with RPRT 0 by hamlib 5.0 and is counted as usual.
+               //No sleep(500) as upstream (it froze the GUI): the next tick comes at least 500 ms later.
+               if (Pos('w \', cmd) = 1) then
+                 begin
+                   if fDebugMode then
+                     Writeln('Raw command "w \": no RPRT expected, next command after 500 ms at the earliest');
+                   AllowCommand := 1;
+                   fPollReplyPending := 0;
+                   //a time, not an interval: a reply line of rigctld re-arms the timer with the short advance
+                   //interval, OnRigPollTimer waits until this time has passed
+                   fRawHoldUntil := Now + 500 / 86400000
+                 end;
                end
             else
               AllowCommand :=0;
