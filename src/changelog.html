@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzz</li><ul>
+    <li>Program:lower idle CPU load: plain actions with an OnExecute handler no longer make LCL search every control of the active and main form for a target on every idle cycle (Application.OnActionUpdate).</li>
+    </ul>
     <li>(143)zzzy</li><ul>
     <li>Callbook:QRZ.com default address is https://xmldata.qrz.com (an address already saved in Preferences is kept). (upstream 15dbf74)</li>
     <li>RigControl:a user command "w \0x.." (raw bytes) no longer waits for an RPRT answer that rigctld does not send (it ended in TRX-NG); nothing is sent for 500 ms after it (timed, the window does not freeze). "+w ..." is still answered with RPRT and handled as before. (upstream 040750b)</li>
