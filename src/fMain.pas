@@ -508,6 +508,7 @@ type
     procedure ChechkSelRecords;
     function GetRefCall(call: String): String;  // main callsign of XX/call/YY
     procedure QueuePostShowProcessing;
+    procedure AppActionUpdate(AAction : TBasicAction; var Handled : Boolean);
     { private declarations }
   public
     ShowWidths : Boolean;
@@ -1747,8 +1748,19 @@ begin
   end
 end;
 
+procedure TfrmMain.AppActionUpdate(AAction : TBasicAction; var Handled : Boolean);
+begin
+  // A plain TAction without OnUpdate gains nothing from LCL's per-idle target search (TCustomForm.DoUpdateAction walks
+  // every component of the active form and the main form for every action client): skip it. Only when it has an
+  // OnExecute: otherwise LCL's DispatchAction would disable it (DisableIfNoHandler), keep that behaviour.
+  // Standard actions (TEditCopy ...) are not plain TAction and still find their target.
+  if (AAction.ClassType = TAction) and (not Assigned(TAction(AAction).OnUpdate)) and Assigned(AAction.OnExecute) then
+    Handled := True
+end;
+
 procedure TfrmMain.FormCreate(Sender: TObject);
 begin
+  Application.OnActionUpdate := @AppActionUpdate;
   minimalize    := False;
   MinDXCluster  := False;
   MinGrayLine   := False;
