@@ -3421,8 +3421,9 @@ begin
     exit;
   //Save pressed in New QSO (Return in its Call field) while the Contest window is in use: the Contest window's own
   //save fills the contest name, exchange, RUN/S&P and the serial number (a save from the Contest window sets
-  //edtContestName before it calls this, so there is no loop). Another call typed only in New QSO is still saved
-  //here, but with the contest name and RUN/S&P of the Contest window.
+  //edtContestName before it calls this, so there is no loop). Another call than the one in the Contest window is
+  //saved here with the contest name and RUN/S&P of the Contest window; with the Contest Call field EMPTY it is a
+  //normal QSO (a station outside the contest).
   if (not fEditQSO) and (edtContestName.Text = '') and (frmContest <> nil) and frmContest.Showing and
      (Trim(frmContest.cmbContestName.Text) <> '') then
   begin
@@ -3431,6 +3432,18 @@ begin
       frmContest.btSave.Click;
       exit
     end;
+    if Trim(frmContest.edtCall.Text) = '' then
+    begin
+      //nothing typed in the Contest window: a station outside the contest, worked during it. Saved as a normal QSO
+      //without contest name, RUN/S&P and contest exchange (the serial copied over when the Contest Call field was
+      //left must not be stored); the Contest window's serial is not advanced.
+      edtContestSerialSent.Text := '';
+      edtContestSerialReceived.Text := '';
+      edtContestExchangeMessageSent.Text := '';
+      edtContestExchangeMessageReceived.Text := '';
+      cmbRunSp.ItemIndex := 0
+    end
+    else begin
     edtContestName.Text := frmContest.cmbContestName.Text;
     if cmbRunSp.ItemIndex = 0 then
       if frmContest.chkSP.Checked then
@@ -3444,6 +3457,7 @@ begin
     if LastSaveOk and (sentNr <> '') and (sentNr = Trim(frmContest.edtSTX.Text)) then
       frmContest.AdvanceSerialAfterNewQSOSave;
     exit
+    end
   end;
   edtCall.Text:=UpperCase(edtCall.Text); //to be sure call is upper case. It should, but managed once save call with low case last letter with fast typing!!
 
