@@ -50,7 +50,7 @@ type
     function  RemoveSpaces(s : String) : String;
     function  GetQSOInAdif(id_cqrlog_main : Integer) : String;
     function  QsoAdifTail(D : TDataSet) : String;
-    function  AdifHeader(D : TDataSet) : String;
+    function  AdifHeader(D : TDataSet; M : TDataSet = nil) : String;
     function  EncodeBandForClubLog(band : String) : String;
     function  EncodeBandForUDPLog(band : String) : String;
     function  ParseHrdLogOutput(Output : String; var Response : String) : Integer;
@@ -1071,26 +1071,41 @@ begin
   end //case
 end;
 
-function TdmLogUpload.AdifHeader(D : TDataSet) : String;
-//QSO_DATE..FREQ of one log_changes row (D = select * from log_changes)
+function TdmLogUpload.AdifHeader(D : TDataSet; M : TDataSet = nil) : String;
+//QSO_DATE..FREQ of one log_changes row (D = select * from log_changes).
+//M = the cqrlog_main row of the same QSO (or nil): a field that is empty in the log_changes row (e.g. a QSO
+//saved once without a mode and corrected later: the INSERT row keeps the empty mode for ever, HRDLog rejected it
+//with "Missing Mode" and the queue stopped there) is taken from the QSO as it is now.
+  function Val(const f : String) : String;
+  begin
+    Result := Trim(D.FieldByName(f).AsString);
+    if (Result = '') and Assigned(M) and M.Active and (not M.EOF) and (M.FindField(f) <> nil) then
+      Result := Trim(M.FieldByName(f).AsString)
+  end;
 var
   qsodate : String;
   time_on : String;
+  freq    : String;
 begin
-    qsodate := D.FieldByName('qsodate').AsString;
+    qsodate := Val('qsodate');
     qsodate := copy(qsodate,1,4) + copy(qsodate,6,2) + copy(qsodate,9,2);
-    time_on := D.FieldByName('time_on').AsString;
+    time_on := Val('time_on');
     time_on := copy(time_on,1,2) + copy(time_on,4,2);
+    if (D.FieldByName('freq').IsNull or (D.FieldByName('freq').AsCurrency = 0)) and Assigned(M) and M.Active
+       and (not M.EOF) and (M.FindField('freq') <> nil) then
+      freq := CurrToStr(M.FieldByName('freq').AsCurrency)
+    else
+      freq := CurrToStr(D.FieldByName('freq').AsCurrency);
 
     //2022-05-05 OH1KH I do not know (I can not test) are mode+submode pairs needed with log uploads
     // or is the CqrMode ok here ???????
     //If mode+submode needed then  use dmUtils.ModeFromCqr to get mode and submode at this point
     // (look sample from fLoTWExport.pas line 453-460)
     Result := GetAdifValue('QSO_DATE',qsodate)+GetAdifValue('TIME_ON',time_on)+
-            GetAdifValue('CALL',D.FieldByName('callsign').AsString)+
-            GetAdifValue('BAND',D.FieldByName('band').AsString)+
-            GetAdifValue('MODE',D.FieldByName('mode').AsString)+
-            GetAdifValue('FREQ',CurrToStr(D.FieldByName('freq').AsCurrency))
+            GetAdifValue('CALL',Val('callsign'))+
+            GetAdifValue('BAND',Val('band'))+
+            GetAdifValue('MODE',Val('mode'))+
+            GetAdifValue('FREQ',freq)
 end;
 
 function IdList(const Ids : array of Integer) : String;
@@ -1143,16 +1158,10 @@ begin
         Adifs.Add('');
         Continue
       end;
-      adif := AdifHeader(Q2);
-      if CqrIds[i] > 0 then
-      begin
-        if Q1.Locate('id_cqrlog_main',CqrIds[i],[]) then
-          adif := adif + QsoAdifTail(Q1)
-        else
-          adif := adif + '<EOR>'
-      end
+      if (CqrIds[i] > 0) and Q1.Locate('id_cqrlog_main',CqrIds[i],[]) then
+        adif := AdifHeader(Q2,Q1) + QsoAdifTail(Q1)
       else
-        adif := adif + '<EOR>';
+        adif := AdifHeader(Q2) + '<EOR>';
       Adifs.Add(adif)
     end
   finally
@@ -1307,12 +1316,31 @@ begin
     Q2.Open;
     if Q2.Fields[0].IsNull then exit; //this shouldn't happen
 
-    adif := AdifHeader(Q2);
-
+    //header + tail from the same cqrlog_main row (header fields empty in log_changes are filled from it)
+    adif := '';
     if (id_cqrlog_main>0) then
-      adif := adif + GetQSOInAdif(id_cqrlog_main)
+    begin
+      Q1.Close;
+      if trQ1.Active then trQ1.Rollback;
+      trQ1.StartTransaction;
+      try
+        Q1.SQL.Text := 'select * from cqrlog_main where id_cqrlog_main='+IntToStr(id_cqrlog_main);
+        Q1.Open;
+        if Q1.EOF or Q1.Fields[0].IsNull then
+        begin  //this shouldn't happen
+          if debug then
+            Writeln('GetQSOInAdif: QSO not found in the log. ID:', id_cqrlog_main);
+          adif := AdifHeader(Q2) + '<EOR>'
+        end
+        else
+          adif := AdifHeader(Q2,Q1) + QsoAdifTail(Q1)
+      finally
+        Q1.Close;
+        trQ1.Rollback
+      end
+    end
     else
-      adif := adif+'<EOR>';
+      adif := AdifHeader(Q2)+'<EOR>';
 
     case where of
       upHamQTH  :  begin
@@ -1443,6 +1471,15 @@ begin
     upHrdLog  : Result := cqrini.ReadString('OnlineLog','HrUrl','http://robot.hrdlog.net/NewEntry.aspx');
     upQrzLog  : Result := cqrini.ReadString('OnlineLog','QrzUrl', 'https://logbook.qrz.com/api');
   end //case
+end;
+
+function HrdLogDataRejected(const Msg : String) : Boolean;
+//error text of HRDLog that means "this record is not acceptable" (not a login/server problem)
+var
+  u : String;
+begin
+  u := UpperCase(Msg);
+  Result := (Pos('MISSING',u) > 0) or (Pos('SHOULD CONTAIN',u) > 0)
 end;
 
 function TdmLogUpload.GetResultMessage(where : TWhereToUpload; Response : String; ResultCode : Integer; var ErrorCode : Integer) : String;
@@ -1578,7 +1615,18 @@ begin
                     400 : ErrorCode := 5;
                     403 : ErrorCode := 3;
                     404 : ErrorCode := 1;
-                    500 : ErrorCode := 5;
+                    500 : begin
+                            //HRDLog refused the data of this one QSO ("Missing Mode A record should contain at
+                            //least: ..."): the same record is refused at every run, so stopping here blocked every
+                            //later QSO for ever. Skip it like a rejected QSO and go on with the queue.
+                            if HrdLogDataRejected(Result) then
+                            begin
+                              Result := 'Rejected by HRDLog: ' + Result + ' - skipped, the upload goes on';
+                              ErrorCode := 2
+                            end
+                            else
+                              ErrorCode := 5
+                          end;
                   end //case
                 end;
     upUDPLog  : begin

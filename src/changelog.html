@@ -12,6 +12,10 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzc</li><ul>
+    <li>Online log upload:a change whose record has an empty mode/band/call (a QSO saved once without a mode and corrected later) is sent with the values the QSO has now, so HRDLog/HamQTH/Club Log no longer get a record without a mode.</li>
+    <li>HRDLog:a QSO refused by HRDLog for its data ("Missing ... A record should contain at least ...") no longer stops the upload for ever: it is skipped with a message and the later QSOs are sent.</li>
+    </ul>
     <li>(143)zzzzb</li><ul>
     <li>NewQSO:with a rig connected, a click on Save right after typing the call was swallowed (Save had to be clicked twice) and a click into another field after the call typed into RST sent: leaving the Call field jumped to RST sent inside OnExit, which cancels the focus move. The jump is now made after the focus move and only when the Call field was left with Tab.</li>
     <li>NewQSO:with the Contest window open but no contest name, a QSO saved in New QSO no longer stores the contest serial / exchange left in the contest panel.</li>
