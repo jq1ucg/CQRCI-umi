@@ -12,6 +12,10 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzb</li><ul>
+    <li>NewQSO:with a rig connected, a click on Save right after typing the call was swallowed (Save had to be clicked twice) and a click into another field after the call typed into RST sent: leaving the Call field jumped to RST sent inside OnExit, which cancels the focus move. The jump is now made after the focus move and only when the Call field was left with Tab.</li>
+    <li>NewQSO:with the Contest window open but no contest name, a QSO saved in New QSO no longer stores the contest serial / exchange left in the contest panel.</li>
+    </ul>
     <li>(143)zzzza</li><ul>
     <li>NewQSO:a QSO saved in New QSO while the Contest window is open but its Call field is empty (a station outside the contest) is a normal QSO again: no contest name, no RUN/S&amp;P, no contest serial/exchange, the Contest serial is not advanced. The same call as in the Contest window still runs the Contest save; another call still gets the contest name.</li>
     </ul>

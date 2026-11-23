@@ -777,6 +777,8 @@ type
     old_call              : String;    //Moved from private
     was_call              : String;    //holds recent edtCallsign.text before it was cleared
     FldigiXmlRpc          : Boolean;
+    fCallExitNext         : TWinControl;  //control after edtCall in the tab order, see edtCallExit
+    fCallExitFocusQueued  : Boolean;
     AnyRemoteOn           : Boolean;     //true if any of remotes fldigi,wsjt,or ADIF is active);
 
     ClearAfterFreqChange  : Boolean;
@@ -810,6 +812,7 @@ type
 
     procedure DisableRemoteMode;   //Moved from private
     procedure SaveRemote;
+    procedure AsyncCallExitFocus(Data : PtrInt);   //RST sent focus after the Call field was left with Tab
     procedure GetCallInfo(callTOinfo,mode,rsts:string);    //used with wsjtx remote
 
     procedure OnBandMapClick(Sender:TObject;Call,Mode : String;Freq:Currency);
@@ -3424,6 +3427,19 @@ begin
   //edtContestName before it calls this, so there is no loop). Another call than the one in the Contest window is
   //saved here with the contest name and RUN/S&P of the Contest window; with the Contest Call field EMPTY it is a
   //normal QSO (a station outside the contest).
+  //Contest window open but its contest name empty: there is no contest, so serial / exchange left in the New QSO
+  //contest panel (copied when the Contest Call field was left, or from the QSO before) must not be stored with a QSO
+  //that has no contest name. A QSO that brought its own contest name (WSJT-X contest exchange, remote ADIF) keeps
+  //its fields: edtContestName is not empty then; QSOs of the remote modes are left as they came.
+  if (not fEditQSO) and (not AnyRemoteOn) and (edtContestName.Text = '') and (frmContest <> nil) and
+     frmContest.Showing and (Trim(frmContest.cmbContestName.Text) = '') then
+  begin
+    edtContestSerialSent.Text := '';
+    edtContestSerialReceived.Text := '';
+    edtContestExchangeMessageSent.Text := '';
+    edtContestExchangeMessageReceived.Text := '';
+    cmbRunSp.ItemIndex := 0
+  end;
   if (not fEditQSO) and (edtContestName.Text = '') and (frmContest <> nil) and frmContest.Showing and
      (Trim(frmContest.cmbContestName.Text) <> '') then
   begin
@@ -6762,6 +6778,21 @@ begin
     old_call := edtCall.Text;
 end;
 
+procedure TfrmNewQSO.AsyncCallExitFocus(Data : PtrInt);
+begin
+  fCallExitFocusQueued := False;
+  //only when the Call field was left with Tab: then the focus sits on the next control of the tab order. A click on
+  //Save, on another field or into another window is left alone.
+  if (fCallExitNext <> nil) and (ActiveControl = fCallExitNext) and Active and (not (fViewQSO or fEditQSO)) and
+     edtHisRST.CanFocus then
+  begin
+    edtHisRST.SetFocus;
+    edtHisRST.SelStart  := 1;
+    edtHisRST.SelLength := 1
+  end;
+  fCallExitNext := nil
+end;
+
 procedure TfrmNewQSO.edtCallExit(Sender: TObject);
 var
   mode, freq : String;
@@ -6958,9 +6989,16 @@ begin
       if chkAutoMode.Checked then
         cmbMode.Text := RigCmd2DataMode(mode);
       cmbFreq.Text := freq;
-      edtHisRST.SetFocus;
-      edtHisRST.SelStart  := 1;
-      edtHisRST.SelLength := 1
+      //The jump to RST sent is done AFTER the focus change: a SetFocus inside OnExit made LCL abandon the focus move
+      //to the clicked control (TCustomForm.SetFocusedControl), so a click on Save right from the Call field was
+      //swallowed (Save had to be clicked twice) and a click into another field (Name) typed into RST. Now the jump is
+      //made only when the Call field was left with Tab (the focus is on the next control in the tab order).
+      fCallExitNext := FindNextControl(edtCall, True, True, False);
+      if not fCallExitFocusQueued then
+      begin
+        fCallExitFocusQueued := True;
+        Application.QueueAsyncCall(@AsyncCallExitFocus, 0)
+      end
     end
   end;
   lblAmbiguous.Visible := dmDXCC.IsAmbiguous(edtCall.Text);
