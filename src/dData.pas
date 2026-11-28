@@ -376,6 +376,9 @@ type
     procedure SaveConfigFile;
     procedure CloseDatabases;
     procedure TruncateTables(nr : Word; all:Boolean=True); //all or just qsos
+    //writes Text as the config of log database Db, inserting the row when the
+    //log has none (a log cleared before build 106); raises on failure
+    procedure StoreConfigFile(const Db, Text : String);
     procedure PrepareProfileExport;
     procedure CloseProfileExport;
     procedure LoadLoTWCalls;
@@ -1346,6 +1349,14 @@ begin
   end;
 
   dmUtils.TimeOffset     := cqrini.ReadFloat('Program','offset',0);
+  //the offset compensated a wrong shadow (about -1.25 h); with the shadow
+  //computed right (uSunPosition) an old value would move it off, so it is
+  //cleared once (ok2cqr aa151dd)
+  if not cqrini.ReadBool('Program','GraylineOffsetCleared',False) then
+  begin
+    cqrini.WriteFloat('Program','GraylineOffset',0);
+    cqrini.WriteBool('Program','GraylineOffsetCleared',True)
+  end;
   dmUtils.GrayLineOffset := cqrini.ReadFloat('Program','GraylineOffset',0);
   dmUtils.SysUTC         := cqrini.ReadBool('Program','SysUTC',True);
 
@@ -1384,7 +1395,6 @@ end;
 procedure TdmData.SaveConfigFile;
 var
   l   : TStringList;
-  ins : Boolean;
 begin
   if trQ.Active then
     trQ.Rollback;
@@ -1393,23 +1403,43 @@ begin
   l := TStringList.Create;
   try
     l.LoadFromFile(cqrini.IniFileName);
-    Q.SQL.Text := 'select count(*) from '+fDBName+'.cqrlog_config';
-    Q.Open;
-    ins := Q.Fields[0].AsInteger = 0;
-    Q.Close;
-    if ins then
-      Q.SQL.Text := 'insert into '+fDBName+'.cqrlog_config (config_file) values(:cnf)'
-    else
-      Q.SQL.Text := 'update '+fDBName+'.cqrlog_config set config_file = :cnf';
-    Q.Prepare;
-    Q.Params[0].AsString := l.Text;
-    Q.ExecSQL;
-    trQ.Commit
+    StoreConfigFile(fDBName, l.Text)
   finally
-    Q.Close;
     l.Free
   end;
   if fDebugLevel>=1 then Writeln('Saving ini file to database')
+end;
+
+procedure TdmData.StoreConfigFile(const Db, Text : String);
+var
+  ins : Boolean;
+begin
+  Q.Close;
+  if trQ.Active then
+    trQ.Rollback;
+  trQ.StartTransaction;
+  try
+    Q.SQL.Text := 'select count(*) from '+Db+'.cqrlog_config';
+    Q.Open;
+    ins := Q.Fields[0].AsInteger = 0;
+    Q.Close;
+    //an update alone changes nothing when the row is missing (ok2cqr #527)
+    if ins then
+      Q.SQL.Text := 'insert into '+Db+'.cqrlog_config (config_file) values(:cnf)'
+    else
+      Q.SQL.Text := 'update '+Db+'.cqrlog_config set config_file = :cnf';
+    Q.Prepare;
+    Q.Params[0].AsString := Text;
+    if fDebugLevel>=1 then Writeln(Q.SQL.Text);
+    Q.ExecSQL;
+    trQ.Commit
+  except
+    Q.Close;
+    if trQ.Active then
+      trQ.Rollback;
+    raise
+  end;
+  Q.Close
 end;
 
 procedure TdmData.CloseDatabases;
@@ -3349,8 +3379,11 @@ begin
 
     if all then
      begin
-      lQ.ExecSQL;
       lQ.SQL.Text := 'TRUNCATE cqrlog_config;';
+      lQ.ExecSQL;
+      //a fresh log has this empty row (scLog); without it a config import
+      //right after clearing updated nothing (ok2cqr #527)
+      lQ.SQL.Text := 'INSERT INTO cqrlog_config (config_file) VALUES ('''');';
       lQ.ExecSQL;
       lQ.SQL.Text := 'TRUNCATE dxcc_id;';
       lQ.ExecSQL;

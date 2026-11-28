@@ -55,6 +55,9 @@ type
     procedure RegenerateDXCCStat;
     procedure DownloadDXCCData;
     procedure DownloadDOKData;
+    //"Ignore changes caused by LoTW/eQSL": switches the online log triggers back on as soon as the
+    //marking is done (QSOs saved while a dialog of the import is open must reach the online logs)
+    procedure RestoreTriggers(var TrigOff : Boolean);
     procedure CommonImport(var PosEOR:word;var f:TextFile;var call,band,modeorig,mode,submodeorig,submode,qsodate,time_on,qslr,
                                                       qslrdate,cqz,ituz,iota,grid,state,county,qsorecord:String);
     procedure WriteErrorRecord(f:char;call,band,modeorig,submodeorig,qsodate,time_on,qslr,qslrdate,
@@ -563,6 +566,18 @@ begin
     Application.ProcessMessages;
   end;
 end;
+procedure TfrmImportProgress.RestoreTriggers(var TrigOff : Boolean);
+begin
+  if not TrigOff then exit;
+  dmData.Q.Close;
+  if dmData.trQ.Active then
+    dmData.trQ.Rollback;
+  if dmData.trQ1.Active then
+    dmData.trQ1.Rollback;
+  dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
+  TrigOff := False   //only now: after an exception the call in the finally tries once more
+end;
+
 procedure TfrmImportProgress.CommonImport(var PosEOR:word;var f:TextFile;var call,band,modeorig,mode,submodeorig,submode,qsodate,time_on,qslr,
                                                       qslrdate,cqz,ituz,iota,grid,state,county,qsorecord:String);
 var
@@ -766,6 +781,7 @@ var
   t_lotw : TDateTime;
   t_lotw_min,t_lotw_max  : TDateTime;
   t_log : TDateTime;
+  TrigOff : Boolean = False;   //online log triggers switched off for the marking
 
 begin
   if dmData.trQ.Active then
@@ -790,7 +806,10 @@ begin
 
   try
     if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled then
+    begin
       dmLogUpload.DisableOnlineLogSupport;
+      TrigOff := True
+    end;
 
     dmData.trQ1.StartTransaction;
     dmData.trQ.StartTransaction;
@@ -954,6 +973,7 @@ begin
           Repaint
       end;
       dmData.trQ1.Commit;
+      RestoreTriggers(TrigOff);
       if ErrorCount > 0 then
       begin
         //l.SaveToFile(dmData.UsrHomeDir + C_LErrorFile);  //this is done now right after error record appear
@@ -963,6 +983,7 @@ begin
       end
     end
     else begin
+      RestoreTriggers(TrigOff);
       if Application.MessageBox('Something is wrong because LoTW server returned invalid adif file header.'+LineEnding+
                                 'Your LoTW username/password could be wrong or LoTW server is down.'+LineEnding+LineEnding+'Do you want to show the file?',
                                 'Error ...',mb_YesNo+mb_IconQuestion) = idYes then
@@ -977,8 +998,7 @@ begin
       dmData.trQ1.Rollback;
     l.Free;
     CloseFile(f);
-    if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled then
-      dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
+    RestoreTriggers(TrigOff)
   end;
   Close
 end;
@@ -1122,6 +1142,7 @@ var
   msg,
   bte,
   bts         : String;
+  TrigOff     : Boolean = False;   //online log triggers switched off for the marking
 
   PosCall,
   PosBand,
@@ -1160,8 +1181,11 @@ begin
   if dmData.trQ1.Active then
     dmData.trQ1.RollBack;
 
-  if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) then
+  if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled then
+  begin
     dmLogUpload.DisableOnlineLogSupport;
+    TrigOff := True
+  end;
 
   dmData.trQ1.StartTransaction;
   dmData.trQ.StartTransaction;
@@ -1306,6 +1330,7 @@ begin
         Repaint
     end;
     dmData.trQ1.Commit;
+    RestoreTriggers(TrigOff);
     CloseFile(f);
     if ErrorCount > 0 then
     begin
@@ -1361,8 +1386,7 @@ begin
   finally
     dmData.InvalidateCountCache;   //eqsl_qsl_rcvd changed: confirmed DXCC count / filters
     l.Free;
-    if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) then
-      dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
+    RestoreTriggers(TrigOff);
     Close
   end
 end;

@@ -14979,6 +14979,7 @@ object frmLoTWExport: TfrmLoTWExport
   LCLVersion = '4.8.0.0'
   OnCloseQuery = FormCloseQuery
   OnCreate = FormCreate
+  OnDestroy = FormDestroy
   OnShow = FormShow
   object pgLoTWExport: TPageControl
     AnchorSideRight.Side = asrBottom

@@ -101,7 +101,7 @@
         <MinVersion Major="1" Minor="2" Release="1" Valid="True"/>
       </Item10>
     </RequiredPackages>
-    <Units Count="132">
+    <Units Count="134">
       <Unit0>
         <Filename Value="cqrlog.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -965,6 +965,14 @@
         <Filename Value="uHintGuard.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit131>
+      <Unit132>
+        <Filename Value="uQRZApi.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit132>
+      <Unit133>
+        <Filename Value="uSunPosition.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit133>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

@@ -15320,7 +15320,7 @@ object frmPreferences: TfrmPreferences
           Top = 151
           Width = 294
           BorderSpacing.Top = 6
-          Caption = 'Sometimes grayline is not accurate, you can '#10'enter the correction here (in hours, try -1.25)'
+          Caption = 'Correction of the grayline shadow '#10'in hours, normally 0'
         end
         object LblTimes: TLabel
           AnchorSideLeft.Control = gbOffsets

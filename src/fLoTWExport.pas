@@ -52,6 +52,7 @@ type
     tmrLoTW: TTimer;
     procedure chkAutoUpChange(Sender: TObject);
     procedure FormCreate(Sender: TObject);
+    procedure FormDestroy(Sender: TObject);
     procedure btnExportSignClick(Sender: TObject);
     procedure FormCloseQuery(Sender: TObject; var CanClose: boolean);
     procedure FormShow(Sender: TObject);
@@ -67,6 +68,11 @@ type
     MarkAfter : Boolean;
     AProcess  : TProcess;
     FileSize : Int64;
+    // id_cqrlog_main of the QSOs ExportToAdif wrote for the signed file (Upload
+    // tab only, a local file export does not touch them); only these are
+    // marked as sent after the web upload (querying the selection again also
+    // marked QSOs logged meanwhile and skipped RPT QSOs)
+    FExportedIds : TStringList;
 
     function ExportToAdif : Word;
     procedure SockCallBack (Sender: TObject; Reason:  THookSocketReason; const  Value: string);
@@ -85,6 +91,10 @@ implementation
 { TfrmLoTWExport }
 
 uses dData, dUtils, uMyIni, dLogUpload;
+
+const
+  //mark only QSOs not marked yet; a QSO uploaded again keeps its first date
+  C_LOTW_NOT_MARKED = ' and (lotw_qsls <> ''Y'' or lotw_qslsdate is null)';
 
 procedure TfrmLoTWExport.btnFileBrowseClick(Sender: TObject);
 begin
@@ -116,6 +126,7 @@ var
   url  : String = '';
   upl  : integer;
   acc  : integer;
+  i    : Integer;
 begin
   btnUpload.Enabled:=false; //allow only one click
   btnExportSign.Enabled:=False;
@@ -178,36 +189,32 @@ begin
     begin
       btnUpload.Enabled:=false;
       date := FormatDateTime('yyyy-mm-dd',now);
-      dmData.Q1.Close();
-      dmData.trQ1.Rollback;
-      dmData.trQ1.StartTransaction;
       try
         if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled then
           dmLogUpload.DisableOnlineLogSupport;
 
-        dmData.Q1.Open();
-        dmData.Q1.First;
         dmData.Q.Close;
         if dmData.trQ.Active then
           dmData.trQ.RollBack;
         dmData.trQ.StartTransaction;
-        while not dmData.Q1.Eof do
+        for i := 0 to FExportedIds.Count-1 do
         begin
+          //only QSOs not marked yet: the update trigger makes a log_changes row
+          //for every matched row even when nothing changes (ok2cqr #528)
           dmData.Q.SQL.Text := 'update cqrlog_main set lotw_qsls = ' + QuotedStr('Y') +
-                               ',lotw_qslsdate = ' + QuotedStr(date) + 'where id_cqrlog_main = '+
-                               dmData.Q1.FieldByName('id_cqrlog_main').AsString;
+                               ',lotw_qslsdate = ' + QuotedStr(date) + ' where id_cqrlog_main = '+
+                               FExportedIds[i] + C_LOTW_NOT_MARKED;
           if dmData.DebugLevel>=1 then Writeln(dmData.Q.SQL.Text);
           dmData.Q.ExecSQL;
           dmData.trQ.Commit;
           if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
                      dmLogUpload.DoUploadIgnore(1);  //check if some of logs do not want QSL updates
-          dmData.Q1.Next
         end;
+        FExportedIds.Clear
       finally
         dmData.InvalidateCountCache;   //lotw_qsls can be part of a filter
         dmData.Q.Close();
         dmData.trQ.Commit;
-        dmData.trQ1.Rollback;
         if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled then
           dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
       end
@@ -306,16 +313,25 @@ end;
 
 
 procedure TfrmLoTWExport.btnFileExportClick(Sender: TObject);
+var
+  SignedFile : String;
 begin
   if edtFileName.Text = '' then
   begin
     Application.MessageBox('Please select file to export!','Warning ...', mb_ok + mb_IconWarning);
     exit
   end;
+  //FileName is also the file signed on the Upload tab: keep it for a later Upload
+  //(a local export in between made Upload send the local file's .tq8)
+  SignedFile := FileName;
   FileName  := edtFileName.Text;
   MarkAfter := chkFileMarkAfterExport.Checked;
   btnClose1.Enabled:=false;
-  ExportToAdif;
+  try
+    ExportToAdif
+  finally
+    FileName := SignedFile
+  end;
   btnClose1.Enabled:=true;
   btnClose1.Font.Style:=[fsBold,fsItalic];
   btnClose1.Repaint;
@@ -417,7 +433,13 @@ end;
 
 procedure TfrmLoTWExport.FormCreate(Sender: TObject);
 begin
-  AProcess := TProcess.Create(nil)
+  AProcess := TProcess.Create(nil);
+  FExportedIds := TStringList.Create
+end;
+
+procedure TfrmLoTWExport.FormDestroy(Sender: TObject);
+begin
+  FExportedIds.Free
 end;
 
 procedure TfrmLoTWExport.chkAutoUpChange(Sender: TObject);
@@ -436,6 +458,7 @@ var
   date,
   ModeOut,
   SubmodeOut: String;
+  ExportAll : Boolean;
 begin
   if FileExists(FileName) then
     DeleteFile(FileName);
@@ -465,12 +488,20 @@ begin
   if dmData.trQ1.Active then
     dmData.trQ1.RollBack;
   dmData.Q1.Close;
-  if (dmData.IsFilter and (rbWebExportAll.Checked or rbFileExportAll.Checked)) then
+  //each tab has its own pair of radio buttons (the file tab defaults to
+  //'Export all', which used to switch the upload tab to the filter too)
+  if pgLoTWExport.ActivePageIndex = 0 then
+    ExportAll := rbFileExportAll.Checked
+  else
+    ExportAll := rbWebExportAll.Checked;
+  if pgLoTWExport.ActivePageIndex = 1 then
+    FExportedIds.Clear;   //a new sign: the ids of an earlier signed file are gone
+  if dmData.IsFilter and ExportAll then
   begin
     dmData.Q1.SQL.Text := dmData.qCQRLOG.SQL.Text
   end
   else begin
-     if rbWebExportAll.Checked then
+     if ExportAll then
        dmData.Q1.SQL.Text := 'select * from cqrlog_main'
      else
        dmData.Q1.SQL.Text := 'select * from cqrlog_main where lotw_qslsdate is null'
@@ -485,7 +516,7 @@ begin
     while not dmData.Q1.EOF do
     begin
       lblInfo.Caption := 'Exporting QSO nr. ' + IntToStr(Nr);
-      if not rbWebExportAll.Checked then
+      if not ExportAll then
       begin
         if dmData.Q1.FieldByName('lotw_qsls').AsString <> '' then
         begin
@@ -554,11 +585,13 @@ begin
         Application.ProcessMessages
       end;
       inc(nr);
+      if pgLoTWExport.ActivePageIndex = 1 then
+        FExportedIds.Add(dmData.Q1.FieldByName('id_cqrlog_main').AsString);
       if MarkAfter and (pgLoTWExport.ActivePageIndex = 0) then
       begin
         dmData.Q.SQL.Text := 'update cqrlog_main set lotw_qsls = ' + QuotedStr('Y') +
                              ',lotw_qslsdate = ' + QuotedStr(date) + ' where id_cqrlog_main = '+
-                             dmData.Q1.FieldByName('id_cqrlog_main').AsString;
+                             dmData.Q1.FieldByName('id_cqrlog_main').AsString + C_LOTW_NOT_MARKED;
         dmData.Q.ExecSQL
       end;
       dmData.Q1.Next

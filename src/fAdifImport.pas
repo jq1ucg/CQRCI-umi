@@ -223,8 +223,13 @@ begin
     z:=UTF8pos(':',CopyOfAdifRemaining);
     x:=UTF8pos('>',CopyOfAdifRemaining);
     if (x=0) then exit; //  the record tag was not terminated ... disappearing
+    //a tag without a length (<EOR>, <EOH>) has no colon of its own; the colon of
+    //the next tag on the same line must not count (<EOR><CALL:4> made the tag
+    //'EOR><CALL' and records on one line ran into one; ok2cqr #509)
+    if z>x then z:=0;
 
     //detect given length of ADIF from AdifTag
+    if z>0 then
     for IntlPos:=z+1 to x do
       begin
         if (CopyOfAdifRemaining[IntlPos] in ['0'..'9']) then

@@ -34,6 +34,10 @@ type
   private
     FileSize     : Int64;
     QSOCount     : Integer;
+    // id_cqrlog_main of the QSOs ExportData wrote; only these are marked as
+    // sent after the upload. Querying the selection again also marked QSOs
+    // logged while the upload ran (timers keep going, e.g. from WSJT-X).
+    FExportedIds : TStringList;
     function  ExportData(const FileName : String) : Boolean;
     function  HttpPostFile(const URL, FieldName, FileName: string;
                 const Data: TStream; const ResultData: TStrings; var err : String): Boolean;
@@ -77,6 +81,9 @@ var
 
 begin
   QSOCount := 0;
+  if FExportedIds = nil then
+    FExportedIds := TStringList.Create;
+  FExportedIds.Clear;
   Result := True;
   dmData.Q.Close;
   if dmData.trQ.Active then dmData.trQ.Rollback;
@@ -195,6 +202,7 @@ begin
       end;
       inc(nr);
       Inc(QSOCount);
+      FExportedIds.Add(dmData.Q.FieldByName('id_cqrlog_main').AsString);
       dmData.Q.Next
     end
   except
@@ -249,7 +257,8 @@ procedure TfrmeQSLUpload.FormClose(Sender : TObject;
   var CloseAction : TCloseAction);
 begin
   dmUtils.SaveWindowPos(Self);
-  cqrini.WriteString('eQSL','QTH',edtQTH.Text)
+  cqrini.WriteString('eQSL','QTH',edtQTH.Text);
+  FreeAndNil(FExportedIds)
 end;
 
 procedure TfrmeQSLUpload.btnUploadClick(Sender : TObject);
@@ -273,9 +282,9 @@ begin
   end;
   FileName := dmData.HomeDir+'eQSL'+PathDelim+FormatDateTime('yyyy-mm-dd_hh-mm-ss',now)+'.adi';
   try
-    if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) then
-      dmLogUpload.DisableOnlineLogSupport;
-
+    //"Ignore changes caused by LoTW/eQSL": the triggers are off only around the
+    //marking in Upload, not during the export and the upload (QSOs saved then
+    //must reach the online logs)
     if ExportData(FileName) then
     begin
       if (QSOCount > 1000) then
@@ -294,9 +303,7 @@ begin
 
   finally
     btnClose.Font.Style:=[fsBold,fsItalic];
-    btnClose.Repaint;
-    if cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) then
-      dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
+    btnClose.Repaint
   end
 end;
 
@@ -374,6 +381,8 @@ var
   suc  : Boolean = False;
   err  : String;
   date : String;
+  i    : Integer;
+  IgnoreMarks : Boolean;
 begin
   lblInfo.Caption := '';
   Application.ProcessMessages;
@@ -410,32 +419,41 @@ begin
     if suc then
     begin
       date := FormatDateTime('yyyy-mm-dd',now);
+      //without an enabled online log there are no triggers, and enabling them
+      //afterwards would start filling log_changes (fLoTWExport checks it too)
+      IgnoreMarks := cqrini.ReadBool('OnlineLog','IgnoreLoTWeQSL',False) and dmLogUpload.LogUploadEnabled;
+      if IgnoreMarks then
+        dmLogUpload.DisableOnlineLogSupport;   //only around the marking, see btnUploadClick
+      try
       dmData.Q1.Close();
       if dmData.trQ1.Active then dmData.trQ1.Rollback;
       dmData.trQ1.StartTransaction;
-      dmData.trQ.StartTransaction;
       try
-        dmData.Q.Open;
-        dmData.Q.First;
-        while not dmData.Q.Eof do
+        for i := 0 to FExportedIds.Count-1 do
         begin
+          //only QSOs not marked yet: the update trigger makes a log_changes row
+          //for every matched row even when nothing changes (ok2cqr #528);
+          //a QSO uploaded again keeps the date of its first upload
           dmData.Q1.SQL.Text := 'update cqrlog_main set eqsl_qsl_sent = ' + QuotedStr('Y') +
-                               ',eqsl_qslsdate = ' + QuotedStr(date) + 'where id_cqrlog_main = '+
-                               dmData.Q.FieldByName('id_cqrlog_main').AsString;
+                               ',eqsl_qslsdate = ' + QuotedStr(date) + ' where id_cqrlog_main = '+
+                               FExportedIds[i] +
+                               ' and (eqsl_qsl_sent <> ' + QuotedStr('Y') + ' or eqsl_qslsdate is null)';
           if dmData.DebugLevel>=1 then Writeln(dmData.Q1.SQL.Text);
           dmData.Q1.ExecSQL;
           dmData.trQ1.Commit;
           if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
                      dmLogUpload.DoUploadIgnore(1);  //check if some of logs do not want QSL updates
-          dmData.Q.Next
-        end
+        end;
+        FExportedIds.Clear
       finally
         dmData.InvalidateCountCache;   //eqsl_qsl_sent can be part of a filter
-        dmData.Q.Close();
         dmData.trQ1.Commit;
-        dmData.trQ.Rollback;
         lblInfo.Caption := 'Upload complete!';
         btnUpload.Enabled:=false;
+      end
+      finally
+        if IgnoreMarks then
+          dmLogUpload.EnableOnlineLogSupport(False,False); //restore, but do not delete pending
       end
     end
   finally

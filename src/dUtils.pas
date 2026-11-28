@@ -116,6 +116,9 @@ type
     fTimeOffset       : currency;
     fGrayLineOffset   : currency;
     fQRZSession       : string;
+    fQRZLockKey       : string;     // login URL (user, password, address) of a failed QRZ.com login (see GetQRZSession)
+    fQRZLockUntil     : TDateTime;
+    fQRZLockError     : string;
     fHamQTHSession    : string;
     fQRZCQSession     : string;
     fSysUTC           : boolean;
@@ -380,7 +383,7 @@ implementation
   {$R *.lfm}
 
 { TdmUtils }
-uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster, ExtCtrls;
+uses dData, dDXCC, fEnterFreq, fTRXControl, uMyini, fNewQSO, uVersion, fContest, dDXCluster, ExtCtrls, uQRZApi;
 
 var
   // what the DXCC statistic grid of New QSO was last built from (see TdmUtils.ShowStatistic)
@@ -3687,93 +3690,115 @@ end;
 function TdmUtils.GetQRZInfo(call: string;
   var nick, qth, address, zip, grid, state, county, qsl, iota, waz, itu, ErrMsg: string): boolean;
 var
-  http: THTTPSend;
-  req: string = '';
-  m: TStringList;
+  http    : THTTPSend = nil;
+  req     : string = '';
+  m       : TStringList;
+  Session : TQRZSession;
+  cb      : string;       // text of the <Callsign> node
+  Found   : boolean;
+  Verdict : TQRZVerdict;
+  Attempt : integer;
 begin
   Result := False;
+  Verdict := qvError;
   address := '';
   grid := '';
   state := '';
   county := '';
   qsl := '';
   ErrMsg := '';
-  if fQRZSession = '' then
+  if (call = '') then
   begin
-    if not GetQRZSession(ErrMsg) then
-      exit;
+    ErrMsg := 'Callsign field empty!';
+    exit;
   end;
-  http := THTTPSend.Create;
   m := TStringList.Create;
   try
-    http.ProxyHost := cqrini.ReadString('Program', 'Proxy', '');
-    http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
-    http.UserName := cqrini.ReadString('Program', 'User', '');
-    http.Password := cqrini.ReadString('Program', 'Passwd', '');
-    if (call = '') then
+    // an answer without a session key = the session is gone (timeout, other IP address,
+    // invalid key): log in again ONCE (it used to recurse without a limit)
+    for Attempt := 1 to 2 do
     begin
-      ErrMsg := 'Callsign field empty!';
-      exit;
-    end;
-    req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xmldata.qrz.com') + '/xml/1.34?s=' + fQRZSession + ';callsign=' + GetIDCall(call);
-    if not HTTP.HTTPMethod('GET', req) then
-      ErrMsg := '(' + IntToStr(http.ResultCode) + '):' + http.ResultString
-    else
-    begin
-      m.LoadFromStream(http.Document);
-      if (Pos('<Error>Session Timeout</Error>', m.Text) > 0)
-        or (Pos('Invalid session key', m.Text) > 0)then      //[2026-02-23 05:56:37] [33m[!] QRZ API ERROR: Invalid session key[0m
+      if fQRZSession = '' then
       begin
-        fQRZSession := '';
-        Result := GetQRZInfo(call, nick, qth, address, zip, grid, state,
-          county, qsl, iota, waz, itu, ErrMsg);
-      end
-      else
-      begin
-        if Pos('<Error>Not found:', m.Text) > 0 then
+        if not GetQRZSession(ErrMsg) then
           exit;
-
-        if (cqrini.ReadBool('NewQSO', 'NFname', False)) then
-                 nick := GetTagValue(m.Text, '<fname>') + ' ' + GetTagValue(m.Text, '<name>')
-               else
-                Begin
-                  nick := GetTagValue(m.Text, '<nickname>');
-                  if nick ='' then                              // no nickname then first name
-                        Begin
-                          nick := GetTagValue(m.Text, '<fname>');
-                          if LocalDbg then writeln('Nick(fname): ',UTF8Length(nick),' :',nick);
-                        end;
-                 if nick ='' then                                   // no first name then family name
-                        Begin
-                          nick := GetTagValue(m.Text, '<name>');
-                          if LocalDbg then writeln('Nick(name): ',UTF8Length(nick),' :',nick);
-                        end;
-                end;
-
-        if Utf8Length(nick) > 40 then
-          nick := UTF8copy(nick,1,40);
-
-
-        qth := GetTagValue(m.Text, '<addr2>');
-        state := GetTagValue(m.Text, '<state>');
-        zip := GetTagValue(m.Text, '<zip>');
-        address := GetTagValue(m.Text, '<fname>') + ' ' + GetTagValue(m.Text, '<name>') +
-          LineEnding + GetTagValue(m.Text, '<addr1>') + LineEnding +
-          GetTagValue(m.Text, '<addr2>');
-        if (state <> '') then
-          address := address + ', ' + state;
-        address := address + ' ' + zip;
-        county := GetTagValue(m.Text, '<county>');
-        grid := UpperCase(GetTagValue(m.Text, '<grid>'));
-        qsl := GetTagValue(m.Text, '<qslmgr>');
-        iota := GetTagValue(m.Text, '<iota>');
-        waz := GetTagValue(m.Text, '<cqzone>');
-        itu := GetTagValue(m.Text, '<ituzone>')
+      end;
+      FreeAndNil(http);
+      http := THTTPSend.Create;
+      http.ProxyHost := cqrini.ReadString('Program', 'Proxy', '');
+      http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
+      http.UserName := cqrini.ReadString('Program', 'User', '');
+      http.Password := cqrini.ReadString('Program', 'Passwd', '');
+      req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xmldata.qrz.com') + '/xml/1.34?s=' + fQRZSession + ';callsign=' + GetIDCall(call);
+      if not HTTP.HTTPMethod('GET', req) then
+      begin
+        ErrMsg := '(' + IntToStr(http.ResultCode) + '):' + http.ResultString;
+        exit
+      end;
+      m.LoadFromStream(http.Document);
+      if LocalDbg then
+        Writeln(m.Text);
+      if not ParseQRZResponse(m.Text, Session, cb, Found) then
+      begin
+        ErrMsg := 'Unexpected response from QRZ.com (' + IntToStr(http.ResultCode) + ')';
+        exit
+      end;
+      Verdict := QRZLookupVerdict(Session, Found);
+      if Verdict <> qvSessionLost then
+        Break;
+      fQRZSession := '';
+      if Attempt = 2 then
+      begin
+        ErrMsg := QRZLookupErrorText(Session, Verdict);
+        exit
       end
-    end
+    end;
+    fQRZSession := Session.Key;   // QRZ may hand out a new key with any answer
+    if Verdict <> qvData then
+    begin
+      ErrMsg := QRZLookupErrorText(Session, Verdict);
+      exit
+    end;
+
+    if (cqrini.ReadBool('NewQSO', 'NFname', False)) then
+             nick := QRZTagValue(cb, '<fname>') + ' ' + QRZTagValue(cb, '<name>')
+           else
+            Begin
+              nick := QRZTagValue(cb, '<nickname>');
+              if nick ='' then                              // no nickname then first name
+                    Begin
+                      nick := QRZTagValue(cb, '<fname>');
+                      if LocalDbg then writeln('Nick(fname): ',UTF8Length(nick),' :',nick);
+                    end;
+             if nick ='' then                                   // no first name then family name
+                    Begin
+                      nick := QRZTagValue(cb, '<name>');
+                      if LocalDbg then writeln('Nick(name): ',UTF8Length(nick),' :',nick);
+                    end;
+            end;
+
+    if Utf8Length(nick) > 40 then
+      nick := UTF8copy(nick,1,40);
+
+    qth := QRZTagValue(cb, '<addr2>');
+    state := QRZTagValue(cb, '<state>');
+    zip := QRZTagValue(cb, '<zip>');
+    address := QRZTagValue(cb, '<fname>') + ' ' + QRZTagValue(cb, '<name>') +
+      LineEnding + QRZTagValue(cb, '<addr1>') + LineEnding +
+      QRZTagValue(cb, '<addr2>');
+    if (state <> '') then
+      address := address + ', ' + state;
+    address := address + ' ' + zip;
+    county := QRZTagValue(cb, '<county>');
+    grid := UpperCase(QRZTagValue(cb, '<grid>'));
+    qsl := QRZTagValue(cb, '<qslmgr>');
+    iota := QRZTagValue(cb, '<iota>');
+    waz := QRZTagValue(cb, '<cqzone>');
+    itu := QRZTagValue(cb, '<ituzone>');
+    Result := True
   finally
     m.Free;
-    HTTP.Free
+    http.Free
   end;
 end;
 function TdmUtils.GetQRZCQInfo(call: string;
@@ -4463,56 +4488,7 @@ begin
     Result := GetHamQTHInfo(call, nick, qth, address, zip, grid, state, county, qsl, iota, waz, itu, dok, ErrMsg)
 end;
 
-function XmlEntitiesDecode(const S: string): string;
-var
-  i, j, code: Integer;
-  ent: string;
-begin
-  if Pos('&', S) = 0 then
-    exit(S);
-  Result := '';
-  i := 1;
-  while i <= Length(S) do
-  begin
-    if S[i] = '&' then
-    begin
-      j := i + 1;
-      while (j <= Length(S)) and (j - i <= 10) and (S[j] <> ';') do
-        Inc(j);
-      if (j <= Length(S)) and (S[j] = ';') then
-      begin
-        ent := Copy(S, i + 1, j - i - 1);
-        code := -1;
-        if ent = 'lt' then Result := Result + '<'
-        else if ent = 'gt' then Result := Result + '>'
-        else if ent = 'quot' then Result := Result + '"'
-        else if ent = 'apos' then Result := Result + ''''
-        else if ent = 'amp' then Result := Result + '&'
-        else if (Length(ent) > 1) and (ent[1] = '#') then
-        begin
-          if (ent[2] = 'x') or (ent[2] = 'X') then
-            code := StrToIntDef('$' + Copy(ent, 3, MaxInt), -1)
-          else
-            code := StrToIntDef(Copy(ent, 2, MaxInt), -1);
-          if (code > 0) and (code <= $10FFFF) then
-            Result := Result + UnicodeToUTF8(code)
-          else
-            code := -2;
-        end
-        else
-          code := -2;
-        if code <> -2 then
-        begin
-          i := j + 1;
-          Continue;
-        end;
-      end;
-    end;
-    Result := Result + S[i];
-    Inc(i);
-  end;
-end;
-
+//XmlEntitiesDecode: see uQRZApi (LCL-free, unit tested in tools/qrz-tests)
 function TdmUtils.GetTagValue(Data, tg: string): string;
 var
   EndTag: string;
@@ -4534,18 +4510,33 @@ end;
 
 function TdmUtils.GetQRZSession(var ErrMsg: string): boolean;
 var
-  http: THTTPSend;
-  req: string = '';
-  m: TStringList;
-  epos: word;
-  kpos: word;
+  http    : THTTPSend;
+  req     : string = '';
+  m       : TStringList;
+  Session : TQRZSession;
+  cb      : string;
+  Found   : boolean;
+  LockKey : string;
+  mins    : integer;
 begin
   Result := False;
+  fQRZSession := '';
   if (cqrini.ReadString('CallBook', 'CbQRZUser', '') = '') or
     (cqrini.ReadString('CallBook', 'CbQRZPass', '') = '') then
   begin
     ErrMsg := 'Empty password or user name';
     exit;
+  end;
+  req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xmldata.qrz.com') + '/xml/1.34?username=' + EncodeURLData(cqrini.ReadString(
+    'CallBook', 'CbQRZUser', '')) + ';password=' + EncodeURLData(cqrini.ReadString(
+    'CallBook', 'CbQRZPass', '')) + ';agent=Cqrlog_'+uVersion.cVERSION;
+  // a refused login (wrong password, no subscription, "Connection refused") is not tried again
+  // for a while with the same user/password/address, so every lookup does not hammer QRZ.com
+  LockKey := req;
+  if (LockKey = fQRZLockKey) and (Now < fQRZLockUntil) then
+  begin
+    ErrMsg := 'QRZ.com: ' + fQRZLockError + ' (next login after ' + FormatDateTime('yyyy-mm-dd hh:nn', fQRZLockUntil) + ')';
+    exit
   end;
   http := THTTPSend.Create;
   m := TStringList.Create;
@@ -4554,9 +4545,6 @@ begin
     http.ProxyPort := cqrini.ReadString('Program', 'Port', '');
     http.UserName := cqrini.ReadString('Program', 'User', '');
     http.Password := cqrini.ReadString('Program', 'Passwd', '');
-    req := cqrini.ReadString('CallBook', 'CbQRZAddr', 'https://xmldata.qrz.com') + '/xml/1.34?username=' + EncodeURLData(cqrini.ReadString(
-      'CallBook', 'CbQRZUser', '')) + ';password=' + EncodeURLData(cqrini.ReadString(
-      'CallBook', 'CbQRZPass', '')) + ';agent=Cqrlog_'+uVersion.cVERSION;
     if not HTTP.HTTPMethod('GET', req) then
       ErrMsg := '(' + IntToStr(http.ResultCode) + '):' + http.ResultString
     else
@@ -4564,22 +4552,21 @@ begin
       m.LoadFromStream(http.Document);
       if LocalDbg then
         Writeln(m.Text);
-      //I'd like to parse it as normal XML but it seems XML support in Freepascal
-      //2.4.0 is broken :-(
-      epos := Pos('<Error>', m.Text);
-      if epos > 0 then
-        ErrMsg := copy(m.Text, epos + 7, Pos('</Error>', m.Text) - epos - 7)
-      else
+      if not ParseQRZResponse(m.Text, Session, cb, Found) then
+        ErrMsg := 'Unexpected response from QRZ.com (' + IntToStr(http.ResultCode) + ')'
+      else if Session.Key <> '' then
       begin
-        kpos := Pos('<Key>', m.Text);
-        if kpos > 0 then
-        begin
-          fQRZSession := copy(m.Text, kpos + 5, Pos('</Key>', m.Text) - kpos - 5);
-          Result := True;
-        end
-        else
-          ErrMsg := 'Tag "<Key>" not found!';
-      end;
+        fQRZSession := Session.Key;
+        fQRZLockKey := '';
+        Result := True
+      end
+      else begin
+        ErrMsg := QRZLoginErrorText(Session);
+        mins := QRZLoginLockMinutes(Session);
+        fQRZLockKey   := LockKey;
+        fQRZLockUntil := IncMinute(Now, mins);
+        fQRZLockError := ErrMsg
+      end
     end
   finally
     m.Free;

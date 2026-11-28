@@ -2227,6 +2227,27 @@ begin
 
 end;
 
+const
+  C_MAX_DGRAMS = 200;   //datagrams handled per timer tick at most (no endless loop on a socket that stays readable)
+
+//True when a datagram is waiting on Sock. A zero-length datagram makes FIONREAD (WaitingData) report 0
+//although the socket is readable, and synapse's RecvPacket does not read it: it stayed at the head of the
+//queue for good and nothing behind it was ever read. It is read (and dropped) here.
+function UdpDatagramWaiting(Sock : TUDPBlockSocket) : Boolean;
+var
+  dummy : array[0..0] of Byte;
+begin
+  Result := False;
+  while Sock.CanRead(0) do
+  begin
+    if Sock.WaitingData > 0 then
+      exit(True);
+    Sock.RecvBufferFrom(@dummy, 1);   //zero-length datagram: drop it
+    if Sock.LastError <> 0 then
+      exit
+  end
+end;
+
 procedure TfrmNewQSO.tmrADIFTimer(Sender: TObject);
 var
   Buf, buf2,
@@ -2236,16 +2257,19 @@ var
   a,b,l         :integer;
   fixed         :Boolean;
   mode,submode  :string;
+  dgrams        :integer;
 
 begin
   fixed:=false;
   tmrADIF.Enabled:=false;
   chkDuplicates:=false;
-  if ADIFsock.WaitingData > 0 then
+  dgrams := 0;
+  if UdpDatagramWaiting(ADIFsock) then
   Begin
    if dmData.DebugLevel>=1 then Writeln('rmtADIF has data. JS8CALL mode is now ',IsJS8Callrmt);
-   while ADIFsock.WaitingData > 0 do     //do all pending messages in one go
+   while (dgrams < C_MAX_DGRAMS) and UdpDatagramWaiting(ADIFsock) do     //do all pending messages in one go
     begin
+      inc(dgrams);
       Buf := trim(ADIFsock.RecvPacket(50));    //Read all data waitingtimeout 50ms
       if dmData.DebugLevel>=1 then Writeln('rmtADIF read data');
       if ADIFSock.lasterror=0 then
@@ -2299,8 +2323,10 @@ begin
            repeat //here check if several qsorecords in UDP block
             begin
              b:=pos('<EOR>',uppercase(buf2));
-             buf:=copy(Buf2,1,b+5);   //holds one record
-             buf2:= copy(buf2,b+6,length(buf2));  //holds remaining records
+             //<EOR> is 5 characters: the record ends at b+4 (it used to take the '<' of the
+             //next record too, which then lost its first tag or was dropped)
+             buf:=copy(Buf2,1,b+4);   //holds one record
+             buf2:= copy(buf2,b+5,length(buf2));  //holds remaining records
             //check now that at least tag '<call:' is found. If not throw away...
             if pos('<CALL:',uppercase (Buf)) > 0 then
              Begin
@@ -2313,8 +2339,16 @@ begin
               edtDate.Text := FormatDateTime('YYYY-MM-DD',now());
               repeat
                 begin
-                  if frmAdifImport.getNextAdifTag(Buf,prik,data,True) then
-                    if dmData.DebugLevel>=1 then
+                  //a '<' in data without a tag of its own (<COMMENT:3>a<b<EOR>) takes the <EOR> into a
+                  //bogus tag: the record then ends without <EOR> and this loop never ended (100 % CPU).
+                  //The tags read so far are kept and the record is saved as any other one.
+                  if not frmAdifImport.getNextAdifTag(Buf,prik,data,True) then
+                  begin
+                    if dmData.DebugLevel>=1 then Writeln('rmtADIF: no <EOR> at the end of the record, saved with the tags read');
+                    Buf := '';
+                    Break
+                  end;
+                  if dmData.DebugLevel>=1 then
                                                 Begin
                                                  write(prik,'->');
                                                  writeln(data);
@@ -2372,7 +2406,7 @@ begin
                                                                 end;
                                                 end; //case
                     end;  //repeat
-               until pos('<EOR>',uppercase(Buf))=1;
+               until (Buf = '') or (pos('<EOR>',uppercase(Buf))=1);
 
               //set the final Cqrlmode
               cmbMode.Text:=dmUtils.ModeToCqr(mode,submode,dmData.DebugLevel>=1 );
@@ -2387,7 +2421,7 @@ begin
               buf:=copy(buf,6,length(buf)); //cut eof away.
              end; // has tag call
            end; //here check if several qsos in block
-          until Buf = '';
+          until pos('<EOR>',uppercase(buf2))=0;  //no complete record left
        end; //lasterror=0
     end;  // while waiting data
   end;  //if waiting data
@@ -2634,6 +2668,7 @@ var
   ExchS  : String;
   propmode  : String;
   Dot, Mcast : Integer;
+  dgrams     : Integer;
 //...................................................................
   Procedure MoveIndex(m:integer);    //within Buf limits
   Begin
@@ -2751,11 +2786,13 @@ begin
        WsjtxDecodeRunning := true;   //do not jump here if already running
        tmrWsjtx.Enabled:= false;
      end;
-  if Wsjtxsock.WaitingData > 0 then
+  dgrams := 0;
+  if UdpDatagramWaiting(Wsjtxsock) then
   Begin
   MyCall := UpperCase(cqrini.ReadString('Station', 'Call', ''));
-  while Wsjtxsock.WaitingData > 0 do     //test for clear all datagrams ready at one go
+  while (dgrams < C_MAX_DGRAMS) and UdpDatagramWaiting(Wsjtxsock) do     //test for clear all datagrams ready at one go
   begin
+  inc(dgrams);
   Buf := Wsjtxsock.RecvPacket(1000);
   if WsjtxSock.lasterror=0 then
   begin

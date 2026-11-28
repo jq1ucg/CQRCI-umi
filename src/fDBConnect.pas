@@ -363,17 +363,12 @@ begin
             l.Text := dmData.Q.Fields[0].AsString;
             nr:=StrToInt(frmNewLog.edtLogNR.Text);  //this nr log just created strtoint works: tested in "newlog"
             db := dmData.GetProperDBName(nr);
-            dmData.Q.Close;
-            if dmData.trQ.Active then dmData.trQ.Rollback;
-            dmData.Q.SQL.Text := 'update '+db+'.cqrlog_config set config_file =:config_file';
-            dmData.trQ.StartTransaction;
-            dmData.Q.Params[0].AsString := l.Text;
-            dmData.Q.ExecSQL
-            except
-              dmData.trQ.Rollback
-            end;
-            dmData.trQ.Commit;
+            dmData.StoreConfigFile(db, l.Text);
             ShowMessage('Config copied successfully')
+            except
+              on E : Exception do
+                ShowMessage('Config could not be copied: ' + E.Message)
+            end
             finally
               dmData.Q.Close;
               l.Free
@@ -608,21 +603,17 @@ begin
      if FileExists(dlgOpen.FileName) then  //with QT5 opendialog user can enter filename that may not exist
       begin
         db := dmData.GetProperDBName(dmData.qLogList.Fields[0].AsInteger);
-        dmData.Q.Close;
-        if dmData.trQ.Active then dmData.trQ.Rollback;
-        dmData.Q.SQL.Text := 'update '+db+'.cqrlog_config set config_file =:config_file';
-        dmData.trQ.StartTransaction;
         l := TStringList.Create;
         try try
           l.LoadFromFile(dlgOpen.FileName);
-          dmData.Q.Params[0].AsString := l.Text;
-          if dmData.DebugLevel >=1 then Writeln(dmData.Q.SQL.Text);
-          dmData.Q.ExecSQL
+          //inserts the row when the log has none (cleared before build 106);
+          //the update alone changed nothing and still reported success
+          dmData.StoreConfigFile(db, l.Text);
+          ShowMessage('Config file imported successfully')
         except
-          dmData.trQ.Rollback
-        end;
-        dmData.trQ.Commit;
-        ShowMessage('Config file imported successfully')
+          on E : Exception do
+            ShowMessage('Config file could not be imported: ' + E.Message)
+        end
         finally
           dmData.Q.Close;
           l.Free
