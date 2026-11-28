@@ -846,6 +846,8 @@ type
     procedure UploadAllQSOOnline;
     procedure ReturnToNewQSO;
     procedure InitializeCW;
+    procedure AsyncInitializeCW(Data: PtrInt);
+    procedure CWLinkState(Sender: TObject; Ok: Boolean; const Msg: String);
     procedure UpdateFKeyLabels;
     procedure ToggleCWMemorySet;   //Alt+S in CW Type / Memory keys: F1-F10 <-> F11-F20
     procedure RunVK(key_pressed: String);
@@ -1868,8 +1870,13 @@ begin
 
   if Assigned(CWint) then
   begin
-    CWint.Close;
-    FreeAndNil(CWint)
+    if (CWint is TCWHamLib) and TCWHamLib(CWint).Busy then
+      TCWHamLib(CWint).AbortWait     //a key press is waiting for rigctld: leave its loop, the object is not freed under it (program exit)
+    else
+     begin
+      CWint.Close;
+      FreeAndNil(CWint)
+     end
   end ;
 
   cqrini.DeleteKey('TMPQSO','OFF');
@@ -9046,6 +9053,28 @@ begin
   end
 end;
 
+//CW over Hamlib: the connection to rigctld was lost and could not be re-opened (or is back again).
+//A key press that sends nothing must not be silent: the WPM panel shows CW-NG while the link is down.
+procedure TfrmNewQSO.CWLinkState(Sender: TObject; Ok: Boolean; const Msg: String);
+begin
+  if Ok then
+   begin
+    if Assigned(CWint) then
+      sbNewQSO.Panels[4].Text := IntToStr(CWint.GetSpeed) + 'WPM';
+    sbNewQSO.Hint := ''
+   end
+  else
+   begin
+    sbNewQSO.Panels[4].Text := 'CW-NG';
+    sbNewQSO.Hint := 'CW over Hamlib: text not sent. '+Msg
+   end
+end;
+
+procedure TfrmNewQSO.AsyncInitializeCW(Data: PtrInt);
+begin
+  InitializeCW
+end;
+
 procedure TfrmNewQSO.InitializeCW;
 var
   KeyType    : TKeyType;
@@ -9054,6 +9083,13 @@ var
   n,i        : String;
 begin
   i:='';
+  if (CWint is TCWHamLib) and TCWHamLib(CWint).Busy then
+   Begin
+    //the CW object is on the stack of a connect/send that runs the message loop (a menu click or
+    //Preferences OK came in meanwhile): freeing it now would be a use after free. Do it when it is idle.
+    Application.QueueAsyncCall(@AsyncInitializeCW,0);
+    exit
+   end;
   if (CWint<>nil) then
    Begin
     sbNewQSO.Panels[2].Text := '';
@@ -9125,6 +9161,7 @@ begin
             if not frmTRXControl.radio.Morse then exit;
 
           CWint        := TCWHamLib.Create;
+          TCWHamLib(CWint).OnLink := @CWLinkState;
           if dmData.DebugLevel < 0 then
                  CWint.DebugMode  := ((abs(dmData.DebugLevel) and 8) = 8 )
                 else

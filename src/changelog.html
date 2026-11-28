@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzg</li><ul>
+    <li>CW over Hamlib:F1-F10 (and every other CW text) sent nothing, without any message, after rigctld was restarted (systemctl restart, USB drop of the rig) because the CW connection to rigctld was opened only once and never again; only "Reload CW Interface" helped. The connection is now noticed as closed and opened again (with chk_vfo/dump_caps) before the text is sent, also when the radio side reconnected by itself; the first key press after the restart sends as usual (waits max 2 s for the handshake). When rigctld cannot be reached the WPM panel shows CW-NG (hint text with the reason) until the link is back. A key pressed while the connection is being opened is ignored (it does not abort the text being sent), and Reload CW Interface / program exit wait until a running connect/send is over before the CW object is freed.</li>
+    </ul>
     <li>(143)zzzzf</li><ul>
     <li>New QSO:F1-F10 CW/voice memory keys no longer stay blocked when the key-up went to another window (focus change while the key was down). The auto-repeat guard now also ends when another key is pressed, when the window is deactivated/activated and when no key-down of the held F-key arrived for 1.5 s.</li>
     </ul>

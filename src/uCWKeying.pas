@@ -8,6 +8,7 @@ uses
   Classes, SysUtils, synaser, synautil, lNet, lNetComponents, Forms, Dialogs, StrUtils;
 
 type TKeyType   = (ktCWdaemon, ktWinKeyer);
+type TCWLinkEvent = procedure(Sender: TObject; Ok: Boolean; const Msg: String) of object;
 type TKeyStatus = (ksReady, ksBusy);
 
 type
@@ -135,13 +136,32 @@ type
       VfoStr : String;
       AllowCW : Boolean;
       fActive : Boolean;
+      fInitDone   : Boolean;   //chk_vfo + dump_caps answered on the current connection
+      fConnFailed : Boolean;   //last connect attempt failed
+      fConnecting : Boolean;   //EnsureLink is running (re-entrancy guard)
+      fSendDepth  : Integer;   //SendText is running (it runs the message loop while it waits)
+      fAbort      : Boolean;   //owner wants to free the object: leave the waiting loops
+      fDumpSeen   : Boolean;   //header of the +\dump_caps answer has been received
+      fDumpEnded  : Boolean;   //end of the +\dump_caps answer has been received (or given up waiting)
+      fRx         : String;    //tail of the received text: markers can be split between two TCP chunks
+      fLinkOk     : Boolean;   //last state reported to OnLink
+      fLastError  : String;
+      fOnLink : TCWLinkEvent;
       fSpeed  : Word;
       tcp     : TLTCPComponent;
       Rmsg    : String;
       procedure OnReceived(aSocket: TLSocket);
       procedure OnHamLibConnect(aSocket: TLSocket);
       procedure OnHamLibError(const msg: AnsiString; aSocket: TLSocket);
+      procedure OnHamLibDisconnect(aSocket: TLSocket);
+      procedure ReportLink(Ok: Boolean; const Msg: String);
+      function  EnsureLink(Force: Boolean = False): Boolean;
+      function  SendLine(const s: String): Boolean;
     public
+      property OnLink : TCWLinkEvent read fOnLink write fOnLink;   //connection to rigctld lost / back (status bar)
+      //True while the object is on the stack of a connect/send that runs the message loop: it must not be freed then
+      function  Busy : Boolean;
+      procedure AbortWait;
       constructor Create; override;
       destructor  Destroy; override;
 
@@ -872,14 +892,136 @@ begin
   tcp.OnReceive := @OnReceived;
   tcp.OnConnect := @OnHamLibConnect;
   tcp.OnError   := @onHamLibError;
+  tcp.OnDisconnect := @OnHamLibDisconnect;
   fMinSpeed     := 5;
   fMaxSpeed     := 60;
   fHamlibBuffer := false;
+  fInitDone     := False;
+  fConnFailed   := False;
+  fConnecting   := False;
+  fSendDepth    := 0;
+  fAbort        := False;
+  fDumpSeen     := False;
+  fDumpEnded    := False;
+  fRx           := '';
+  fLinkOk       := True;
+  fLastError    := '';
+end;
+
+function TCWHamLib.Busy : Boolean;
+begin
+  Result := fConnecting or (fSendDepth > 0)
+end;
+
+procedure TCWHamLib.AbortWait;
+begin
+  fAbort  := True;
+  AllowCW := False
+end;
+
+procedure TCWHamLib.ReportLink(Ok: Boolean; const Msg: String);
+begin
+  if Ok = fLinkOk then exit;
+  fLinkOk := Ok;
+  if fDebugMode then
+     Writeln('CWint link to rigctld ', BoolToStr(Ok,'OK','LOST'), ': ', Msg);
+  if Assigned(fOnLink) then
+     fOnLink(Self, Ok, Msg);
+end;
+
+procedure TCWHamLib.OnHamLibDisconnect(aSocket: TLSocket);
+begin
+  //rigctld closed the connection (restart, exit). It is opened again by the next send.
+  fActive   := False;
+  fInitDone := False;
+  if fDebugMode then
+     Writeln('CWint: connection to rigctld closed by peer');
+end;
+
+//Makes sure there is a working, initialised connection to rigctld. Re-opens it when it was dropped
+//(rigctld restarted etc). Waits max ~2 s for the handshake (+\chk_vfo, +\dump_caps).
+function TCWHamLib.EnsureLink(Force: Boolean = False): Boolean;
+var
+  t : Integer;
+begin
+  if (not Force) and fActive and fInitDone and tcp.Connected then
+   begin
+    Result := True;
+    exit
+   end;
+  Result := False;
+  if fConnecting then exit;
+  fConnecting := True;
+  try
+    if fDebugMode then
+       Writeln('CWint: (re)connecting to rigctld ',fDevice,':',fPort);
+    fActive     := False;
+    fInitDone   := False;
+    fConnFailed := False;
+    try
+      tcp.Disconnect(True);
+      tcp.Host := fDevice;
+      tcp.Port := StrToInt(fPort);
+      if not tcp.Connect(fDevice,StrToInt(fPort)) then
+         fConnFailed := True;
+    except
+      on E: Exception do
+       begin
+        fConnFailed := True;
+        fLastError  := E.Message
+       end;
+    end;
+    t := 0;
+    while (not fConnFailed) and (not fInitDone) and (not fAbort) and (t < 200) do   //max 2 s
+     begin
+      sleep(10);
+      Application.ProcessMessages;
+      inc(t)
+     end;
+    //connected but no end of dump_caps seen: use the connection anyway
+    Result := (not fConnFailed) and fActive and tcp.Connected and (not fAbort);
+    if Result then
+     begin
+      ReportLink(True,'');
+      if fDebugMode and (not fInitDone) then
+         Writeln('CWint: init answer incomplete after ',t*10,' ms, using the connection anyway');
+      fInitDone := True    //the wait is paid once per connection, never again for every send
+     end
+    else
+     if not fAbort then
+     begin
+      if fLastError = '' then fLastError := 'no connection';
+      ReportLink(False,'Cannot connect to rigctld '+fDevice+':'+fPort+' ('+fLastError+')')
+     end;
+  finally
+    fConnecting := False
+  end
+end;
+
+//sends one line; when the connection was dead it is re-opened and the line is sent once more
+function TCWHamLib.SendLine(const s: String): Boolean;
+begin
+  Result := False;
+  if not EnsureLink then exit;
+  tcp.SendMessage(s);
+  if (not fActive) or (not tcp.Connected) then    //send failed: OnError/OnDisconnect fired
+   begin
+    if not EnsureLink(True) then exit;
+    tcp.SendMessage(s);
+    if (not fActive) or (not tcp.Connected) then exit
+   end;
+  Result := True
 end;
 
 procedure TCWHamLib.OnHamLibConnect(aSocket: TLSocket);
 begin
   fActive := True;
+  fInitDone := False;
+  fDumpSeen := False;
+  fDumpEnded := False;
+  fRx := '';
+  fConnFailed := False;
+  fLastError := '';
   if DebugMode then
      Writeln('CWint connected to hamlib');
 
@@ -895,10 +1037,21 @@ begin
 end;
 
 procedure TCWHamLib.OnReceived(aSocket: TLSocket);
+var
+  comb : String;
+  p    : Integer;
 begin
   if aSocket.GetMessage(Rmsg) > 0 then
    begin
      Rmsg := StringReplace(Rmsg,LineEnding,' ',[rfReplaceAll]);
+
+     //markers of the +\dump_caps answer (about 10 kB) can be split between two TCP chunks: search in
+     //the tail of the previous text + the new text
+     comb := Uppercase(fRx + Rmsg);
+     if Length(comb) > 96 then
+        fRx := Copy(comb, Length(comb)-95, 96)
+       else
+        fRx := comb;
 
      if (( not ParamChkVfo ) and (WaitChkVfo>0))then
        Begin
@@ -917,7 +1070,7 @@ begin
         ParamChkVfo:= WaitChkVfo < 1;
        end;
 
-     if (pos('HAMLIB VERSION:',Uppercase(Rmsg))>0) and WaitHamlib then
+     if (pos('HAMLIB VERSION:',comb)>0) and WaitHamlib then
          Begin
           fIsNewHamlib:=true;
           WaitHamlib:=False;
@@ -925,13 +1078,26 @@ begin
                Writeln('Hamlib is new');
          end;
 
-     if (pos('OVERALL BACKEND WARNINGS:',Uppercase(Rmsg))>0) then //+\dump_caps end
+     //end of the dump: "Overall backend warnings: N" followed by "RPRT 0". The RPRT counts only after the
+     //header "Caps dump for model" was seen (the +\chk_vfo answer may have an RPRT of its own).
+     if (not fDumpEnded) and ParamChkVfo then
+      begin
+       p := pos('CAPS DUMP FOR',comb);
+       if p > 0 then
+          begin
+           fDumpSeen := True;
+           comb := Copy(comb, p, Length(comb))
+          end;
+       if fDumpSeen and ((pos('OVERALL BACKEND WARNINGS:',comb)>0) or (pos('RPRT',comb)>0)) then
          Begin
-          WaitHamlib:=False;
+          fDumpEnded := True;
+          fInitDone  := True;
+          WaitHamlib := False;
           if DebugMode then
                Writeln('End of +\dump_caps');
           SetSpeed(fSpeed);
          end;
+      end;
 
      if DebugMode then
          Writeln('HLresp MSG:',Rmsg,':');
@@ -943,7 +1109,10 @@ begin
   if DebugMode then
      Writeln('CWint connect to hamlib FAILED: '+msg);
 
-  fActive := False
+  fLastError  := msg;
+  fConnFailed := True;
+  fActive     := False;
+  fInitDone   := False
 end;
 
 procedure TCWHamLib.Open;
@@ -955,6 +1124,9 @@ begin
     Writeln('address: ',fDevice);
     Writeln('port:    ',fPort)
   end;
+  fLinkOk     := True;
+  fInitDone   := False;
+  fConnFailed := False;
   tcp.Host := fDevice;
   tcp.Port := StrToInt(fPort);
   tcp.Connect(fDevice,StrToInt(fPort));
@@ -1015,6 +1187,7 @@ end;
 procedure TCWHamLib.StopSending;
 begin
   AllowCW := false;
+  if (not fActive) or (not tcp.Connected) then exit;  //nothing is being sent over a dead link
   if fIsNewHamlib then
    tcp.SendMessage('+\stop_morse'+LineEnding)
   //implemented in hamlib command set from 2023 (at least)
@@ -1053,7 +1226,13 @@ var
                             if fDebugMode then
                                Writeln('HLsend MSG: |','b'+t+'|');
                              Rmsg:='';
-                             tcp.SendMessage('b'+t+LineEnding);
+                             if not SendLine('b'+t+LineEnding) then
+                               Begin
+                                 AllowCW := False;   //link is dead and could not be re-opened: tell the user
+                                 if fDebugMode then
+                                    Writeln('CW text not sent: no connection to rigctld');
+                                 exit
+                               end;
                              dec(rpt);
                               repeat
                                 begin
@@ -1102,6 +1281,15 @@ var
             end;
             //-----------------------------------------------------------------------------------
 begin
+   if fConnecting then
+    begin
+     //a key was pressed while the connection to rigctld is being opened (the wait runs the message loop):
+     //this text is dropped, the running one must not be aborted (it would be if AllowCW was touched)
+     if fDebugMode then Writeln('CW key ignored: connection to rigctld is being opened');
+     exit
+    end;
+   inc(fSendDepth);
+   try
    if text<>'' then
      begin
        Wcw:=#0;
@@ -1136,6 +1324,9 @@ begin
         end;
       end
      else  if fDebugMode then  Writeln('Empty message!');
+   finally
+     dec(fSendDepth)
+   end
 end;
 procedure TCWHamLib.SendHex(text : String);
 Begin
@@ -1145,7 +1336,8 @@ procedure TCWHamLib.Close;
 begin
   if tcp.Connected then
     tcp.Disconnect;
-  fActive := False
+  fActive   := False;
+  fInitDone := False
 end;
 
 destructor TCWHamLib.Destroy;
