@@ -154,6 +154,7 @@ begin
                       frmNewQSO.CWint.StopSending;
                       Key:=0;
                      end;
+   //keys with ALT key
    VK_N            :Begin
                       if (Shift = [ssALT]) then
                        begin
@@ -163,6 +164,21 @@ begin
                          Key:=0;
                          cqrini.WriteInteger('CW','Mode',CWMode);
                          UpdateTop;
+                       end;
+                    end;
+   VK_C            :Begin
+                     if (Shift = [ssALT]) then
+                       begin
+                          btnClearClick(nil);
+                          Key:=0;
+                       end;
+                    end;
+   VK_S            :Begin
+                     if (Shift = [ssALT]) then
+                       begin
+                          frmNewQSO.ToggleCWMemorySet;
+                          lblToShowMouseOverText.Caption:='';
+                          Key:=0;
                        end;
                     end;
    end;

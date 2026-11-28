@@ -845,6 +845,7 @@ type
     procedure ReturnToNewQSO;
     procedure InitializeCW;
     procedure UpdateFKeyLabels;
+    procedure ToggleCWMemorySet;   //Alt+S in CW Type / Memory keys: F1-F10 <-> F11-F20
     procedure RunVK(key_pressed: String);
     procedure RunST(script: String);
     procedure CreateAutoBackup;
@@ -8744,6 +8745,18 @@ begin
       FindClose(SearchRec);
     end
    end;
+end;
+
+procedure TfrmNewQSO.ToggleCWMemorySet;
+var
+  sp : Boolean;
+begin
+  sp := not cqrini.ReadBool('CW','S&P',True);   //same default as every reader of this key
+  cqrini.WriteBool('CW','S&P',sp);
+  //with the Contest window open its S&P check box is the master (RUN/S&P mark of the saved QSO): keep it the same
+  if (frmContest <> nil) and frmContest.Showing and (frmContest.chkSP.Checked <> sp) then
+    frmContest.chkSP.Checked := sp;
+  UpdateFKeyLabels
 end;
 
 procedure TfrmNewQSO.UpdateFKeyLabels;

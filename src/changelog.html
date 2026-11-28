@@ -12,6 +12,10 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzze</li><ul>
+    <li>CW Type:Add: Alt+C clears the text area, Alt+S switches the memory set (F1-F10 / F11-F20); new hint text with the shortcut keys. (upstream e421338)</li>
+    <li>CW memory keys:Add: Alt+S switches the memory set in the Memory keys window too. The memory set (F1-F10 or F11-F20) no longer depends on the Contest window being open: the F-key labels and the texts sent follow the CW S&amp;P setting everywhere. With the Contest window open Alt+S also sets its S&amp;P check box so RUN/S&amp;P of the saved QSO stays the same. (upstream dc9a4fa)</li>
+    </ul>
     <li>(143)zzzzd</li><ul>
     <li>LoTW:marking QSOs as sent after an upload or a file export changes only QSOs not marked yet (a QSO uploaded again keeps the date of its first upload); marking already marked QSOs made a log_changes row for each of them, so 'Export all' with a filter sent the whole filter to ClubLog/HamQTH/HRDLog again. Only the QSOs written to the signed file are marked after the upload (a local file export in between does not change them). The two tabs no longer mix their 'Export all' / 'not uploaded yet' choices. (upstream e373abc)</li>
     <li>eQSL:upload marks only the QSOs that were exported and not marked yet; QSOs logged while the upload ran (e.g. from WSJT-X) were marked as sent without being uploaded. "Ignore changes caused by LoTW/eQSL" no longer creates the online log triggers when no online log is enabled (eQSL upload and eQSL download), and switches the change log off only while the marks are written: a QSO saved during the eQSL upload or while a dialog of the LoTW/eQSL download import was open was never sent to the online logs. (upstream e873cb7)</li>
