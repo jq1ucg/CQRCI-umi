@@ -488,6 +488,7 @@ type
     procedure edtTXLOExit(Sender: TObject);
     procedure edtWAZEnter(Sender: TObject);
     procedure FormActivate(Sender: TObject);
+    procedure FormDeactivate(Sender: TObject);
     procedure FormKeyUp(Sender: TObject; var Key: Word; Shift: TShiftState);
     procedure FormWindowStateChange(Sender: TObject);
     procedure lblAziChangeBounds(Sender: TObject);
@@ -760,7 +761,8 @@ type
     UseSpaceBar : Boolean;
     CWint       : TCWDevice;
     ShowWin     : Boolean;
-    LastFkey    : Word;
+    LastFkey    : Word;      //F-key that is held down (auto-repeat guard), 0 = none
+    LastFKeyTick: QWord;     //GetTickCount64 of the last KeyDown of LastFkey (accepted or suppressed repeat)
     old_t_band  : String;
     RemoteName  : String; //with wsjt has name from UDP datagram
     RemoteActive: String; //Actve remote name, empty if no remote running.
@@ -5122,8 +5124,15 @@ begin
      ShowMessage('CW interface:  No keyer defined for current radio!');
 end;
 
+procedure TfrmNewQSO.FormDeactivate(Sender: TObject);
+begin
+  // the key-up of a held F-key may go to another window: do not keep the guard set
+  LastFKey := 0
+end;
+
 procedure TfrmNewQSO.FormActivate(Sender: TObject);
 begin
+  LastFKey := 0;
   if minimalize then
   begin
     minimalize := False;
@@ -7201,12 +7210,26 @@ begin
   else
     EscFirstPressDone := False;
 
+  // LastFKey suppresses the keyboard auto-repeat of a held F-key. It is normally reset by KeyUp, but
+  // the KeyUp may go to another window, so the guard also ends when another key is pressed (modifiers
+  // excluded) and when no KeyDown of the held F-key arrived for 1.5 s (a real auto-repeat comes
+  // every ~30 ms after an initial delay of at most ~700 ms, and every repeat refreshes the time)
+  if (LastFKey <> 0) and (Key <> LastFKey) and not (Key in [VK_SHIFT, VK_CONTROL, VK_MENU, VK_LSHIFT,
+     VK_RSHIFT, VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN]) then
+    LastFKey := 0;
+
   //Function keys 1-10
   if (key in [VK_F1..VK_F10]) and (Shift = []) then                      //VK_F1..VK_F10
   Begin
+   if (LastFKey <> 0) and (GetTickCount64 - LastFKeyTick > 1500) then
+     LastFKey := 0;                              //stale: the key-up was lost
    if LastFkey = 0 then
     begin
-      if (Sender <> nil ) then LastFKey := Key;   //LastKey resets by  KeyUp. Nil sender is a mouse click on button
+      if (Sender <> nil ) then
+      begin
+        LastFKey := Key;   //LastKey resets by  KeyUp. Nil sender is a mouse click on button
+        LastFKeyTick := GetTickCount64
+      end;
       if ((frmContest <> nil) and  frmContest.Showing and (key = VK_F1)) then  //set the "lastCqFreq" @contest window
         Begin
           frmContest.lblCqMode.Caption:=frmTRXControl.GetRawMode;
@@ -7223,7 +7246,12 @@ begin
             frmNewQSO.edtName.Text,frmNewQSO.lblGreeting.Caption,''))
             else ShowMessage('CW interface:  No keyer defined for current radio!');
        end;
-      end;
+      // A send may block for seconds (voice keyer script, blocking keyer). The auto-repeat KeyDowns queued
+      // meanwhile must not look stale, so the time is taken again when the send is over.
+      if LastFKey <> 0 then LastFKeyTick := GetTickCount64
+      end
+    else
+      LastFKeyTick := GetTickCount64;           //suppressed auto-repeat: the key is still held
     key := 0;
     Exit;
   end;
