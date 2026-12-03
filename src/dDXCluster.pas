@@ -109,6 +109,7 @@ type
 
     //procedure VyhodnotZnacku(znacka : String; datum : TDateTime; var pfx, country, cont, ITU, WAZ, posun, lat, long : String);
   public
+    DataGeneration : LongWord;   // build 111: +1 whenever the prefix tables / DXCCRefArray were reloaded (RBN monitor country cache)
     function  LetterFromMode(mode : String) : String;
     function  DXCCInfo(adif : Word;freq,mode : String; var index : integer) : String;
     function  BandModFromFreq(freq : String;var mode,band : String) : Boolean;
@@ -1027,7 +1028,8 @@ begin
     Rules      := NewRules;
     Resolver   := TDxccResolver.Create(TabValid,TabDeleted,Rules);
 
-    LoadDXCCRefArray
+    LoadDXCCRefArray;
+    Inc(DataGeneration)
   finally
     LeaveCriticalsection(csDX)
   end;
@@ -1106,7 +1108,8 @@ begin
     finally
       Q.Close;
       trQ.Rollback
-    end
+    end;
+    Inc(DataGeneration)
   finally
     LeaveCriticalsection(csDX)
   end

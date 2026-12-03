@@ -135,7 +135,7 @@ begin
   dmData.trQ.StartTransaction;
   dmData.Q.ExecSQL;
   dmData.trQ.Commit;
-  dmData.ClearRbnMonCache;   //QSL fields may have changed: the RBN monitor's answers
+  dmData.InvalidateWorkedCaches;   //QSL fields may have changed: the RBN monitor's answers
   dmData.InvalidateCountCache;   //qsl_r / eqsl_qsl_rcvd feed the confirmed DXCC count
   ModalResult := mrOK
 end;

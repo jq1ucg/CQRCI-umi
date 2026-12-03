@@ -205,6 +205,10 @@ type
 
     DebugThis                 : boolean;
 
+    FGridDirty                : Boolean;   // SyncGridRows has work waiting for tmrGridSync
+    FLastGridSync             : QWord;     // GetTickCount64 of the last DoSyncGridRows
+    tmrGridSync               : TTimer;    // single shot, 100 ms: coalesces the grid repaints at high spot rates
+
     FSpotRatePopup            : TForm; // 20260803-nakajimak: Spot rateラベルのクリックで開閉するポップアップ
                                         // (マウスホバーのツールチップが確実に表示されないため、クリック方式に変更)
 
@@ -228,7 +232,10 @@ type
     procedure AddRbnRow(const ASpotter, ATime, AFreq, ADx, AMode, AStren, AQsl, ADxcc : String);
     procedure DropOldestRows(N : Integer);
     procedure ClearRbnRows;
-    procedure SyncGridRows;                                  // grid row count follows FRowCount, once per batch
+    procedure SyncGridRows;                                  // grid row count follows FRowCount: at once, or after at most 100 ms
+    procedure DoSyncGridRows;
+    procedure GridSyncTimer(Sender : TObject);
+    procedure WorkedCachesCleared(Sender : TObject);        // lists reloaded, dxcc_ref reloaded, new connection: per-call LoTW/eQSL + coordinate caches
     procedure SendLogin;
     procedure lError(const msg: AnsiString; aSocket: TLSocket);
     procedure LoadConfig;
@@ -260,8 +267,62 @@ type
   // 新: TDictionary(ハッシュマップ) → 挿入・検索とも平均O(1)。全体構築はO(K)。
   TDBCache = specialize TDictionary<String, Byte>;
 
+  TCoordByCall = specialize TDictionary<String, TCoordPair>;   // TCoordPair: dUtils
+
+  // build 111: dmDXCluster.id_country results per call (everything AllowedSpot / OkSource read)
+  TCountryRes = record
+    adif    : Word;
+    pfx     : String;
+    country : String;
+    waz     : String;
+    itu     : String;
+    cont    : String;
+  end;
+  TCountryByCall = specialize TDictionary<String, TCountryRes>;
+
 var
+  g_CoordByCall : TCoordByCall = nil;   // DX call -> Band map coordinates (GetPfx + GetCoordinate result)
+  g_HoursSec    : QWord = High(QWord);  // second (GetTickCount64 div 1000) of g_HoursDate/g_HoursTime
+  g_HoursVal    : Integer = -1;
+  g_HoursDate   : String = '';
+  g_HoursTime   : String = '';
   g_DBCache: TDBCache = nil; // コールサインごとのLoTW/eQSL結果を保持する高速キャッシュ
+  g_CountryCache : TCountryByCall = nil;   // call -> id_country answer (cleared: DXCC reload, prefix table reload, every hour)
+  g_CountryGen   : LongWord = 0;           // dmDXCluster.DataGeneration the cache was filled under
+  g_CountryTick  : QWord = 0;              // GetTickCount64 of the last clear / first fill
+
+const
+  C_COUNTRY_CACHE_MAX = 20000;
+  C_COUNTRY_CACHE_MS  = 3600000;           // prefix validity dates: look again at least once an hour
+
+// same answer as dmDXCluster.id_country(call, now, ...), without the prefix search for a call seen before
+function CachedCountry(const call : String; var pfx, country, waz, itu, cont : String) : Word;
+var
+  r : TCountryRes;
+begin
+  if (g_CountryCache = nil) or (call = '') then
+  begin
+    Result := dmDXCluster.id_country(call,now,pfx,country,waz,itu,cont);
+    exit
+  end;
+  if (g_CountryGen <> dmDXCluster.DataGeneration) or (GetTickCount64 - g_CountryTick >= C_COUNTRY_CACHE_MS) then
+  begin
+    g_CountryCache.Clear;
+    g_CountryGen  := dmDXCluster.DataGeneration;
+    g_CountryTick := GetTickCount64
+  end;
+  if g_CountryCache.TryGetValue(call, r) then
+  begin
+    pfx := r.pfx; country := r.country; waz := r.waz; itu := r.itu; cont := r.cont;
+    Result := r.adif;
+    exit
+  end;
+  Result := dmDXCluster.id_country(call,now,pfx,country,waz,itu,cont);
+  if g_CountryCache.Count >= C_COUNTRY_CACHE_MAX then
+    g_CountryCache.Clear;
+  r.adif := Result; r.pfx := pfx; r.country := country; r.waz := waz; r.itu := itu; r.cont := cont;
+  g_CountryCache.AddOrSetValue(call, r)
+end;
 
 procedure InitDBCache;
 begin
@@ -576,13 +637,44 @@ begin
   sgRbn.DefaultRowHeight := Max(14, sgRbn.Canvas.TextHeight('Wg') + 1)
 end;
 
-procedure TfrmRbnMonitor.SyncGridRows;
+procedure TfrmRbnMonitor.DoSyncGridRows;
 begin
+  tmrGridSync.Enabled := False;
+  FGridDirty := False;
+  FLastGridSync := GetTickCount64;
   if sgRbn.RowCount <> FRowCount + 1 then
     sgRbn.RowCount := FRowCount + 1;
   if (not NoScroll) and (sgRbn.RowCount > sgRbn.FixedRows) then
     sgRbn.Row := sgRbn.RowCount - 1;
   sgRbn.Invalidate
+end;
+
+procedure TfrmRbnMonitor.GridSyncTimer(Sender : TObject);
+begin
+  tmrGridSync.Enabled := False;
+  if FGridDirty then
+    DoSyncGridRows
+end;
+
+procedure TfrmRbnMonitor.SyncGridRows;
+begin
+  //at most one RowCount/Row/repaint per 100 ms: a repaint per received chunk was 80 % of the CPU at 100 spots/s.
+  //The rows themselves (FRows) are always current, RbnCell answers '' outside of FRowCount.
+  FGridDirty := True;
+  if GetTickCount64 - FLastGridSync >= 100 then
+    DoSyncGridRows
+  else
+    tmrGridSync.Enabled := True
+end;
+
+procedure TfrmRbnMonitor.WorkedCachesCleared(Sender : TObject);
+begin
+  if g_DBCache <> nil then
+    g_DBCache.Clear;
+  if g_CoordByCall <> nil then
+    g_CoordByCall.Clear;
+  if g_CountryCache <> nil then
+    g_CountryCache.Clear
 end;
 
 procedure TfrmRbnMonitor.QueueSpot(const ARaw : String; const ASpot : TRbnSpot);
@@ -609,6 +701,7 @@ var
   tmp, buffer   : String;
   s             : String;
   dupStr        : String;
+  ucLine        : String;
   i, k, idx     : Integer; // idx: 二分探索用
   j             : Integer;
 begin
@@ -624,9 +717,10 @@ begin
     if tmp = '' then
       continue;
 
-    if (Pos('RATE', UpperCase(tmp)) > 0) then SetPanel1Text(tmp);
+    ucLine := UpperCase(tmp);     //once per line
+    if (Pos('RATE', ucLine) > 0) then SetPanel1Text(tmp);
 
-    if (Pos('DX DE', UpperCase(tmp)) > 0) then
+    if (Pos('DX DE', ucLine) > 0) then
     begin
       inc(FSpotCount.minute);
       ParseSpots(tmp, TheSpot);
@@ -708,10 +802,8 @@ begin
   if FQueueBusy then Exit;
   FQueueBusy := True;
   try
-    // 20260820-nakajimak: バッチ内の全スポットをグリッド更新1回分にまとめる。
-    // TCustomGrid.BeginUpdate/EndUpdateは更新カウンタ方式でネスト対応済みなので、
-    // SpotChecksAndShow内側のBeginUpdate/EndUpdateはそのままで安全に外側から囲める。
-    sgRbn.BeginUpdate;
+    // no BeginUpdate/EndUpdate here: the TDrawGrid draws from FRows and no cell is changed, and inside an update
+    // bracket SyncGridRows' RowCount/Row would not recompute the geometry (a lone spot stayed invisible)
     dmData.RbnBatchBegin;   // the log look-ups of this batch share one transaction instead of START/ROLLBACK each
     try
       n := FQueueCount;
@@ -738,7 +830,6 @@ begin
       SyncGridRows;   // the grid learns the new row count once per batch
     finally
       dmData.RbnBatchEnd;
-      sgRbn.EndUpdate;
     end;
   finally
     FQueueBusy := False;
@@ -757,8 +848,7 @@ begin
   ClearAllCounters;
   ClearDupeList;
   //the per-call LoTW/eQSL flag cache grew for the whole session: a new connection starts with an empty one
-  if g_DBCache <> nil then
-    g_DBCache.Clear;
+  WorkedCachesCleared(nil);
 
   LoadConfig;
 
@@ -789,6 +879,8 @@ begin
   ClearDupeList;
   
   // 行数を1（タイトル行のみ）に設定。ヘッダーはDrawCellがC_RBN_HEADERSから描く
+  tmrGridSync.Enabled := False;
+  FGridDirty := False;
   sgRbn.RowCount := 1;
   sgRbn.Invalidate;
 
@@ -883,6 +975,7 @@ begin
   ClearDupeList;
   dmUtils.SaveWindowPos(self);
   tmrUnfocus.Enabled:=false;
+  tmrGridSync.Enabled := False;
   FreeAndNil(FSpotRatePopup); // 20260803-nakajimak: ウィンドウを隠す際にポップアップが残らないようにする
 end;
 
@@ -919,6 +1012,14 @@ begin
   tmrReconnect := TTimer.Create(Self);
   tmrReconnect.Enabled := False;
   tmrReconnect.OnTimer := @tmrReconnectTimer;
+  tmrGridSync := TTimer.Create(Self);
+  tmrGridSync.Enabled  := False;
+  tmrGridSync.Interval := 100;
+  tmrGridSync.OnTimer  := @GridSyncTimer;
+  FGridDirty    := False;
+  FLastGridSync := 0;
+  dmData.OnUserListsLoaded := @WorkedCachesCleared;   //lotw1.txt / eqsl.txt reloaded (not on QSO saves: the flags do not depend on the log)
+  dmUtils.OnCoordinateCacheCleared := @WorkedCachesCleared;   //dxcc_ref reloaded
 
   lTelnet     := TLTelnetClientComponent.Create(nil);
   lTelnet.OnConnect    := @lConnect;
@@ -938,6 +1039,11 @@ end;
 
 procedure TfrmRbnMonitor.FormDestroy(Sender: TObject);
 begin
+  if Assigned(dmData) then
+    dmData.OnUserListsLoaded := nil;
+  if Assigned(dmUtils) then
+    dmUtils.OnCoordinateCacheCleared := nil;
+  tmrGridSync.Enabled := False;
   FreeAndNil(lTelnet);
   FreeAndNil(SrcCalls);
   FreeAndNil(slDupeCheck);
@@ -1279,7 +1385,7 @@ begin
      Result:=true;
      if fil_SrcCont<>C_RBN_CONT then
        begin
-        dmDXCluster.id_country(spotter,now,pfx,Country,waz,itu,SrcCont);
+        CachedCountry(spotter,pfx,Country,waz,itu,SrcCont);
         if (Pos(SrcCont+',',fil_SrcCont+',') = 0) and (fil_SrcCont<>'') then
         begin
           if DebugThis then Writeln('RBNMonitor: ','Wrong source continent - ',SrcCont);
@@ -1319,7 +1425,17 @@ begin
 
   if fil_IgnWkdHour then
   begin
-    dmUtils.DateHoursAgo(fil_IgnHourValue,LastDate,LastTime);
+    //DateHoursAgo has minute resolution: one calculation per second is enough for the whole batch
+    if (g_HoursSec <> GetTickCount64 div 1000) or (g_HoursVal <> fil_IgnHourValue) then
+    begin
+      g_HoursDate := '';
+      g_HoursTime := '';
+      dmUtils.DateHoursAgo(fil_IgnHourValue,g_HoursDate,g_HoursTime);
+      g_HoursSec := GetTickCount64 div 1000;
+      g_HoursVal := fil_IgnHourValue
+    end;
+    LastDate := g_HoursDate;
+    LastTime := g_HoursTime;
   end
   else begin
    if  fil_IgnDate then
@@ -1337,11 +1453,6 @@ begin
   if (Band='') then
   begin
     if DebugThis then Writeln('RBNMonitor: ','Wrong band - ',Band);
-    exit
-  end;
-  if dmData.IsCallInLogR(dxstn,Band,mode,LastDate,LastTime) then
-  begin
-    if DebugThis then Writeln('RBNMonitor: ','Station already exist in the log - ',dxstn);
     exit
   end;
   if fil_AllowOnlyCall then
@@ -1407,7 +1518,7 @@ begin
     if DebugThis then Writeln('RBNMonitor: ','This mode is NOT allowed - ',mode);
     exit
   end;
-  adif := dmDXCluster.id_country(dxstn,now,Pfx,Country,waz,itu,DestCont);
+  adif := CachedCountry(dxstn,Pfx,Country,waz,itu,DestCont);
 
   if (Pos(DestCont+',',fil_AllowContCSV) = 0) and (fil_AllowCont<>'') then
   begin
@@ -1433,6 +1544,12 @@ begin
   if fil_eQSLOnly and (eQSL<>'E') then
   begin
     if DebugThis then Writeln('RBNMonitor: ','This station is not eQSL user - ',dxstn);
+    exit
+  end;
+  // build 111: the DB look-up comes after all the cheap filters (every one of them is a plain exit with Result False)
+  if dmData.IsCallInLogR(dxstn,Band,mode,LastDate,LastTime) then
+  begin
+    if DebugThis then Writeln('RBNMonitor: ','Station already exist in the log - ',dxstn);
     exit
   end;
   dmData.RbnMonDXCCInfo(adif,band,mode,DxccWithLoTW,index);
@@ -1478,6 +1595,7 @@ var
   idx     : Integer;
   ucCall  : String;  // 20260803-nakajimak: TDictionaryキー用(大小文字を正規化)
   cFlags  : Byte;
+  cPair   : TCoordPair;
   ShowInRbnGrid : Boolean; // 20260803-nakajimak: RBNモニターのグリッドに表示するか(BandMap転送可否とは独立に判定)
 begin
   if tmp='' then exit;
@@ -1546,8 +1664,7 @@ begin
     dFreq := 0.0;
     if AllowedSpot(CSpot) and TryStrToFloat(freq, dFreq, g_RbnFmt) and (dFreq > 0) then
     begin
-      sgRbn.BeginUpdate;
-      try
+      begin
         // 20260803-nakajimak: 「Newのみ表示」フィルタ(fil_NewDXCOnly)は従来通りRBNモニターの
         // グリッド表示にのみ適用する。fil_AllToBandMapによってAllowedSpotがNew以外も通すように
         // なっても、グリッド自体への表示は本来のNewフィルタ条件のままとする。
@@ -1603,15 +1720,29 @@ begin
           
           cLat := 0;
           cLon := 0;
-          dmUtils.GetCoordinate(dmUtils.GetPfx(dxstn), cLat, cLon);
+          //GetPfx + GetCoordinate (DXCC engine + dxcc_ref) once per call until the caches are cleared
+          if (g_CoordByCall <> nil) and g_CoordByCall.TryGetValue(dxstn, cPair) then
+          begin
+            cLat := cPair.Lat;
+            cLon := cPair.Lon
+          end
+          else begin
+            dmUtils.GetCoordinate(dmUtils.GetPfx(dxstn), cLat, cLon);
+            if g_CoordByCall <> nil then
+            begin
+              if g_CoordByCall.Count > 20000 then
+                g_CoordByCall.Clear;
+              cPair.Lat := cLat;
+              cPair.Lon := cLon;
+              g_CoordByCall.AddOrSetValue(dxstn, cPair)
+            end
+          end;
           
           frmBandMap.AddToBandMap(dFreq, dxstn, mode, dmUtils.GetBandFromFreq(Mfreq), '', cLat, cLon,
                                  sColor, bkColor, False, (LoTW = 'L'), (eQSL = 'E') , 'RBN') ;
           
           inc(FSpotCount.BandMap);
         end;
-      finally
-        sgRbn.EndUpdate;
       end;
     end;
     WaitMe:=False;
@@ -1622,9 +1753,15 @@ end;
 
 initialization
   g_DBCache := TDBCache.Create;
+  g_CoordByCall := TCoordByCall.Create;
+  g_CountryCache := TCountryByCall.Create;
 finalization
+  g_CountryCache.Free;
+  g_CountryCache := nil;
   g_DBCache.Free;
   g_DBCache := nil;
+  g_CoordByCall.Free;
+  g_CoordByCall := nil;
   
 end.
 

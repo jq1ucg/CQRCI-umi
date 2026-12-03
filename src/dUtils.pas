@@ -20,7 +20,7 @@ uses
   DBGrids, aziloc, azidis3, process, DB, sqldb, Grids, Buttons, spin, colorbox,
   Menus, Graphics, Math, LazHelpHTML, lNet, DateUtils, fileutil, httpsend,
   sqlscript, BaseUnix, Unix, LazFileUtils, LazUTF8, RegExpr,
-  laz2_XMLRead, laz2_DOM, fpjson,jsonparser,StrUtils,ComCtrls;
+  laz2_XMLRead, laz2_DOM, fpjson,jsonparser,StrUtils,ComCtrls, Generics.Collections;
 
   //"XMLRead, DOM," replced. These have system encoding. "laz2_" ones have full UTF-8 Unicode support
   //they should be replaceable by Laz-XML-wiki.
@@ -105,6 +105,11 @@ type
 
   { TdmUtils }
 
+  TCoordPair = record
+    Lat, Lon : Currency
+  end;
+  TCoordCache = specialize TDictionary<String, TCoordPair>;
+
   TdmUtils = class(TDataModule)
     Datasource1: TDatasource;
     HelpViewer: THTMLBrowserHelpViewer;
@@ -112,6 +117,8 @@ type
     procedure DataModuleCreate(Sender: TObject);
     procedure DataModuleDestroy(Sender: TObject);
   private
+    fOnCoordCleared   : TNotifyEvent;
+    fCoordCache       : TCoordCache;   // dxcc_ref prefix -> latitude/longitude, see GetCoordinate
     fRigListCache     : TStringList;   // 'rigctld/rotctld path|file age' -> the raw output of 'ctld -l' (TStringList in Objects)
     fTimeOffset       : currency;
     fGrayLineOffset   : currency;
@@ -319,6 +326,8 @@ type
         procedure FillBandCombo(cmb : TComboBox);
         procedure FillNewBandModeLimits; //upgrade new limits to modes table
         procedure GetCoordinate(pfx: string; var latitude, longitude: currency);
+        procedure ClearCoordinateCache;   //dxcc_ref was reloaded/imported
+        property  OnCoordinateCacheCleared : TNotifyEvent read fOnCoordCleared write fOnCoordCleared; //RBN monitor: its per-call coordinates
         procedure GetRealCoordinate(lat, long: string; var latitude, longitude: currency);
         procedure GetShorterCoordinates(latitude,longitude : Currency; var lat, long : String);
         procedure GetUserMode(var mode : String);
@@ -711,6 +720,7 @@ end;
 procedure TdmUtils.DataModuleCreate(Sender: TObject);
 begin
   fRigListCache := TStringList.Create;
+  fCoordCache := TCoordCache.Create;
   fQRZSession := '';
   //this overrides dmUtils.lfm setings
   HelpDatabase.BaseURL := 'file://' + dmData.HelpDir;
@@ -785,7 +795,12 @@ begin
   for i := 0 to fRigListCache.Count-1 do
     fRigListCache.Objects[i].Free;
   FreeAndNil(fRigListCache);
+  FreeAndNil(fCoordCache);
   ModeConvListsCreate(False);
+  // LCL does not clear the global reference on destroy: make Assigned(dmUtils) reliable
+  OnCoordinateCacheCleared := nil;
+  if dmUtils = Self then
+    dmUtils := nil;
 end;
 
 procedure TdmUtils.InsertContests(cmbContestName: TComboBox);
@@ -1349,10 +1364,26 @@ begin
       end;
 end;
 
+procedure TdmUtils.ClearCoordinateCache;
+begin
+  if fCoordCache <> nil then
+    fCoordCache.Clear;
+  if Assigned(fOnCoordCleared) then
+    fOnCoordCleared(Self)
+end;
+
 procedure TdmUtils.GetCoordinate(pfx: string; var latitude, longitude: currency);
 var
   s, d: string;
+  cp  : TCoordPair;
 begin
+  //the answer only depends on the dxcc_ref table: one SELECT per prefix until it is reloaded
+  if (fCoordCache <> nil) and fCoordCache.TryGetValue(pfx, cp) then
+  begin
+    latitude  := cp.Lat;
+    longitude := cp.Lon;
+    exit
+  end;
   s:='';
   d:='';
   dmDXCC.qDXCCRef.Close;
@@ -1370,9 +1401,17 @@ begin
   begin
     longitude := 0;
     latitude := 0;
-    exit;
-  end;
-  GetRealCoordinate(s, d, latitude, longitude);
+  end
+  else
+    GetRealCoordinate(s, d, latitude, longitude);
+  if fCoordCache <> nil then
+  begin
+    if fCoordCache.Count > 5000 then    //bounded, a prefix list is far shorter
+      fCoordCache.Clear;
+    cp.Lat := latitude;
+    cp.Lon := longitude;
+    fCoordCache.AddOrSetValue(pfx, cp)
+  end
 end;
 
 procedure TdmUtils.DistanceFromCoordinate(my_loc: string; latitude, longitude: real;

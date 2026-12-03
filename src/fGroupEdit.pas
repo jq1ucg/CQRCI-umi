@@ -200,7 +200,7 @@ var
       dmData.trQ.StartTransaction;
       dmData.Q.ExecSQL;
       dmData.trQ.Commit;
-      dmData.ClearRbnMonCache;    //band, mode, qsl_r ... may have changed: the RBN monitor's answers
+      dmData.InvalidateWorkedCaches;    //band, mode, qsl_r ... may have changed: the RBN monitor's answers
       if not cqrini.ReadBool('OnlineLog','IgnoreEdit',False) then
                     dmLogUpload.DoUploadIgnore(4);  //check if some of logs do not want edited updates
 

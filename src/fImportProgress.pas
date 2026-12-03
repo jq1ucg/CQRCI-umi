@@ -357,6 +357,7 @@ begin
     //an error between Start and Commit leaves qIOTAList's own transaction open
     if dmData.trIOTAList.Active then dmData.trIOTAList.Rollback;
     //dmDXCC.trDXCCRef.StartTransaction;
+    dmUtils.ClearCoordinateCache;   //dxcc_ref was replaced
     dmDXCC.qDXCCRef.SQL.Text := 'SELECT * FROM cqrlog_common.dxcc_ref ORDER BY adif';
     dmDXCC.qDXCCRef.Open;
     f.Free;
@@ -447,7 +448,7 @@ begin
   end;
   dmData.trQ.Commit
   finally
-    dmData.ClearRbnMonCache;   //adif of the QSOs changed: the RBN monitor's DXCC status
+    dmData.InvalidateWorkedCaches;   //adif of the QSOs changed: the RBN monitor's DXCC status
     dmData.Q1.Close;
     dmData.trQ1.Rollback;
     dmData.qCQRLOG.Close;
@@ -990,7 +991,7 @@ begin
         frmAdifImport.OpenInTextEditor(FileName)
     end
   finally
-    dmData.ClearRbnMonCache;   //lotw_qslr changed: the RBN monitor's "confirmed" answers
+    dmData.InvalidateWorkedCaches;   //lotw_qslr changed: the RBN monitor's "confirmed" answers
     dmData.Q.Close();
     if dmData.trQ.Active then
       dmData.trQ.Rollback;
@@ -1435,7 +1436,7 @@ begin
     else
       dmData.trQ.Commit;
     dmData.InvalidateCountCache;   //rows were deleted / re-inserted
-    dmData.ClearRbnMonCache;
+    dmData.InvalidateWorkedCaches;
 
     lblComment.Caption := 'Done ...';
     Application.ProcessMessages;

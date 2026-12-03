@@ -1292,6 +1292,8 @@ var
   StructuralChanged: Boolean; // 20260820-nakajimak: 追加/削除/並び替えが発生した場合のみtrue。falseならSyncBandMapColorsで十分
   When: TDateTime;
   Hit: Boolean;
+  PureRespot: Boolean;
+  OldFreq: Double;
 begin
   while not Terminated do
   begin
@@ -1373,6 +1375,7 @@ begin
         begin
           for i := 0 to frmBandMap.AddToBandMapArrCount - 1 do
           begin
+            PureRespot := False;
 			y := ItemExists(frmBandMap.AddToBandMapArr[i].Call, 
                             frmBandMap.AddToBandMapArr[i].Band, 
                             frmBandMap.AddToBandMapArr[i].Mode,
@@ -1380,7 +1383,20 @@ begin
             
             if y > 0 then
             begin
+              // build 111: a re-spot of an existing slot that leaves everything the list draws unchanged
+              // (same text = frequency to 0.01 kHz + call + split info, same source, same background, same
+              // New QSO flag) is NOT structural: no sort, no RebuildIndex, no RemoveAllLines/AddLine rebuild, only
+              // the colour-only path refreshes time stamp / colour / worked star in place. The slot keeps its old
+              // Freq (the queued one carries the Random jitter of AddToBandMap), so the sort order cannot change.
+              PureRespot := (frmBandMap.BandMapItems[y].TextValue = frmBandMap.AddToBandMapArr[i].TextValue) and
+                            (frmBandMap.BandMapItems[y].Source = frmBandMap.AddToBandMapArr[i].Source) and
+                            (frmBandMap.BandMapItems[y].BgColor = frmBandMap.AddToBandMapArr[i].BgColor) and
+                            (frmBandMap.BandMapItems[y].FrmNewQSO = frmBandMap.AddToBandMapArr[i].FrmNewQSO) and
+                            (frmBandMap.BandMapItems[y].Position = y);
+              OldFreq := frmBandMap.BandMapItems[y].Freq;
               frmBandMap.BandMapItems[y] := frmBandMap.AddToBandMapArr[i];
+              if PureRespot then
+                frmBandMap.BandMapItems[y].Freq := OldFreq;
               frmBandMap.BandMapItems[y].Position := y;
               // TimeStamp stays as queued (AddToBandMap: now; LoadBandMapItemsFromFile: the saved time)
               // 20260803-nakajimak: 索引を最新スロットに同期(キー自体は変わらないためAddOrSetValueで上書き)
@@ -1405,12 +1421,17 @@ begin
                 FIndex.AddOrSetValue(MakeIndexKey(frmBandMap.BandMapItems[y].Call, frmBandMap.BandMapItems[y].Band, frmBandMap.BandMapItems[y].Mode), y);
               end;
             end;
-            // 【修正】既存の上書き、新規追加のどちらであっても、ループごとに必ずソート・描画フラグを立てる
-            NewAdded := True;
+            // new slot / changed re-spot: sort and full rebuild as before; a pure re-spot only needs the colour path
+            if PureRespot then
+              Changed := True
+            else
+            begin
+              NewAdded := True;
+              Changed := True;
+              StructuralChanged := True
+            end;
           end;
           frmBandMap.AddToBandMapArrCount := 0; // 20260820-nakajimak: 容量(Length)は保持したまま件数のみリセットし、次回以降の再アロケーションを抑制
-          Changed := True;
-          StructuralChanged := True;
         end;
       finally
         LeaveCriticalSection(frmBandMap.BandMapCrit);

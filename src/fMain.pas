@@ -812,7 +812,7 @@ var
     dmData.Q.ExecSQL;
     dmData.trQ.Commit;
     dmData.InvalidateCountCache;  //QSO count, DXCC counts, distance sum of the list header
-    dmData.ClearRbnMonCache     //the RBN monitor's "worked" answers
+    dmData.InvalidateWorkedCaches     //the RBN monitor's "worked" answers
   end;
 
 begin
@@ -2524,7 +2524,7 @@ var
       Writeln(dmData.Q.SQL.Text);
     dmData.Q.ExecSQL;
     dmData.trQ.Commit;
-    dmData.ClearRbnMonCache;   //qsl_r changed: the RBN monitor's "confirmed / QSL needed" answers
+    dmData.InvalidateWorkedCaches;   //qsl_r changed: the RBN monitor's "confirmed / QSL needed" answers
     dmData.InvalidateCountCache;   //confirmed DXCC count / filters on qsl_r
     if not cqrini.ReadBool('OnlineLog','IgnoreQSL',False) then
              dmLogUpload.DoUploadIgnore(2);  //check if some of logs do not want QSL updates

@@ -794,6 +794,7 @@ var
   adif : Integer;
 begin
   dmData.InvalidateCountCache;   //DXCCDelArray (deleted entities) is rebuilt below
+  dmUtils.ClearCoordinateCache;  //dxcc_ref lat/longit may have changed
   if trQ.Active then
     trQ.Rollback;
   Q.SQL.Text := 'SELECT * FROM cqrlog_common.dxcc_ref ORDER BY ADIF';

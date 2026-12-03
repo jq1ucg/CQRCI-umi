@@ -195,9 +195,11 @@ type
 	FIsDBVersionChecked : Boolean; // 20260504nakajimak
 
     FIsCallInLogRCache : TLastQsoCache;
+    FIsCallInLogRCalls : TIsCallInLogRCache;   // build 111: calls whose band/mode combinations are ALL in FIsCallInLogRCache (a combination without an entry = not in the log)
     FRbnMonDXCCInfoCache : TRbnMonDXCCInfoCache;
     FRbnWorked      : TRbnWorkedIndex;   //per entity/band/mode summary of the log, see LoadRbnWorked
     FRbnWorkedValid : Boolean;
+    FOnUserListsLoaded : TNotifyEvent;
     FDataGen : Cardinal;
     // result cache of the QSO list header numbers (QSO count, DXCC counts, distance sum), see InvalidateCountCache
     FCntQsoOk, FCntDxccOk, FCntCmfOk, FCntDistOk : Boolean;
@@ -308,7 +310,9 @@ type
     function  SendQSL(call,mode,freq : String; adif : Word) : String;
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
-    procedure ClearRbnMonCache;          //public: QSO saved/edited/deleted, import, log switch
+    procedure ClearRbnMonCache;          //RBN monitor / count caches only: callers use InvalidateWorkedCaches
+    procedure InvalidateWorkedCaches;    //public: THE call for QSO saved/edited/deleted, import, QSL/LoTW marks, log switch
+    property  OnUserListsLoaded : TNotifyEvent read FOnUserListsLoaded write FOnUserListsLoaded; //RBN monitor: its per-call LoTW/eQSL cache (lotw1.txt / eqsl.txt reloaded)
     function  DataGeneration : Cardinal; //counts every InvalidateCountCache call: changes whenever QSO/DXCC data may have changed
     procedure InvalidateCountCache;      //public: anything that can change cqrlog_main / the DXCC tables, see QSOCountCached
     function  QSOCountCached : Integer;  //same value as GetQSOCount, cached per log/filter
@@ -1446,7 +1450,7 @@ procedure TdmData.CloseDatabases;
 var
   i : Integer;
 begin
-  ClearRbnMonCache;       //the RBN monitor's answers belong to the log that is closing
+  InvalidateWorkedCaches; //the RBN monitor's answers belong to the log that is closing
   SaveConfigFile;
   for i := 0 to ComponentCount-1 do
   begin
@@ -1726,6 +1730,7 @@ begin
   MySqlLocalRunning :=false;
 
   FIsCallInLogRCache   := TLastQsoCache.Create;
+  FIsCallInLogRCalls   := TIsCallInLogRCache.Create;
   FRbnMonDXCCInfoCache := TRbnMonDXCCInfoCache.Create;
   FRbnWorked           := TRbnWorkedIndex.Create;
   FIsCallWorkedInContestCache := TIsCallInLogRCache.Create;
@@ -1865,6 +1870,7 @@ end;
 procedure TdmData.DataModuleDestroy(Sender: TObject);
 begin
   FreeAndNil(FIsCallInLogRCache);
+  FreeAndNil(FIsCallInLogRCalls);
   FreeAndNil(FIsCallWorkedInContestCache);
   FreeAndNil(FRbnMonDXCCInfoCache);
   FreeAndNil(FRbnWorked);
@@ -1879,7 +1885,11 @@ begin
   UpStatCon.Connected:=False;
   BandMapCon.Connected := False;
   MainCon.Connected := False;
-  KillMySQL(False)
+  KillMySQL(False);
+  // LCL does not clear the global reference on destroy: make Assigned(dmData) reliable
+  OnUserListsLoaded := nil;
+  if dmData = Self then
+    dmData := nil
 end;
 
 procedure TdmData.Q1BeforeOpen(DataSet: TDataSet);
@@ -2028,8 +2038,7 @@ begin
     Writeln(Q.SQL.Text);
   Q.ExecSQL;
   trQ.Commit;
-  ClearRbnMonCache; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results
-  ClearContestWorkedCache;
+  InvalidateWorkedCaches; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results (+ contest worked cache)
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
      and frmContest.QsoCountsForStar(contestname, date) then
@@ -2126,8 +2135,7 @@ begin
   Q.ExecSQL;
   trQ.Commit;
   Q.Close;
-  ClearRbnMonCache; // 20260820: edited QSO may change IsCallInLogR/RbnMonDXCCInfo results
-  ClearContestWorkedCache;
+  InvalidateWorkedCaches; // 20260820: edited QSO may change IsCallInLogR/RbnMonDXCCInfo results (+ contest worked cache)
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
      and frmContest.QsoCountsForStar(contestname, date) then
@@ -2289,7 +2297,7 @@ procedure TdmData.DoAfterImport;
 var
   i : Integer;
 begin
-  ClearRbnMonCache;
+  InvalidateWorkedCaches;
   if dmData.trQ.Active then
     dmData.trQ.Rollback;
   dmData.trQ.StartTransaction;
@@ -3034,7 +3042,9 @@ begin
     CloseFile(f)
   end;
   SetLength(CallArray, i); //Shrink the array
-  SortLoTWCalls
+  SortLoTWCalls;
+  if Assigned(FOnUserListsLoaded) then
+    FOnUserListsLoaded(Self)
 end;
 
 procedure TdmData.LoadMasterSCP;
@@ -3177,7 +3187,9 @@ begin
     SetLength(eQSLUsers,i+1);
     CloseFile(f);
     dmUtils.SortArray(0,i)
-  end
+  end;
+  if Assigned(FOnUserListsLoaded) then
+    FOnUserListsLoaded(Self)
 end;
 
 
@@ -4853,12 +4865,22 @@ begin
   // "already in log / DXCC status" caches don't return stale results.
   if Assigned(FIsCallInLogRCache) then
     FIsCallInLogRCache.Clear;
+  if Assigned(FIsCallInLogRCalls) then
+    FIsCallInLogRCalls.Clear;
   if Assigned(FRbnMonDXCCInfoCache) then
     FRbnMonDXCCInfoCache.Clear;
   if Assigned(FRbnWorked) then
     FRbnWorked.Clear;
   FRbnWorkedValid := False;   //filled again by the next look-up (one query)
   InvalidateCountCache;       //called at the same events (QSO saved/edited/deleted/imported, log switch)
+end;
+
+procedure TdmData.InvalidateWorkedCaches;
+begin
+  //every cache whose answers depend on the contents of the log (RBN monitor look-ups, count cache,
+  //Band map contest-worked stars)
+  ClearRbnMonCache;
+  ClearContestWorkedCache
 end;
 
 function TdmData.DataGeneration : Cardinal;
@@ -5272,10 +5294,16 @@ begin
     Exact   := RbnIsMinuteStamp(lastStr);   //a free form value ("9:05") is left to the server's own date parser
 
     cacheKey := UpperCase(callsign)+'|'+band+'|'+mode;
-    if Exact and Assigned(FIsCallInLogRCache) and FIsCallInLogRCache.TryGetValue(cacheKey, latest) then
+    if Exact and Assigned(FIsCallInLogRCache) then
     begin
-      Result := (latest <> '') and (latest > lastStr);
-      exit
+      if FIsCallInLogRCache.TryGetValue(cacheKey, latest) then
+      begin
+        Result := (latest <> '') and (latest > lastStr);
+        exit
+      end;
+      //the call was fetched for all its bands/modes before and this combination is not among them: not in the log
+      if Assigned(FIsCallInLogRCalls) and FIsCallInLogRCalls.ContainsKey(UpperCase(callsign)) then
+        exit
     end;
 
     //inside a batch (RbnBatchBegin..End) the first Open starts the transaction and the next look-ups reuse it
@@ -5284,10 +5312,12 @@ begin
 
     //callsign/band/mode come from spot text: QuotedSqlStr also escapes the backslash (QuotedStr does not)
     //the qsodate/time_on columns are Varchar() (a mistake of the original author, Petr OK2CQR), hence str_to_date
+    //Exact: ONE query gives the latest QSO time of every band/mode of the call (same index look-up on callsign as
+    //the old per-combination query); all of them are cached, the other combinations are negative by the call marker
     if Exact then
-      sql := 'select date_format(max(str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+QuotedStr('%Y-%m-%d %H:%i')+
-             ')), '+QuotedStr('%Y-%m-%d %H:%i')+') from cqrlog_main where (callsign= '+QuotedSqlStr(callsign)+') and (band = '+
-             QuotedSqlStr(band)+') and (mode = '+QuotedSqlStr(mode)+')'
+      sql := 'select band, mode, date_format(max(str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+QuotedStr('%Y-%m-%d %H:%i')+
+             ')), '+QuotedStr('%Y-%m-%d %H:%i')+') from cqrlog_main where (callsign= '+QuotedSqlStr(callsign)+
+             ') group by band, mode'
     else
       sql := 'select id_cqrlog_main from cqrlog_main where (callsign= '+QuotedSqlStr(callsign)+') and (band = '+QuotedSqlStr(band)+') '+
              'and (mode = '+QuotedSqlStr(mode)+') and (str_to_date(concat(qsodate,'+QuotedStr(' ')+',time_on), '+
@@ -5302,7 +5332,23 @@ begin
       QCallInLogR.Open;
       if Exact then
       begin
-        latest := QCallInLogR.Fields[0].AsString;     //'' when there is no QSO (NULL)
+        //limit: a call with an absurd number of band/mode rows must not blow the cache up
+        if Assigned(FIsCallInLogRCache) and (FIsCallInLogRCache.Count + QCallInLogR.RecordCount + 1 >= 200000) then
+        begin
+          FIsCallInLogRCache.Clear;
+          if Assigned(FIsCallInLogRCalls) then FIsCallInLogRCalls.Clear
+        end;
+        latest := '';   //'' = no QSO of this combination (NULL time or no row)
+        QCallInLogR.First;
+        while not QCallInLogR.EOF do
+        begin
+          if Assigned(FIsCallInLogRCache) then
+            FIsCallInLogRCache.AddOrSetValue(UpperCase(callsign)+'|'+QCallInLogR.Fields[0].AsString+'|'+QCallInLogR.Fields[1].AsString,
+                                             QCallInLogR.Fields[2].AsString);
+          if (QCallInLogR.Fields[0].AsString = band) and (QCallInLogR.Fields[1].AsString = mode) then
+            latest := QCallInLogR.Fields[2].AsString;
+          QCallInLogR.Next
+        end;
         Result := (latest <> '') and (latest > lastStr)
       end
       else
@@ -5327,11 +5373,21 @@ begin
     if not FRbnBatch then
       trQCallInLogR.RollBack;
 
-    if Exact and Assigned(FIsCallInLogRCache) then
+    if Exact and Assigned(FIsCallInLogRCalls) then
     begin
-      if FIsCallInLogRCache.Count >= 200000 then
-        FIsCallInLogRCache.Clear;
-      FIsCallInLogRCache.AddOrSetValue(cacheKey, latest)
+      if FIsCallInLogRCalls.Count >= 100000 then
+      begin
+        //forget both caches; this call is NOT marked (its rows were just cleared), so it is fetched again next time
+        FIsCallInLogRCalls.Clear;
+        if Assigned(FIsCallInLogRCache) then FIsCallInLogRCache.Clear
+      end
+      else
+      begin
+        FIsCallInLogRCalls.AddOrSetValue(UpperCase(callsign), True);
+        //this call's own combination must be a hit next time even when it has no row
+        if Assigned(FIsCallInLogRCache) and (not FIsCallInLogRCache.ContainsKey(cacheKey)) then
+          FIsCallInLogRCache.AddOrSetValue(cacheKey, '')
+      end
     end
 end;
 procedure TdmData.StoreFreqMemories(grid : TStringGrid);
