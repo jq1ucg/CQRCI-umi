@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzs</li><ul>
+    <li>Faster Save: the QSO / DXCC counters of the QSO list are refreshed once, 1 s after a saved QSO (several saves in a row = one refresh); the DXCC / call statistic grids of New QSO are computed only for the tab that is shown (the other one when its tab is selected); no 25 ms pause after Save; the Grayline map is redrawn on Save only while its window is shown (and when it is opened); a saved QSO updates the RBN monitor look-up caches (its call, its DXCC entity, the worked summary) instead of dropping all of them.</li>
+    </ul>
     <li>(143)zzzzr</li><ul>
     <li>Contest module clean-up: the Status update has one dispatch for every contest (the Status shown after choosing the contest name and the periodic update now run the same procedure); the multi-window CSV refresh is skipped together with the Status when nothing changed; Status of the common contests uses one query for all bands incl. the total (GROUP BY WITH ROLLUP) and one query for the DX/own country lists; the RUN / S&amp;P ratio and the 10/60 minute rates come from one query; Band map: the contest worked marks of all slots are fetched with one query per 100 calls instead of one query per slot (e.g. 60 slots: 120 statements became 2 on two refreshes). Unused JARL Field Day status code and old commented timer code removed. Output of every contest type was compared pixel by pixel with build 119 (identical).</li>
     </ul>

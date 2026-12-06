@@ -311,6 +311,7 @@ type
     function  GetSCPCalls(call : String) : String;
     function  UsesLotw(call : String) : Boolean;
     procedure ClearRbnMonCache;          //RBN monitor / count caches only: callers use InvalidateWorkedCaches
+    procedure NoteQsoAdded(const ACall, ABand, AMode : String; AAdif : Integer; AQslQ : Boolean);  //new QSO saved: updates the RBN look-up caches instead of dropping them
     procedure InvalidateWorkedCaches;    //public: THE call for QSO saved/edited/deleted, import, QSL/LoTW marks, log switch
     property  OnUserListsLoaded : TNotifyEvent read FOnUserListsLoaded write FOnUserListsLoaded; //RBN monitor: its per-call LoTW/eQSL cache (lotw1.txt / eqsl.txt reloaded)
     function  DataGeneration : Cardinal; //counts every InvalidateCountCache call: changes whenever QSO/DXCC data may have changed
@@ -2039,7 +2040,7 @@ begin
     Writeln(Q.SQL.Text);
   Q.ExecSQL;
   trQ.Commit;
-  InvalidateWorkedCaches; // 20260820: new QSO may change IsCallInLogR/RbnMonDXCCInfo results (+ contest worked cache)
+  NoteQsoAdded(call, band, mode, adif, qsl_r = 'Q'); // new QSO may change IsCallInLogR/RbnMonDXCCInfo results (+ contest worked cache)
   dmDXCluster.ClearDXCCInfoCache;
   if Assigned(frmBandMap) and (frmContest <> nil) and frmContest.Showing
      and frmContest.QsoCountsForStar(contestname, date) then
@@ -4874,6 +4875,50 @@ begin
     FRbnWorked.Clear;
   FRbnWorkedValid := False;   //filled again by the next look-up (one query)
   InvalidateCountCache;       //called at the same events (QSO saved/edited/deleted/imported, log switch)
+end;
+
+// A QSO was INSERTED (SaveQSO). Only the answers it can change are dropped, the rest of the RBN look-up caches stays:
+//  - IsCallInLogR: the entries of this call (latest QSO time per band/mode) and its "all combinations known" marker
+//  - RbnMonDXCCInfo: the answers of this DXCC entity (adif|...), the new QSO can turn "new country/band/mode" into worked
+//  - the worked summary gets the new (adif, band, mode) entry (QSL received = qsl_r 'Q'; a new QSO has no LoTW confirmation)
+// Edits, deletes, imports and QSL/LoTW marks still use InvalidateWorkedCaches (everything).
+procedure TdmData.NoteQsoAdded(const ACall, ABand, AMode : String; AAdif : Integer; AQslQ : Boolean);
+var
+  Keys   : TStringList;
+  Prefix : String;
+  i      : Integer;
+  Pair   : specialize TPair<String,String>;
+begin
+  ClearContestWorkedCache;
+  InvalidateCountCache;
+  Keys := TStringList.Create;
+  try
+    Prefix := UpperCase(ACall) + '|';
+    if Assigned(FIsCallInLogRCalls) then
+      FIsCallInLogRCalls.Remove(UpperCase(ACall));
+    if Assigned(FIsCallInLogRCache) then
+    begin
+      for Pair in FIsCallInLogRCache do
+        if Copy(Pair.Key, 1, Length(Prefix)) = Prefix then
+          Keys.Add(Pair.Key);
+      for i := 0 to Keys.Count - 1 do
+        FIsCallInLogRCache.Remove(Keys[i])
+    end;
+    Keys.Clear;
+    if Assigned(FRbnMonDXCCInfoCache) then
+    begin
+      Prefix := IntToStr(AAdif) + '|';
+      for Pair in FRbnMonDXCCInfoCache do
+        if Copy(Pair.Key, 1, Length(Prefix)) = Prefix then
+          Keys.Add(Pair.Key);
+      for i := 0 to Keys.Count - 1 do
+        FRbnMonDXCCInfoCache.Remove(Keys[i])
+    end
+  finally
+    Keys.Free
+  end;
+  if FRbnWorkedValid and Assigned(FRbnWorked) and (AAdif <> 0) then
+    FRbnWorked.Add(AAdif, ABand, AMode, AQslQ, False)
 end;
 
 procedure TdmData.InvalidateWorkedCaches;

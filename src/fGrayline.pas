@@ -391,6 +391,7 @@ begin
   tmrSpotDots.Interval      :=1000;  //remove Spots(DOts) timer will always run 1 sec period.
   tmrSpotDots.Enabled       :=true;
   ob^.GC_line_clear;
+  if frmNewQSO <> nil then frmNewQSO.ClearGrayLineMapLine   //own QTH dot (New QSO skips this while the window is not shown)
 end;
 
 procedure TfrmGrayline.FormCloseQuery(Sender: TObject; var CanClose: boolean);

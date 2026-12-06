@@ -619,6 +619,8 @@ type
     procedure mnueQSLViewClick(Sender: TObject);
     procedure mnuIOTAClick(Sender: TObject);
     procedure mnuQSOListClick(Sender: TObject);
+    procedure ShowStatLazy(AAdif: Word; WithCall: Boolean);
+    procedure RunPendingStat;
     procedure pgDetailsChange(Sender: TObject);
     procedure popEditQSOPopup(Sender: TObject);
     procedure sbtnAttachClick(Sender: TObject);
@@ -644,6 +646,9 @@ type
     StartUpCount : integer;
     StartRun    : Boolean;
     old_stat_adif : Word;
+    PendStatDxcc  : Boolean;   //DXCC statistic grid not computed yet (its tab is not shown); computed when the tab is shown
+    PendStatAdif  : Word;
+    PendStatCall  : Boolean;   //same for the call statistic grid (callsign taken from edtCall at that time)
     TabUsed     : Boolean;
     old_cmode   : String;
     old_ccall   : String;
@@ -1420,6 +1425,8 @@ begin
   cmbRunSp.ItemIndex := 0;    //RUN/S&P is only set by the Contest window when it saves a QSO
 
   old_stat_adif := 0;
+  PendStatDxcc := False;
+  PendStatCall := False;
   old_adif := 0;
   HideQSOTakes;
   lblWAZ.Caption     := '';
@@ -1571,7 +1578,8 @@ begin
   dmUtils.AddBandsToStatGrid(sgrdCallStatistic);
   tabDXCCStat.Caption:='DXCC statistic';
   tabCallStat.Caption:='Call statistic';
-  ClearGrayLineMapLine;
+  if frmGrayline.Showing then   //the own QTH dot is drawn again when the Grayline window is shown (fGrayline FormShow)
+    ClearGrayLineMapLine;
 
   if not AnyRemoteOn then
                        ReturnToNewQSO;
@@ -3807,7 +3815,7 @@ begin
 
   was_call := edtCall.Text;
   edtCall.Text := ''; //calls ClearAll  (except when EDITQSO to be sure that callsign changes do not clear all)
-  Sleep(25); //to be sure edtCallChange has time to run;
+  //(no Sleep here: the LCL runs OnChange synchronously)
 
 
   if (cqrini.ReadBool('NewQSO','RefreshAfterSave', True) and frmMain.Showing) then
@@ -3826,7 +3834,7 @@ begin
         // カラム定義・DXCC統計等の表示更新(ReloadGrid=ShowFields+RefreshQSODXCCCount。
         // qCQRLOGの状態に依存しないため呼び出し順を入れ替えても安全)だけ先に行い、
         // 実データの再取得(qCQRLOGのClose/Open)はCtrl+Home相当の1回に集約する
-        frmMain.ReloadGrid;
+        frmMain.ReloadGridDeferred;
         if (frmContest <> nil) and frmContest.Showing and frmContest.chkSetFilter.Checked then
           frmContest.chkSetFilterClick(nil) //shows last logged qso
         else
@@ -4558,7 +4566,7 @@ begin
     old_adif := adif;
     ShowCountryInfo;
     ChangeReports;
-    dmUtils.ShowStatistic(adif,old_stat_adif,sgrdStatistic);
+    ShowStatLazy(adif,False);
   end;
 
   CalculateDistanceEtc;
@@ -4907,7 +4915,7 @@ begin
 
       lblHisTime.Caption := dmUtils.HisDateTime(edtDXCCRef.Text);
       ShowCountryInfo;
-      dmUtils.ShowStatistic(q.FieldByName('ADIF').AsInteger,old_stat_adif,sgrdStatistic);
+      ShowStatLazy(q.FieldByName('ADIF').AsInteger,False);
       if dmData.GetIOTAForDXCC(edtCall.Text, lblDXCC.Caption, cmbIOTA, dmUtils.MyStrToDate(edtDate.Text)) then
         lblIOTA.Font.Color := clRed
       else
@@ -7014,8 +7022,7 @@ begin
 
   ShowCountryInfo;
   ChangeReports;
-  dmUtils.ShowStatistic(adif,old_stat_adif,sgrdStatistic);
-  dmUtils.ShowStatistic(adif,old_stat_adif,sgrdCallStatistic,edtCall.Text);
+  ShowStatLazy(adif,True);
   tabDXCCStat.Caption:=edtDXCCRef.Text+' statistic';
   tabCallStat.Caption:=edtCall.Text+' statistic';
   CalculateDistanceEtc;
@@ -7573,7 +7580,7 @@ procedure TfrmNewQSO.edtStateExit(Sender: TObject);
 begin
   ShowDXCCInfo();
   ShowCountryInfo;
-  dmUtils.ShowStatistic(adif,old_stat_adif,sgrdStatistic);
+  ShowStatLazy(adif,False);
   CalculateDistanceEtc;
   if (( frmGrayline.Showing ) and (edtCall.Text<>'')) then
     DrawGrayline;
@@ -7682,6 +7689,50 @@ end;
 procedure TfrmNewQSO.pgDetailsChange(Sender: TObject);
 begin
   cqrini.WriteInteger('NewQSO','DetailsTabIndex', pgDetails.TabIndex);
+  RunPendingStat
+end;
+
+// The statistic grids need a query each (60-130 ms per call on a big log). Only the grid whose tab is the active
+// one of pgDetails is computed at once; the other one is computed when its tab is selected (same result).
+procedure TfrmNewQSO.ShowStatLazy(AAdif: Word; WithCall: Boolean);
+begin
+  if pgDetails.ActivePage = tabDXCCStat then
+  begin
+    PendStatDxcc := False;
+    dmUtils.ShowStatistic(AAdif,old_stat_adif,sgrdStatistic)
+  end
+  else
+  begin
+    PendStatDxcc := True;
+    PendStatAdif := AAdif
+  end;
+  if WithCall then
+  begin
+    if pgDetails.ActivePage = tabCallStat then
+    begin
+      PendStatCall := False;
+      dmUtils.ShowStatistic(AAdif,old_stat_adif,sgrdCallStatistic,edtCall.Text)
+    end
+    else
+    begin
+      PendStatCall := True;
+      PendStatAdif := AAdif
+    end
+  end
+end;
+
+procedure TfrmNewQSO.RunPendingStat;
+begin
+  if PendStatDxcc and (pgDetails.ActivePage = tabDXCCStat) then
+  begin
+    PendStatDxcc := False;
+    dmUtils.ShowStatistic(PendStatAdif,old_stat_adif,sgrdStatistic)
+  end;
+  if PendStatCall and (pgDetails.ActivePage = tabCallStat) then
+  begin
+    PendStatCall := False;
+    dmUtils.ShowStatistic(PendStatAdif,old_stat_adif,sgrdCallStatistic,edtCall.Text)
+  end
 end;
 
 procedure TfrmNewQSO.popEditQSOPopup(Sender: TObject);

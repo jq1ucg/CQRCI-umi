@@ -503,6 +503,8 @@ type
     DistColumnIndex :integer;
     FCheckAttachmentPending : Boolean;
     FPostShowPending : Boolean;
+    FCountDeferred   : Boolean;  //a counter refresh is pending in FCountTimer: the post-show run must not count again
+    FCountTimer      : TTimer;   //one-shot: QSO/DXCC counters after a saved QSO
     FLastColorRow  : Integer;
     FLastColorApply: Boolean;
     procedure ChechkSelRecords;
@@ -515,6 +517,8 @@ type
     idlist     :string;
     eQSLImageName : String;
     procedure RefreshQSODXCCCount;
+    procedure ReloadGridDeferred;
+    procedure CountTimerTick(Sender: TObject);
     procedure MarkQSLSend(symbol: string);
     procedure ShowFields;
     procedure ReloadGrid;
@@ -547,6 +551,35 @@ begin
   RefreshQSODXCCCount
 end;
 
+// After a saved QSO the grid layout is refreshed at once, but the counters (4 SELECTs, ~0.3 s on a 150k log) are
+// computed 1 s later, once, even when several QSOs are saved in a row. An empty log is counted at once because
+// the Ctrl+Home reload of the saved QSO is skipped while the counter shows 0.
+procedure TfrmMain.ReloadGridDeferred;
+begin
+  ShowFields;
+  if lblQSOCount.Caption = '0' then
+    RefreshQSODXCCCount
+  else
+  begin
+    FCountDeferred := True;
+    if FCountTimer = nil then
+    begin
+      FCountTimer := TTimer.Create(Self);
+      FCountTimer.Enabled := False;
+      FCountTimer.Interval := 1000;
+      FCountTimer.OnTimer := @CountTimerTick
+    end;
+    FCountTimer.Enabled := False;
+    FCountTimer.Enabled := True
+  end
+end;
+
+procedure TfrmMain.CountTimerTick(Sender: TObject);
+begin
+  FCountTimer.Enabled := False;
+  RefreshQSODXCCCount
+end;
+
 procedure TfrmMain.RefreshQSODXCCCount;
 var
    SumDist: int64;
@@ -557,6 +590,9 @@ var
    Myloc,
    loc          : String;
 begin
+  FCountDeferred := False;
+  if FCountTimer <> nil then
+    FCountTimer.Enabled := False;
   lblQSOCount.Caption := IntToStr(dmData.QSOCountCached);
   lblDXCC.Caption     := IntToStr(dmData.DXCCCountCached);
   lblDXCCCmf.Caption  := IntToStr(dmData.DXCCCmfCountCached);
@@ -2670,8 +2706,9 @@ begin
         ShowFields;
     end;
 
-    // 2. 最も重い集計処理の実行
-    RefreshQSODXCCCount;
+    // 2. 最も重い集計処理の実行 (a saved QSO counts 1 s later through FCountTimer)
+    if not FCountDeferred then
+      RefreshQSODXCCCount;
 
     // 3. 列幅の自動調整（データが入った後に実行するのが最も効果的かつ安全）
     acAutoSizeColumnsExecute(nil);
