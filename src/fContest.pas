@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   StdCtrls, ExtCtrls, LCLType, Buttons, ComCtrls, ExtDlgs, Menus, Spin, Grids,
-  strutils, fscp, iniFiles, fALLJAMultTable;
+  strutils, fscp, iniFiles, fMultiCsvTable;
 
 type
 
@@ -226,6 +226,11 @@ type
     procedure ALLJAStatus; // 20260428 nakajimak for JARL ALLJA
     procedure EnsureALLJAMultButton; // 【新機能】マルチ表別ウィンドウのトグルボタンを遅延生成(常時表示)
     function  ContestSupportsMultTable(const AContestName: string): Boolean; // 【新機能】コンテストごとのマルチ表対応可否判定(未登録は既定で非対応)
+    procedure RefreshMultiCsv;    // worked multipliers of the CSV multi table
+    procedure MultiCsvLoaded(Sender: TObject);
+    procedure MultiCsvOptions(Sender: TObject);
+    function  MultiCsvIniKey: String;
+    procedure ShowMultiCsv;
     procedure UpdateALLJAMultButtonState; // 【新機能】選択中コンテストに応じてボタンの有効/グレーアウトを切替
     procedure ALLJAMultButtonClick(Sender: TObject); // 【新機能】マルチ表別ウィンドウの開閉トグル
     procedure JARLFieldDayStatus; // 20260428 nakajimak for JARL ALLJA
@@ -2084,6 +2089,7 @@ begin
   tmrScore.Enabled:=false;
 //  cmbContestNameExit(nil);
 try
+    RefreshMultiCsv;
     ContestUpper := UpperCase(cmbContestName.Text);
     if ContestUpper <> '' then
     begin
@@ -2782,9 +2788,95 @@ var
 begin
   EnsureALLJAMultButton;
   Supported := ContestSupportsMultTable(cmbContestName.Text);
-  btnALLJAMult.Enabled := Supported;
-  if (not Supported) and (frmALLJAMultTable <> nil) and frmALLJAMultTable.Showing then
-    frmALLJAMultTable.Close
+  btnALLJAMult.Enabled := True;   // unsupported contests open the CSV multi table
+  if (frmMultiCsv <> nil) and frmMultiCsv.Showing and (frmMultiCsv.ContestKey <> MultiCsvIniKey) then
+    ShowMultiCsv    // contest name changed: load the table of the new contest
+end;
+
+function TfrmContest.MultiCsvIniKey: String;
+begin
+  Result := UpperCase(Trim(cmbContestName.Text));
+  Result := StringReplace(Result, '=', '_', [rfReplaceAll]);
+end;
+
+procedure TfrmContest.MultiCsvLoaded(Sender: TObject);
+begin
+  if MultiCsvIniKey = '' then
+    exit;
+  cqrini.WriteString('MultiCsv', MultiCsvIniKey, frmMultiCsv.FileName);
+  RefreshMultiCsv;
+end;
+
+procedure TfrmContest.MultiCsvOptions(Sender: TObject);
+begin
+  cqrini.WriteBool('MultiCsv', 'UseNR',  frmMultiCsv.UseNR);
+  cqrini.WriteBool('MultiCsv', 'UseMSG', frmMultiCsv.UseMSG);
+  cqrini.WriteBool('MultiCsv', 'UseCmt', frmMultiCsv.UseCmt);
+end;
+
+procedure TfrmContest.ShowMultiCsv;
+var
+  f: String;
+begin
+  if frmMultiCsv = nil then
+    Application.CreateForm(TfrmMultiCsv, frmMultiCsv);
+  frmMultiCsv.OnLoaded := nil;
+  frmMultiCsv.ClearTable;
+  frmMultiCsv.ContestKey := MultiCsvIniKey;
+  frmMultiCsv.Caption := 'Multi (CSV):' + cmbContestName.Text;
+  if MultiCsvIniKey <> '' then
+  begin
+    f := cqrini.ReadString('MultiCsv', MultiCsvIniKey, '');
+    if f <> '' then
+      frmMultiCsv.LoadFromFile(f);
+  end;
+  frmMultiCsv.UseNR  := cqrini.ReadBool('MultiCsv', 'UseNR', True);
+  frmMultiCsv.UseMSG := cqrini.ReadBool('MultiCsv', 'UseMSG', True);
+  frmMultiCsv.UseCmt := cqrini.ReadBool('MultiCsv', 'UseCmt', False);
+  frmMultiCsv.OnLoaded := @MultiCsvLoaded;
+  frmMultiCsv.OnOptions := @MultiCsvOptions;
+  if not frmMultiCsv.Showing then
+    frmMultiCsv.Show;
+  RefreshMultiCsv;
+end;
+
+procedure TfrmContest.RefreshMultiCsv;
+var
+  Raw: TStringList;
+  Started: Boolean;
+begin
+  if (frmMultiCsv = nil) or (not frmMultiCsv.Showing) or (not frmMultiCsv.HasTable) then
+    exit;
+  Raw := TStringList.Create;
+  Started := False;
+  try
+    try
+      if not dmData.trCQ.Active then
+      begin
+        dmData.trCQ.StartTransaction;
+        Started := True;
+      end;
+      dmData.CQ.Close;
+      dmData.CQ.SQL.Text := 'SELECT DISTINCT band, srx, srx_string, remarks FROM cqrlog_main WHERE contestname = ' +
+        QuotedSqlStr(cmbContestName.Text) + ' AND rst_s NOT LIKE "%/Dupe"';
+      dmData.CQ.Open;
+      while not dmData.CQ.Eof do
+      begin
+        Raw.Add(dmData.CQ.FieldByName('band').AsString + #9 +
+                dmData.CQ.FieldByName('srx').AsString + #9 +
+                dmData.CQ.FieldByName('srx_string').AsString + #9 +
+                StringReplace(dmData.CQ.FieldByName('remarks').AsString, #9, ' ', [rfReplaceAll]));
+        dmData.CQ.Next;
+      end;
+      dmData.CQ.Close;
+    finally
+      if Started then
+        dmData.trCQ.Rollback;
+    end;
+    frmMultiCsv.SetData(Raw);
+  finally
+    Raw.Free;
+  end;
 end;
 
 // 【新機能】マルチ表別ウィンドウの開閉トグル(同一ボタンで開閉両方を担う)。
@@ -2792,16 +2884,10 @@ end;
 // ここでの対応可否チェックは不要。
 procedure TfrmContest.ALLJAMultButtonClick(Sender: TObject);
 begin
-  if (frmALLJAMultTable <> nil) and frmALLJAMultTable.Showing then
-    frmALLJAMultTable.Close
+  if (frmMultiCsv <> nil) and frmMultiCsv.Showing then
+    frmMultiCsv.Close
   else
-  begin
-    if frmALLJAMultTable = nil then
-      Application.CreateForm(TfrmALLJAMultTable, frmALLJAMultTable);
-    frmALLJAMultTable.Caption := 'Multi:' + cmbContestName.Text;
-    frmALLJAMultTable.Show;
-    ALLJAStatus // 開いた直後に最新状態を反映
-  end
+    ShowMultiCsv
 end;
 
 procedure TfrmContest.ALLJAStatus;
@@ -2922,10 +3008,7 @@ begin
           TotalMUL := TotalMUL + mCount;
           // 【新機能】マルチ表別ウィンドウの表示有無でStatus欄の書式を切り替える
           // (非表示時=旧来のコード列挙付き書式、表示時=獲得/全マルチ数の簡潔書式)
-          if (frmALLJAMultTable <> nil) and frmALLJAMultTable.Showing then
-            mStatus.Lines.Add(Format('%-5s: %3d QSO - %d/%d Multis', [bandLabels[i], qCount, mCount, TotalPossibleMult]))
-          else
-            mStatus.Lines.Add(Format('%-5s: %3d QSO / %2d Mult [%s]', [bandLabels[i], qCount, mCount, mList]));
+          mStatus.Lines.Add(Format('%-5s: %3d QSO / %2d Mult [%s]', [bandLabels[i], qCount, mCount, mList]));
           // 【新機能】マルチ表別ウィンドウ用に、実際にQSOがあったバンドのみ記録(参加バンドが自動的に列として反映される)
           bandHasQSO[i] := True;
           bandMultList[i] := mList;
@@ -2938,87 +3021,6 @@ begin
       mStatus.Lines.Add('----------------------------------');
       mStatus.Lines.Add(Format('Total Score: %d QSO x %d Mult = %d', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
       mStatus.Lines.EndUpdate;
-
-      // 【新機能】マルチ表別ウィンドウが開いていれば、参加バンド(QSOがあったバンドのみ)を列として
-      // TStringGridを再構築する。セルの行列位置はグリッドが内部管理するため、
-      // ウィンドウをリサイズしてもマルチ番号とデータの対応がズレることはない。
-      // ※3秒ごとの自動更新のたびにRowCount/ColCountを設定し直すとスクロール位置が先頭に
-      // リセットされてしまうため、再構築前後でTopRow/LeftColを保存・復元する。
-      if (frmALLJAMultTable <> nil) and frmALLJAMultTable.Showing then
-      begin
-        frmALLJAMultTable.Caption := 'Multi:' + cmbContestName.Text;
-        activeBandCount := 0;
-        for i := 0 to 11 do
-          if bandHasQSO[i] then Inc(activeBandCount);
-        if activeBandCount = 0 then activeBandCount := 1; // 空グリッド防止
-
-        with frmALLJAMultTable.sgALLJAMult do
-        begin
-          savedTopRow  := TopRow;
-          savedLeftCol := LeftCol;
-          BeginUpdate;
-          try
-            // 【新機能】Multi列を3ブロックに分割し、横に並べて表示(縦スクロールを抑える)
-            blockCount := 3;
-            rowsPerBlock := (CodesList.Count + blockCount - 1) div blockCount;
-            colsPerBlock := 1 + activeBandCount;
-            frmALLJAMultTable.ColsPerBlock := colsPerBlock;
-
-            ColCount := blockCount * colsPerBlock;
-            RowCount := 1 + rowsPerBlock;
-            FixedCols := 0;
-            FixedRows := 1;
-            // 【新機能】ヘッダ行はバンド名+獲得数の2行表示のため、2行分の高さを確保する
-            RowHeights[0] := 2 * Canvas.TextHeight('Ag') + 6;
-
-            // 全セルを一旦クリア(前回描画の残存防止)
-            for c := 0 to ColCount - 1 do
-              for r := 0 to RowCount - 1 do
-                Cells[c, r] := '';
-
-            for blk := 0 to blockCount - 1 do
-            begin
-              Cells[blk * colsPerBlock, 0] := 'Multi';
-              // コード列(行見出し、右寄せはDrawCellで対応)：101〜114を先頭、続けて02〜50
-              for r := 0 to rowsPerBlock - 1 do
-              begin
-                codeIdx := blk * rowsPerBlock + r;
-                if codeIdx < CodesList.Count then
-                  Cells[blk * colsPerBlock, r+1] := CodesList[codeIdx]
-              end;
-
-              // 参加バンドのみを列見出しとして順に配置(見出しセルは「バンド名#10獲得/全数」の2行)
-              bandCol := blk * colsPerBlock + 1;
-              for i := 0 to 11 do
-                if bandHasQSO[i] then
-                begin
-                  Cells[bandCol, 0] := bandLabels[i] + #10 + Format('%d/%d', [bandMultCount[i], TotalPossibleMult]);
-                  for r := 0 to rowsPerBlock - 1 do
-                  begin
-                    codeIdx := blk * rowsPerBlock + r;
-                    if (codeIdx < CodesList.Count) and
-                       (Pos(',' + CodesList[codeIdx] + ',', ',' + bandMultList[i] + ',') > 0) then
-                      Cells[bandCol, r+1] := '●'
-                  end;
-                  Inc(bandCol)
-                end
-            end
-          finally
-            EndUpdate;
-            // スクロール位置を復元(範囲外なら安全な値にクランプ)
-            if savedTopRow >= RowCount then savedTopRow := FixedRows;
-            if savedTopRow < FixedRows then savedTopRow := FixedRows;
-            if savedLeftCol >= ColCount then savedLeftCol := FixedCols;
-            if savedLeftCol < FixedCols then savedLeftCol := FixedCols;
-            TopRow  := savedTopRow;
-            LeftCol := savedLeftCol;
-            // 【対応】縦スクロールが効かない報告への防御策。RowCount再設定でスクロールバーの
-            // 再計算が反映されないケースがあるため、明示的に再設定し再描画を強制する。
-            ScrollBars := ssAutoBoth;
-            Invalidate
-          end
-        end
-      end;
 
       dmData.trCQ.Commit;
       //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above

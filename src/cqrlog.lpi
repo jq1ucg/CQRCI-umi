@@ -939,9 +939,9 @@
         <IsPartOfProject Value="True"/>
       </Unit126>
       <Unit127>
-        <Filename Value="fALLJAMultTable.pas"/>
+        <Filename Value="fMultiCsvTable.pas"/>
         <IsPartOfProject Value="True"/>
-        <ComponentName Value="frmALLJAMultTable"/>
+        <ComponentName Value="frmMultiCsv"/>
         <HasResources Value="True"/>
         <ResourceBaseClass Value="Form"/>
       </Unit127>

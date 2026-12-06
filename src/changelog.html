@@ -12,6 +12,15 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzn</li><ul>
+    <li>"Multi (CSV)" window: with "Worked by: Comment" only words typed in capital letters are compared with the multiplier numbers (a code such as IS, IT, ON or ME is also an English word, so "he is on" no longer marks them).</li>
+    </ul>
+    <li>(143)zzzzm</li><ul>
+    <li>Contest window, "Multi (CSV)" window: two tabs. "Area" = area blocks (all bands together); "Band" = one row per multiplier with one column per band of the contest (* where worked). New check boxes "Worked by: NR r / MSG r / Comment" (default NR r + MSG r; saved in [MultiCsv]); the comment is split into words, a word equal to the multiplier number counts. The "Mult Table" button now always opens the CSV window: the old built-in ALLJA / FIELDDAY / 6MANDDOWN multiplier window was removed (the Status grid and Status text of those contests are unchanged).</li>
+    </ul>
+    <li>(143)zzzzl</li><ul>
+    <li>Contest window: multiplier table from a CSV file. The "Mult Table" button is now always enabled; for contests that have no built-in table (not ALLJA / FIELDDAY / 6MANDDOWN) it opens the new window "Multi (CSV)". "Load CSV..." reads lines <i>area,multiplier number,display name</i> (UTF-8 or Shift_JIS; optional header line starting with Area / エリア; double quotes allowed). The areas are shown as blocks (4 per row band) with No. / Name / Done; a multiplier is shown in light green with * when a saved QSO of the same contest name has it in NR r or MSG r (leading zeros ignored, /Dupe QSOs not counted). Updated every 5 s while the window is open. "Missing only" hides the worked ones. The file name is remembered per contest name ([MultiCsv] section) and loaded again when the contest name is selected.</li>
+    </ul>
     <li>(143)zzzzk</li><ul>
     <li>Contest window: new check box "MSGr UPPER" (below "Rev NRr&lt;-&gt;Msgr", default OFF, saved with the contest settings). When checked, everything typed or pasted in MSG r (and the text already in it) is converted to upper case. The three check boxes above it were made lower (16 px) to make room.</li>
     </ul>
