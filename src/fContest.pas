@@ -2462,7 +2462,7 @@ Begin
           dmData.CQ.Close;
           if dmData.trCQ.Active then dmData.trCQ.Rollback;
           dmData.CQ.SQL.Text :=
-               'SELECT ASCII(MID(callsign,LENGTH(callsign),1)) AS SuffixEnd FROM cqrlog_main WHERE contestname='+
+               'SELECT DISTINCT ASCII(MID(callsign,LENGTH(callsign),1)) AS SuffixEnd FROM cqrlog_main WHERE contestname='+
                QuotedSqlStr(cmbContestName.Text)+' AND band='+QuotedStr(bands[band])+' AND mode='+QuotedStr('CW')+
                'AND rst_s NOT LIKE '+QuotedStr('%/Dupe');
 
@@ -2573,8 +2573,8 @@ Begin
     dmData.CQ.Close;
     if dmData.trCQ.Active then dmData.trCQ.Rollback;
     dmData.CQ.SQL.Text :=
-        'SELECT  my_loc,loc,band FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text)+
-         ' AND freq > 27.99999 AND rst_s NOT LIKE '+ QuotedStr('%Dupe%');
+        'SELECT  my_loc,loc,band,COUNT(*) AS cnt FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text)+
+         ' AND freq > 27.99999 AND rst_s NOT LIKE '+ QuotedStr('%Dupe%')+' GROUP BY my_loc,loc,band';
     if dmData.DebugLevel >=1 then
                                      Writeln(dmData.CQ.SQL.Text);
     dmData.CQ.Open();
@@ -2605,7 +2605,7 @@ Begin
             if QRB > MaxQRB then
                      MaxQRB :=  QRB;
 
-            Points:=Points+QSOPoints;
+            Points:=Points+QSOPoints*dmData.CQ.FieldByName('cnt').AsInteger;   //identical QSOs are grouped by the query
           end;
          dmData.CQ.Next;
       end;
@@ -3047,6 +3047,116 @@ begin
   end
 end;
 
+// ---- one-pass 8-band status helpers (Shizuoka / Yamaguchi / Mie / QRP SPRINT) ----
+// One query (band, srx_string, count) replaces 16 statements; the per-band multipliers and points are derived
+// from the distinct srx_string values with the same string rules the old SQL used (case-sensitive REPLACE, TRIM of
+// spaces only, UPPER, LIKE, CAST(... AS UNSIGNED) order).
+type
+  TBandSrx = record
+    Band : Integer;     // index into the 8 bands, -1 = other band (ignored)
+    Srx  : String;
+    Cnt  : Integer;
+  end;
+  TBandSrxArr = array of TBandSrx;
+
+const
+  C_STATUS_BANDS : array[0..7] of string = ('160M', '80M', '40M', '20M', '15M', '10M', '6M', '70CM');
+
+function SqlTrimSp(const s: String): String;   // MySQL TRIM(): spaces only
+var
+  a, b: Integer;
+begin
+  a := 1; b := Length(s);
+  while (a <= b) and (s[a] = ' ') do Inc(a);
+  while (b >= a) and (s[b] = ' ') do Dec(b);
+  Result := Copy(s, a, b - a + 1);
+end;
+
+function SqlReplace(const s, f, r: String): String;   // MySQL REPLACE(): case sensitive, left to right
+begin
+  Result := StringReplace(s, f, r, [rfReplaceAll]);
+end;
+
+function SqlCastUnsigned(const s: String): QWord;      // CAST(s AS UNSIGNED): leading digits, '-' wraps, no digit = 0
+var
+  i: Integer;
+  neg: Boolean;
+  v, d: QWord;
+begin
+  Result := 0; i := 1; neg := False;
+  while (i <= Length(s)) and (s[i] in [' ', #9, #10, #13]) do Inc(i);
+  if (i <= Length(s)) and (s[i] in ['+', '-']) then
+  begin
+    neg := s[i] = '-';
+    Inc(i);
+  end;
+  v := 0;
+  while (i <= Length(s)) and (s[i] in ['0'..'9']) do
+  begin
+    d := Ord(s[i]) - 48;
+    if v > (High(QWord) - d) div 10 then begin v := High(QWord); Break end;
+    v := v * 10 + d;
+    Inc(i);
+  end;
+  if neg and (v <> 0) then Result := QWord(0) - v else Result := v;
+end;
+
+function SqlHasDigit(const s: String): Boolean;        // s REGEXP "[0-9]+"
+var
+  i: Integer;
+begin
+  Result := False;
+  for i := 1 to Length(s) do
+    if s[i] in ['0'..'9'] then Exit(True);
+end;
+
+// the multipliers of Mie / QRP: distinct codes with a digit, ordered like ORDER BY CAST(code AS UNSIGNED)
+procedure SortDigitCodes(L: TStringList);
+var
+  i, j: Integer;
+  t: String;
+  vi, vj: QWord;
+begin
+  for i := 0 to L.Count - 2 do
+    for j := i + 1 to L.Count - 1 do
+    begin
+      vi := SqlCastUnsigned(L[i]); vj := SqlCastUnsigned(L[j]);
+      if (vj < vi) or ((vj = vi) and (CompareStr(L[j], L[i]) < 0)) then
+      begin
+        t := L[i]; L[i] := L[j]; L[j] := t;
+      end;
+    end;
+end;
+
+function LoadBandSrx(const cName: String): TBandSrxArr;
+var
+  n, i, b: Integer;
+begin
+  Result := nil; n := 0;
+  dmData.CQ.Close;
+  dmData.CQ.SQL.Text :=
+    'SELECT band, srx_string, COUNT(*) AS c FROM cqrlog_main WHERE (contestname = ' + cName +
+    ') AND rst_s NOT LIKE "%/Dupe" GROUP BY band, srx_string';
+  dmData.CQ.Open;
+  while not dmData.CQ.Eof do
+  begin
+    b := -1;
+    for i := 0 to 7 do
+      if dmData.CQ.FieldByName('band').AsString = C_STATUS_BANDS[i] then begin b := i; Break end;
+    if b >= 0 then
+    begin
+      if n >= Length(Result) then SetLength(Result, n * 2 + 64);
+      Result[n].Band := b;
+      Result[n].Srx := dmData.CQ.FieldByName('srx_string').AsString;   // NULL = ''
+      Result[n].Cnt := dmData.CQ.FieldByName('c').AsInteger;
+      Inc(n);
+    end;
+    dmData.CQ.Next;
+  end;
+  dmData.CQ.Close;
+  SetLength(Result, n);
+end;
+
 procedure TfrmContest.ShizuokaStatus;
 var
   i, TotalQSO, TotalMUL, qCount, mCount: Integer;
@@ -3054,7 +3164,11 @@ var
   bands: array[0..7] of string = ('160M', '80M', '40M', '20M', '15M', '10M', '6M', '70CM');
   bandLabels: array[0..7] of string = ('1.9M', '3.5M', '7M', '14M', '21M', '28M', '50M', '430M');
   ValidCodes, sqlStr, cName, code, bandQuery: string;
-  SL: TStringList; // ソート用
+  SL: TStringList;
+  Rows: TBandSrxArr;
+  r: Integer;
+  u: String;
+  Cand: TStringList; // ソート用
 begin
   ValidCodes := 
     ',AO,SG,SI,TN,CO,HN,NU,AT,MI,FM,IT,SM,IW,YZ,FJ,KK,FE,GB,FR,SD,SU,KS,IZ,OE,KI,IK,MH,' +
@@ -3066,6 +3180,7 @@ begin
   cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus), not every '%SHIZUOKA%' QSO
   SL := TStringList.Create;
   SL.CaseSensitive := False;
+  SL.Sorted := True; SL.Duplicates := dupIgnore;
 
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
   
@@ -3076,51 +3191,25 @@ begin
       mStatus.Lines.Add('--- 静岡コンテスト集計 (Sorted & Upper) ---');
       TotalQSO := 0; TotalMUL := 0;
 
+      Rows := LoadBandSrx(cName);
       for i := Low(bands) to High(bands) do
       begin
-        bandQuery := Format('band = %s', [QuotedStr(bands[i])]); // 完全一致
-        
-        // 1. マルチプライヤー抽出
-        dmData.CQ.Close;
-        sqlStr := 
-          'SELECT DISTINCT UPPER(code) as ucode FROM (' +
-          '  SELECT REPLACE(REPLACE(REPLACE(srx_string, "599", ""), "59", ""), " ", "") as code ' +
-          '  FROM cqrlog_main ' +
-          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
-          '  AND rst_s NOT LIKE "%/Dupe"' +
-          ') as t1 WHERE ' + QuotedStr(ValidCodes) + ' LIKE CONCAT("%,", code, ",%") AND code <> ""';
-
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-        
-        SL.Clear;
-        while not dmData.CQ.Eof do begin
-          code := dmData.CQ.FieldByName('ucode').AsString;
-          if code <> '' then SL.Add(code);
-          dmData.CQ.Next;
-        end;
-
-        // リストをアルファベット順にソート
-        SL.Sort;
-
-        // 2. QSO数カウント
-        dmData.CQ.Close;
-        dmData.CQ.SQL.Text := Format(
-          'SELECT COUNT(*) as qcount FROM cqrlog_main ' +
-          'WHERE (contestname = %s) AND %s AND rst_s NOT LIKE "%%/Dupe"',
-          [cName, bandQuery]);
-        dmData.CQ.Open;
-        qCount := dmData.CQ.FieldByName('qcount').AsInteger;
-
+        SL.Clear; qCount := 0;
+        for r := 0 to High(Rows) do
+          if Rows[r].Band = i then
+          begin
+            Inc(qCount, Rows[r].Cnt);
+            code := SqlReplace(SqlReplace(SqlReplace(Rows[r].Srx, '599', ''), '59', ''), ' ', '');
+            if (code <> '') and (Pos(',' + code + ',', ValidCodes) > 0) then SL.Add(UTF8UpperCase(code));   // distinct + sorted
+          end;
         if qCount > 0 then begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + SL.Count;
-          // カンマ区切りの文字列に変換して大文字で表示
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi [%s]', 
+          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi [%s]',
             [bandLabels[i], qCount, SL.Count, SL.CommaText]));
         end;
       end;
-      
+
       mStatus.Lines.Add('---------------------------------------------');
       mStatus.Lines.Add(Format('合 計: %d QSO x %d Multi = %d 点', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
         
@@ -3147,6 +3236,10 @@ var
   bandLabels: array[0..7] of string = ('1.8M', '3.5M', '7M', '14M', '21M', '28M', '50M', '430M');
   sqlStr, cName, code, bandQuery: string;
   SL: TStringList;
+  Rows: TBandSrxArr;
+  r: Integer;
+  u: String;
+  Cand: TStringList;
 begin
   cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
   SL := TStringList.Create;
@@ -3161,36 +3254,19 @@ begin
     mStatus.Lines.Add('--- おいでませ山口コンテスト集計 ---');
     TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
+    Rows := LoadBandSrx(cName);
     for i := Low(bands) to High(bands) do
     begin
-      bandQuery := Format('band = %s', [QuotedStr(bands[i])]);
-      
-      // 1. マルチ抽出 (RSTを除去したコード)
-      dmData.CQ.Close;
-      sqlStr := 'SELECT DISTINCT code FROM (SELECT TRIM(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", "")) as code ' +
-                'FROM cqrlog_main WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
-                ' AND rst_s NOT LIKE "%/Dupe") as t1 WHERE code <> "" ORDER BY code ASC';
-      dmData.CQ.SQL.Text := sqlStr;
-      dmData.CQ.Open;
-      
-      SL.Clear;
-      while not dmData.CQ.Eof do begin
-        code := dmData.CQ.FieldByName('code').AsString;
-        if code <> '' then SL.Add(code);
-        dmData.CQ.Next;
-      end;
+      SL.Clear; qCount := 0; bPoints := 0;
+      for r := 0 to High(Rows) do
+        if Rows[r].Band = i then
+        begin
+          Inc(qCount, Rows[r].Cnt);
+          code := SqlTrimSp(SqlReplace(SqlReplace(UTF8UpperCase(Rows[r].Srx), '599', ''), '59', ''));
+          if code <> '' then SL.Add(code);                       // sorted, duplicates ignored
+          if Copy(code, 1, 2) = '33' then Inc(bPoints, 2 * Rows[r].Cnt) else Inc(bPoints, Rows[r].Cnt);
+        end;
       mCount := SL.Count;
-
-      // 2. 得点計算 (山口県内局[33xx]は2点、他1点)
-      dmData.CQ.Close;
-      sqlStr := 'SELECT COUNT(*) as qcount, SUM(CASE WHEN TRIM(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", "")) LIKE "33%" THEN 2 ELSE 1 END) as pcount ' +
-                'FROM cqrlog_main WHERE (contestname = ' + cName + ') AND ' + bandQuery + ' AND rst_s NOT LIKE "%/Dupe"';
-      dmData.CQ.SQL.Text := sqlStr;
-      dmData.CQ.Open;
-      
-      qCount := dmData.CQ.FieldByName('qcount').AsInteger;
-      if dmData.CQ.FieldByName('pcount').IsNull then bPoints := 0 else bPoints := dmData.CQ.FieldByName('pcount').AsInteger;
-
       if qCount > 0 then begin
         TotalQSO += qCount; TotalMUL += mCount; TotalPoints += bPoints;
         mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]', [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
@@ -3218,6 +3294,10 @@ var
   bandLabels: array[0..7] of string = ('1.8M', '3.5M', '7M', '14M', '21M', '28M', '50M', '430M');
   sqlStr, cName, code, bandQuery: string;
   SL: TStringList;
+  Rows: TBandSrxArr;
+  r: Integer;
+  u: String;
+  Cand: TStringList;
 begin
   UseStatus := 11;
   cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
@@ -3232,60 +3312,43 @@ begin
       mStatus.Lines.Add('--- オール三重コンテスト集計 (1.8M準拠版) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
+      Rows := LoadBandSrx(cName);
       for i := Low(bands) to High(bands) do
       begin
-        bandQuery := Format('band = %s', [QuotedStr(bands[i])]);
-        
-        // 1. マルチプライヤー（年齢）の抽出
-        // 数字が含まれているデータを抽出し、数値順にソートして取得
-        dmData.CQ.Close;
-        sqlStr := 
-          'SELECT DISTINCT age FROM (' +
-          '  SELECT TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", ""), "MEJ", ""), "ME", ""), " ", "")) as age ' +
-          '  FROM cqrlog_main ' +
-          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
-          '  AND rst_s NOT LIKE "%/Dupe"' +
-          ') as t1 WHERE age REGEXP "[0-9]+" ' + 
-          'ORDER BY CAST(age AS UNSIGNED) ASC';
-
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-        
-        SL.Clear;
-        while not dmData.CQ.Eof do begin
-          code := dmData.CQ.FieldByName('age').AsString;
-          // 符号(ME等)が残っている場合に備え、補助関数で数字のみを抽出
-          code := GetNumbers(code); 
-          if code <> '' then SL.Add(code);
-          dmData.CQ.Next;
+        Cand := TStringList.Create;
+        try
+          Cand.Sorted := True; Cand.Duplicates := dupIgnore; Cand.CaseSensitive := True;
+          qCount := 0; bPoints := 0;
+          for r := 0 to High(Rows) do
+            if Rows[r].Band = i then
+            begin
+              Inc(qCount, Rows[r].Cnt);
+              u := UTF8UpperCase(Rows[r].Srx);
+              code := SqlTrimSp(SqlReplace(SqlReplace(SqlReplace(SqlReplace(SqlReplace(u, '599', ''), '59', ''), 'MEJ', ''), 'ME', ''), ' ', ''));
+              if SqlHasDigit(code) then Cand.Add(code);
+              if Pos('ME', u) > 0 then Inc(bPoints, 3 * Rows[r].Cnt) else Inc(bPoints, Rows[r].Cnt);
+            end;
+          Cand.Sorted := False;
+          SortDigitCodes(Cand);
+          SL.Clear;
+          for r := 0 to Cand.Count - 1 do
+          begin
+            code := GetNumbers(Cand[r]);
+            if code <> '' then SL.Add(code);
+          end;
+        finally
+          Cand.Free;
         end;
         mCount := SL.Count;
-
-        // 2. 得点計算とQSO数カウント
-        dmData.CQ.Close;
-        sqlStr := 
-          'SELECT COUNT(*) as qcount, ' +
-          'SUM(CASE WHEN UPPER(srx_string) LIKE "%ME%" THEN 3 ELSE 1 END) as pcount ' +
-          'FROM cqrlog_main ' +
-          'WHERE (contestname = ' + cName + ') AND ' + bandQuery + 
-          '  AND rst_s NOT LIKE "%/Dupe"';
-          
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-        
-        qCount := dmData.CQ.FieldByName('qcount').AsInteger;
-        if dmData.CQ.FieldByName('pcount').IsNull then bPoints := 0 
-        else bPoints := dmData.CQ.FieldByName('pcount').AsInteger;
-
         if qCount > 0 then begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + mCount;
           TotalPoints := TotalPoints + bPoints;
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]', 
+          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]',
             [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
         end;
       end;
-      
+
       mStatus.Lines.Add('---------------------------------------------');
       mStatus.Lines.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
       mStatus.Lines.Add(Format('(総QSO: %d)', [TotalQSO]));
@@ -3322,6 +3385,10 @@ var
   bandLabels: array[0..7] of string = ('1.8M', '3.5M', '7M', '14M', '21M', '28M', '50M', '430M');
   sqlStr, cName, code, bandQuery: string;
   SL: TStringList;
+  Rows: TBandSrxArr;
+  r: Integer;
+  u: String;
+  Cand: TStringList;
 begin
   UseStatus := 12;
   cName := QuotedSqlStr(cmbContestName.Text); // the selected contest only (exact name, like ALLJAStatus)
@@ -3335,49 +3402,36 @@ begin
       mStatus.Clear;
       mStatus.Lines.Add('--- QRP SPRINT 集計 (P:2pt, Q:5pt) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
+      Rows := LoadBandSrx(cName);
       for i := Low(bands) to High(bands) do
       begin
-        bandQuery := Format('band = %s', [QuotedStr(bands[i])]);
-
-        // 1. マルチ抽出 (都府県・地域ナンバー)
-        // 599や力率符号(P, Q)を除去して純粋な地域コードを抽出
-        dmData.CQ.Close;
-        sqlStr :=
-          'SELECT DISTINCT pref FROM (' +
-          '  SELECT TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", ""), "P", ""), "Q", ""), " ", "")) as pref ' +
-          '  FROM cqrlog_main ' +
-          '  WHERE (contestname = ' + cName + ') AND ' + bandQuery +
-          '  AND rst_s NOT LIKE "%/Dupe"' +
-          ') as t1 WHERE pref REGEXP "[0-9]+" ' +
-          'ORDER BY CAST(pref AS UNSIGNED) ASC';
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-
-        SL.Clear;
-        while not dmData.CQ.Eof do begin
-          code := GetNumbers(dmData.CQ.FieldByName('pref').AsString);
-          if code <> '' then SL.Add(code);
-          dmData.CQ.Next;
+        Cand := TStringList.Create;
+        try
+          Cand.Sorted := True; Cand.Duplicates := dupIgnore; Cand.CaseSensitive := True;
+          qCount := 0; bPoints := 0;
+          for r := 0 to High(Rows) do
+            if Rows[r].Band = i then
+            begin
+              Inc(qCount, Rows[r].Cnt);
+              u := UTF8UpperCase(Rows[r].Srx);
+              code := SqlTrimSp(SqlReplace(SqlReplace(SqlReplace(SqlReplace(SqlReplace(u, '599', ''), '59', ''), 'P', ''), 'Q', ''), ' ', ''));
+              if SqlHasDigit(code) then Cand.Add(code);
+              if (u <> '') and (u[Length(u)] = 'Q') then Inc(bPoints, 5 * Rows[r].Cnt)
+              else if (u <> '') and (u[Length(u)] = 'P') then Inc(bPoints, 2 * Rows[r].Cnt)
+              else Inc(bPoints, Rows[r].Cnt);
+            end;
+          Cand.Sorted := False;
+          SortDigitCodes(Cand);
+          SL.Clear;
+          for r := 0 to Cand.Count - 1 do
+          begin
+            code := GetNumbers(Cand[r]);
+            if code <> '' then SL.Add(code);
+          end;
+        finally
+          Cand.Free;
         end;
         mCount := SL.Count;
-        // 2. 得点計算 (P=2点、Q=5点、その他=1点)
-        dmData.CQ.Close;
-        sqlStr :=
-          'SELECT COUNT(*) as qcount, ' +
-          'SUM(CASE ' +
-          '  WHEN UPPER(srx_string) LIKE "%Q" THEN 5 ' +
-          '  WHEN UPPER(srx_string) LIKE "%P" THEN 2 ' +
-          '  ELSE 1 END) as pcount ' +
-          'FROM cqrlog_main ' +
-          'WHERE (contestname = ' + cName + ') AND ' + bandQuery +
-          '  AND rst_s NOT LIKE "%/Dupe"';
-
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-
-        qCount := dmData.CQ.FieldByName('qcount').AsInteger;
-        if dmData.CQ.FieldByName('pcount').IsNull then bPoints := 0
-        else bPoints := dmData.CQ.FieldByName('pcount').AsInteger;
         if qCount > 0 then begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + mCount;

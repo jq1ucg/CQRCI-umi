@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzp</li><ul>
+    <li>Contest Status of Shizuoka / ALL Yamaguchi / ALL MIE / JA QRP SPRINT: the 16 queries per update (2 per band) are replaced by ONE query (band, exchange text, count); multipliers and points are derived from it. Same output; two exceptions: the Shizuoka multiplier list no longer treats "_" or "%" typed in an exchange as SQL wildcards (an entry like "A_" used to be accepted as a valid code), and when several multipliers have the same number (ALL MIE / QRP SPRINT: "3", "05", "5") their display order within the tie can differ. MWC: the callsign-suffix query is DISTINCT (36 rows instead of one per QSO). NAC: identical (my locator, locator, band) QSOs are grouped in the query.</li>
+    </ul>
     <li>(143)zzzzo</li><ul>
     <li>Contest window speed-up: new index contestname_band on cqrlog_main (created automatically when the log is opened); the Status queries were merged (97 statements per tick became 5), the QSO rate (10/60 min) is computed in one query for the current contest only (it used to count every contest); the Status is not recomputed while nothing changed (same contest, no QSO/DXCC data change, less than 30 s) and is refreshed 0.3 s after a saved QSO; no dupe query for calls shorter than 3 characters; the ALL MIE contest is recognised by name ("ALLMIE" or the Japanese name) in the same way everywhere.</li>
     </ul>
