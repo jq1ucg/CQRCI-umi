@@ -15625,6 +15625,25 @@ object frmContest: TfrmContest
     TabStop = False
     OnChange = chkTabAllChange
   end
+  object chkPosRev: TCheckBox
+    AnchorSideLeft.Control = Owner
+    AnchorSideTop.Control = chkTabAll
+    AnchorSideTop.Side = asrBottom
+    Left = 6
+    Height = 21
+    Hint = 'When checked the display positions of NR r and MSG r'#10'are swapped (MSG r first, then NR r).'#10'The TAB order is swapped too.'
+    Top = 89
+    Width = 124
+    BorderSpacing.Left = 6
+    Caption = 'Rev NRr<->Msgr'
+    Font.Height = -10
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 30
+    TabStop = False
+    OnChange = chkPosRevChange
+  end
   object sbContest: TStatusBar
     AnchorSideRight.Side = asrBottom
     AnchorSideBottom.Side = asrBottom

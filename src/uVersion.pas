@@ -25,9 +25,9 @@ const
   cMAJOR      = 2;
   cMINOR      = 6;
   cRELEAS     = 0;
-  cBUILD      = 111;
-  cBUILD_DATE = '2026-12-04';
-  cBUILD_SUFFIX = 'zzzzi';   //the letters of the newest changelog entry: keep in step with cBUILD and changelog.html
+  cBUILD      = 112;
+  cBUILD_DATE = '2026-12-06';
+  cBUILD_SUFFIX = 'zzzzj';   //the letters of the newest changelog entry: keep in step with cBUILD and changelog.html
 
 function BuildTag : String;   //'#41/zq Build:41'
 

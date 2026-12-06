@@ -27,6 +27,7 @@ type
     chkMarkDupe: TCheckBox;
     chkSP: TCheckBox;
     chkTabAll: TCheckBox;
+    chkPosRev: TCheckBox;
     chkQsp: TCheckBox;
     chkTrueRST: TCheckBox;
     chkNoNr: TCheckBox;
@@ -138,6 +139,7 @@ type
     procedure chkSPClick(Sender: TObject);
     procedure chkTrueRSTChange(Sender: TObject);
     procedure chkTabAllChange(Sender: TObject);
+    procedure chkPosRevChange(Sender: TObject);
     procedure cmbContestNameChange(Sender: TObject);
     procedure cmbContestNameEnter(Sender: TObject);
     procedure cmbContestNameExit(Sender: TObject);
@@ -950,6 +952,34 @@ begin
   SetTabOrders;
 end;
 
+// Swap the screen positions of NR r and MSG r (labels + edits). Only the
+// anchors change; tab order, field contents and save logic are untouched.
+procedure TfrmContest.chkPosRevChange(Sender: TObject);
+begin
+  if chkPosRev.Checked then
+  begin
+    edtSRXStr.AnchorSideLeft.Control := edtRSTr;
+    edtSRX.AnchorSideLeft.Control    := edtSRXStr;
+    lblMSGr.AnchorSideLeft.Control   := edtSRXStr;
+    lblNRr.AnchorSideLeft.Control    := edtSRX;
+    lblNRr.AnchorSideTop.Control     := lblRSTr;
+    lblMSGr.AnchorSideTop.Control    := lblRSTr;
+    cmbContestName.AnchorSideRight.Control := edtSRX;
+  end
+  else
+  begin
+    edtSRX.AnchorSideLeft.Control    := edtRSTr;
+    edtSRXStr.AnchorSideLeft.Control := edtSRX;
+    lblNRr.AnchorSideLeft.Control    := edtSRX;
+    lblMSGr.AnchorSideLeft.Control   := edtSRXStr;
+    lblNRr.AnchorSideTop.Control     := lblRSTr;
+    lblMSGr.AnchorSideTop.Control    := lblNRr;
+    cmbContestName.AnchorSideRight.Control := edtSRXStr;
+  end;
+  cqrini.WriteBool('frmContest', 'PosRev', chkPosRev.Checked);
+  SetTabOrders;
+end;
+
 procedure TfrmContest.cmbContestNameChange(Sender: TObject);
 
 begin
@@ -1465,6 +1495,7 @@ begin
   cqrini.WriteString('frmContest', 'ContestName', cmbContestName.Text);
 
   cqrini.WriteBool('frmContest', 'TabAll', chkTabAll.Checked);
+  cqrini.WriteBool('frmContest', 'PosRev', chkPosRev.Checked);
   cqrini.WriteBool('frmContest', 'ShowHint', chkHint.Checked);
   cqrini.WriteBool('frmContest', 'SetFilter', chkSetFilter.Checked);
   cqrini.WriteInteger('frmContest','CQperiod',spCQperiod.Value);
@@ -1552,6 +1583,7 @@ begin
   dmUtils.LoadWindowPos(Self);
 
   chkTabAll.Checked         := cqrini.ReadBool('frmContest', 'TabAll', False);
+  chkPosRev.Checked         := cqrini.ReadBool('frmContest', 'PosRev', False);
   chkHint.Checked           := cqrini.ReadBool('frmContest', 'ShowHint', True);
   spCQperiod.Value          :=cqrini.ReadInteger('frmContest','CQperiod',5000);
   spCQrepeat.Value          :=cqrini.ReadInteger('frmContest','CQrepeat',1);
@@ -1729,6 +1761,7 @@ begin
 
       CTST.WriteBool('frmContest', 'SetFilter', chkSetFilter.Checked);
       CTST.WriteBool('frmContest', 'TabAll', chkTabAll.Checked);
+      CTST.WriteBool('frmContest', 'PosRev', chkPosRev.Checked);
       CTST.WriteBool('frmContest', 'ShowHint', chkHint.Checked);
       CTST.WriteInteger('frmContest','CQperiod',spCQperiod.Value);
       CTST.WriteInteger('frmContest','CQrepeat',spCQrepeat.Value);
@@ -1847,6 +1880,7 @@ begin
       cmbContestName.Text       := CTST.ReadString('frmContest', 'ContestName', '');
       chkSetFilter.Checked      := CTST.ReadBool('frmContest', 'SetFilter',False);
       chkTabAll.Checked         := CTST.ReadBool('frmContest', 'TabAll', False);
+      chkPosRev.Checked         := CTST.ReadBool('frmContest', 'PosRev', False);
 
       chkHint.Checked           := CTST.ReadBool('frmContest', 'ShowHint', True);
       spCQperiod.Value          := CTST.ReadInteger('frmContest','CQperiod',5000);
@@ -2227,9 +2261,17 @@ Begin
     edtRSTr.TabStop     := True;
     edtRSTr.TabOrder    := 4;
     edtSRX.TabStop      := True;
-    edtSRX.TabOrder     := 5;
     edtSRXStr.TabStop   := True;
-    edtSRXStr.TabOrder  := 6;
+    if chkPosRev.Checked then
+      begin           //Pos Rev: MSG r comes before NR r
+        edtSRXStr.TabOrder  := 5;
+        edtSRX.TabOrder     := 6;
+      end
+    else
+      begin
+        edtSRX.TabOrder     := 5;
+        edtSRXStr.TabOrder  := 6;
+      end;
 
     btSave.TabStop      := True;
     btSave.TabOrder     := 7;
