@@ -13,6 +13,10 @@ type
 
   { TfrmContest }
 
+  // which Status procedure a contest name selects (one place for cmbContestNameExit and tmrScoreTimer)
+  TContestStatusKind = (cskCommon, cskMWC, cskNAC, cskSRAL, cskFieldDay, cskAllJa, cskYamaguchi, cskMie, cskQRP,
+                        cskShizuoka, cskMultTable);
+
   TfrmContest = class(TForm)
     btClearAll: TButton;
     btSave: TButton;
@@ -197,6 +201,7 @@ type
     procedure tmrScoreTimer(Sender: TObject);
   private
     FStarKey : String;     // rule/name/date of the last Band map star refresh (RefreshBandMapStars)
+    FRunLast60, FSpLast60 : Integer;   // RUN / S&P QSOs of the last hour (from Rates)
     FStatKey : String;     // contest name + data generation of the last full status run
     FStatTick: QWord;      // GetTickCount64 of the last full status run
     { private declarations }
@@ -235,7 +240,6 @@ type
     procedure ShowMultiCsv;
     procedure UpdateALLJAMultButtonState; // 【新機能】選択中コンテストに応じてボタンの有効/グレーアウトを切替
     procedure ALLJAMultButtonClick(Sender: TObject); // 【新機能】マルチ表別ウィンドウの開閉トグル
-    procedure JARLFieldDayStatus; // 20260428 nakajimak for JARL ALLJA
     procedure ShizuokaStatus; // 20260504 nakajimak for Shizuoka Contest
     procedure ALLMieStatus; // 20260505 nakajimak
     procedure JAQRPSPRINTStatus; // 20260505 nakajimak
@@ -245,6 +249,8 @@ type
     procedure CommonStatus;
     procedure Rates;
     procedure RunSpRatio;
+    function  ContestStatusKind(const AName: String): TContestStatusKind;
+    procedure RunContestStatus(AKind: TContestStatusKind);
     procedure SendFmemory(key:word);
     function CheckDupe(call:string):boolean;
     procedure CQstart(start:boolean);
@@ -1069,8 +1075,7 @@ begin
            chkNRString.Checked:=false;
            WasContestNameChange :=cmbContestName.Text
          end;
-        UseStatus:=1; //OK1WC memorial contest
-        MWCStatus;
+        RunContestStatus(cskMWC); //OK1WC memorial contest
         tmrScore.Enabled:=True;
         Exit;
       end;
@@ -1096,8 +1101,7 @@ begin
            chkNRString.Checked:=false;
            WasContestNameChange :=cmbContestName.Text
          end;
-        UseStatus:=2; //Nordic V,U,SHF activity contest
-        NACStatus;
+        RunContestStatus(cskNAC); //Nordic V,U,SHF activity contest
         tmrScore.Enabled:=True;
         Exit;
       end;
@@ -1124,15 +1128,13 @@ begin
            chkNRString.Checked:=false;
            WasContestNameChange :=cmbContestName.Text
          end;
-        UseStatus:=3; //SRAL FT8 contest for OH stations
-        SRALFt8Status;
+        RunContestStatus(cskSRAL); //SRAL FT8 contest for OH stations
         tmrScore.Enabled:=True;
         Exit;
       end;
 
-    if (pos('JARL-FIELDDAY', uppercase(cmbContestName.Text)) > 0) then
+    if ContestStatusKind(cmbContestName.Text) = cskFieldDay then
     begin
-      UseStatus := 14;
 
       // --- 入力検証(バリデーション)を無効化する設定 ---
       chkLoc.Checked      := True;  // 欄自体は表示させる
@@ -1157,7 +1159,7 @@ begin
       edtSTXStr.OnExit    := nil;
 
       // 統計表示へ
-      ALLJAStatus;
+      RunContestStatus(cskFieldDay);
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
       Exit;
@@ -1165,7 +1167,7 @@ begin
 
     if (pos('JARL-6MANDDOWN', uppercase(cmbContestName.Text)) > 0) then
     begin
-      ALLJAStatus;
+      RunContestStatus(cskAllJa);
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
       Exit;
@@ -1173,7 +1175,6 @@ begin
 
     if (pos('JARL-ALLJA', uppercase(cmbContestName.Text)) > 0) then
     begin
-      UseStatus := 4;
 
       // --- 入力検証(バリデーション)を無効化する設定 ---
       chkLoc.Checked      := True;  // 欄自体は表示させる
@@ -1198,7 +1199,7 @@ begin
       edtSTXStr.OnExit    := nil;
 
       // 統計表示へ
-      ALLJAStatus;
+      RunContestStatus(cskAllJa);
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
       Exit;
@@ -1207,7 +1208,6 @@ begin
     // おいでませ山口コンテスト判定
     if (pos('ALLYAMAGUCHI', uppercase(cmbContestName.Text)) > 0) then
     begin
-      UseStatus := 13; 
       // バリデーション解除 (タイマー内直書き)
       chkLoc.Checked      := True;
       chkNRString.Checked := True;
@@ -1220,7 +1220,7 @@ begin
       edtSRXStr.OnKeyUp    := nil;
       edtSRXStr.OnKeyPress := nil;
       edtSTXStr.OnExit     := nil;
-      ALLYamaguchiStatus; // 集計実行
+      RunContestStatus(cskYamaguchi); // 集計実行
       // タイマーを有効にして自動更新を開始
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
@@ -1230,9 +1230,6 @@ begin
 // オール三重コンテスト (ALL MIE) の判定
     if (pos('ALLMIE', uppercase(cmbContestName.Text)) > 0) or (pos('三重', cmbContestName.Text) > 0) then
     begin
-      // 三重コンテスト専用のステータス番号を割り当て
-      UseStatus := 11;
-
       // --- 入力環境の最適化 ---
       // 1. 交換ナンバー（年齢+符号）を文字列として自由に打てるようにする
       chkLoc.Checked      := True;  // Exchange欄を有効化
@@ -1258,7 +1255,7 @@ begin
 
       // --- 統計表示の実行 ---
       // 先ほど作成した三重コンテスト専用の集計ロジックを呼び出す
-      ALLMieStatus; 
+      RunContestStatus(cskMie);
 
       // タイマーを有効にして自動更新を開始
       tmrScore.Enabled := True;
@@ -1268,7 +1265,6 @@ begin
     
     if (Pos('JAQRPSPRINT', uppercase(cmbContestName.Text)) > 0) then
     begin
-      UseStatus := 12; // 独自番号
 
       // --- バリデーション解除設定 ---
       chkLoc.Checked      := True;  // 欄有効
@@ -1286,7 +1282,7 @@ begin
       edtSTXStr.OnExit      := nil;
 
       // 集計実行
-      JAQRPSPRINTStatus;
+      RunContestStatus(cskQRP);
 
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
@@ -2087,87 +2083,35 @@ end;
 
 procedure TfrmContest.tmrScoreTimer(Sender: TObject);
 var
-  ContestUpper: string; // ここで宣言が必要です
+  ContestUpper: string;
+  Kind: TContestStatusKind;
 begin
   tmrScore.Enabled:=false;
   tmrScore.Interval:=5000;
-try
-    RefreshMultiCsv;
+  try
     ContestUpper := UpperCase(cmbContestName.Text);
-    //nothing changed (same contest, no QSO/DXCC data change) and < 30 s since the last full run: skip the heavy queries
+    //nothing changed (same contest, no QSO/DXCC data change) and < 30 s since the last full run: skip the queries
+    //(also the ones of the CSV multi table window)
     if (ContestUpper <> '') and (FStatKey = ContestUpper + '|' + IntToStr(dmData.DataGeneration))
        and (GetTickCount64 - FStatTick < 30000) then
       exit;
     FStatKey := ContestUpper + '|' + IntToStr(dmData.DataGeneration);
     FStatTick := GetTickCount64;
+    RefreshMultiCsv;
     if ContestUpper <> '' then
     begin
-// 1. QRP SPRINT コンテスト判定
-    if (Pos('JAQRPSPRINT', ContestUpper) > 0) then
-    begin
-      UseStatus := 12; // QRP用ID
-      //SetContestInputMode(True); // バリデーション解除(後述)
-      JAQRPSPRINTStatus;           // 集計実行
-    end
-    
-        // 2. オール三重コンテスト判定
-    else if (Pos('ALLYAMAGUCHI', ContestUpper) > 0) then
-    begin
-      UseStatus := 13; // same id as cmbContestNameExit (14 is JARL-FieldDay)
-      //SetContestInputMode(True); 
-      ALLYamaguchiStatus;
-    end
-    
-    // 2. オール三重コンテスト判定
-    else if (Pos('ALLMIE', ContestUpper) > 0) or (Pos('三重', ContestUpper) > 0) then // 'ALLMIE' like cmbContestNameExit
-    begin
-      UseStatus := 11; // 三重用ID
-      //SetContestInputMode(True); 
-      ALLMieStatus;
-    end
-    
-    // 3. 静岡コンテスト判定
-    else if (Pos('SHIZUOKA', ContestUpper) > 0) then
-    begin
-      UseStatus := 10; // 静岡用ID
-      //SetContestInputMode(True);
-      ShizuokaStatus;
-    end
-
-    // 4. JARLフィールドデー判定
-    else if (Pos('JARL-FIELDDAY', ContestUpper) > 0) then
-    begin
-      UseStatus := 14; // フィールドデー用ID
-      ALLJAStatus;
-    end
-      else if ContestSupportsMultTable(cmbContestName.Text) then
-        ALLJAStatus
+      Kind := ContestStatusKind(cmbContestName.Text);
+      // MWC / NAC / SRAL / common contests keep the set-up of cmbContestNameExit (it only changes anything when the name changed)
+      if Kind in [cskCommon, cskMWC, cskNAC, cskSRAL] then
+        cmbContestNameExit(nil)
       else
-      begin
-        cmbContestNameExit(nil); // その他標準コンテスト
-	  end;
-    end; 
+        RunContestStatus(Kind);
+    end;
   finally
     // 更新頻度を保つためタイマーを再開
     tmrScore.Enabled := Showing;   //not when the window was hidden while a dialog of this tick was open
   end;
 end;
-
-//begin
-//  tmrScore.Enabled := false; // 二重実行防止
-//  try
-//    if cmbContestName.Text <> '' then
-//    begin
-//      // コンテスト名に "ALL JA" が含まれる場合、専用集計を実行
-//      if (Pos('ALLJA', UpperCase(cmbContestName.Text)) > 0) then
-//        ALLJAStatus
-//      else
-//        cmbContestNameExit(nil); // その他のコンテストは標準処理
-//    end;
-//  finally
-//    tmrScore.Enabled := true; // タイマーを再開
-//  end;
-//end;
 
 procedure TfrmContest.SetActualReportForModeFromRadio;
  var
@@ -2789,14 +2733,49 @@ begin
     end
 end;
 
+// The Status procedure that belongs to a contest name (same order of tests as cmbContestNameExit used; the
+// Shizuoka test and the generic multiplier-table contests were only in the timer before).
+function TfrmContest.ContestStatusKind(const AName: String): TContestStatusKind;
+var
+  u: String;
+begin
+  u := UpperCase(AName);
+  if (Pos('MWC', u) > 0) or (Pos('OK1WC', u) > 0) then Result := cskMWC
+  else if Pos('NAC', u) > 0 then Result := cskNAC
+  else if (Pos('SRAL', u) > 0) and (Pos('FT8', u) > 0) then Result := cskSRAL
+  else if Pos('JARL-FIELDDAY', u) > 0 then Result := cskFieldDay
+  else if (Pos('JARL-6MANDDOWN', u) > 0) or (Pos('JARL-ALLJA', u) > 0) then Result := cskAllJa
+  else if Pos('ALLYAMAGUCHI', u) > 0 then Result := cskYamaguchi
+  else if (Pos('ALLMIE', u) > 0) or (Pos('三重', AName) > 0) then Result := cskMie
+  else if Pos('JAQRPSPRINT', u) > 0 then Result := cskQRP
+  else if Pos('SHIZUOKA', u) > 0 then Result := cskShizuoka
+  else if ContestSupportsMultTable(AName) then Result := cskMultTable
+  else Result := cskCommon;
+end;
+
+// Run the Status procedure of a kind (MWC / NAC / SRAL / common keep their own set-up in cmbContestNameExit)
+procedure TfrmContest.RunContestStatus(AKind: TContestStatusKind);
+begin
+  case AKind of
+    cskFieldDay : begin UseStatus := 14; ALLJAStatus end;
+    cskAllJa    : begin UseStatus := 4;  ALLJAStatus end;
+    cskMultTable: ALLJAStatus;
+    cskYamaguchi: begin UseStatus := 13; ALLYamaguchiStatus end;
+    cskMie      : begin UseStatus := 11; ALLMieStatus end;
+    cskQRP      : begin UseStatus := 12; JAQRPSPRINTStatus end;
+    cskShizuoka : begin UseStatus := 10; ShizuokaStatus end;
+    cskMWC      : begin UseStatus := 1;  MWCStatus end;
+    cskNAC      : begin UseStatus := 2;  NACStatus end;
+    cskSRAL     : begin UseStatus := 3;  SRALFt8Status end;
+    else begin end   // cskCommon: cmbContestNameExit does the common status
+  end;
+end;
+
 // 【新機能】選択中のコンテスト名に応じてボタンの有効/グレーアウトを切り替える。
 // 非対応コンテストに切り替わった場合は、開いていればマルチ表ウィンドウも閉じる。
 procedure TfrmContest.UpdateALLJAMultButtonState;
-var
-  Supported: Boolean;
 begin
   EnsureALLJAMultButton;
-  Supported := ContestSupportsMultTable(cmbContestName.Text);
   btnALLJAMult.Enabled := True;   // unsupported contests open the CSV multi table
   if (frmMultiCsv <> nil) and frmMultiCsv.Showing and (frmMultiCsv.ContestKey <> MultiCsvIniKey) then
     ShowMultiCsv    // contest name changed: load the table of the new contest
@@ -2899,155 +2878,7 @@ begin
     ShowMultiCsv
 end;
 
-procedure TfrmContest.ALLJAStatus;
-var
-  i, TotalQSO, TotalMUL, qCount, mCount, TotalPossibleMult, activeBandCount, r, c, bandCol,
-  blockCount, rowsPerBlock, blk, codeIdx, colsPerBlock,
-  savedTopRow, savedLeftCol: integer;
-  // 【バグ修正】cqrlog_main.bandには周波数表記('7'等)ではなく、
-  // dUtils.pasのMyBandsで定義されるバンド名表記('40M'等)が格納されるため、
-  // 従来の '1.8','3.5','7'... という周波数表記では一件もマッチしていなかった。
-  // 実際の格納形式に合わせて修正する。
-  bands : array[0..11] of string = ('160M','80M','40M','20M','15M','10M','6M','2M','70CM','23CM','13CM','6CM');
-  bandLabels : array[0..11] of string = ('1.9M','3.5M','7M','14M','21M','28M','50M','144M','430M','1200M','2400M','5600M');
-  ValidCodes, sqlStr, cName, mList, code: string;
-  bandMultList : array[0..11] of string; // 【新機能】バンドごとの獲得コード一覧(マルチ表グリッド用)
-  bandMultCount : array[0..11] of integer; // 【新機能】バンドごとの獲得マルチ数(ヘッダ2行目表示用)
-  bandQCount : array[0..11] of integer; // 【最適化】バンドごとのQSO数(GROUP BYで一括取得)
-  bandHasQSO   : array[0..11] of Boolean;
-  CodesList    : TStringList; // 【新機能】63コードを公式順序(101〜114を先頭)で保持(マルチ表グリッドの行に使用)
-begin
-  // 都道府県番号リスト（JARL公式 https://www.jarl.com/allst/m/0.html 準拠。
-  // 北海道は101-114の14地域(単独の「01」は用いない)、本州以南は02-47(埼玉県=13含む)、
-  // 48小笠原・49沖ノ鳥島・50南鳥島を加えた計63コード。末尾のカンマまで含めて正確に照合する）
-  ValidCodes := ',02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,' +
-                '21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,' +
-                '41,42,43,44,45,46,47,48,49,50,101,102,103,104,105,106,107,108,109,110,111,112,113,114,';
-
-  // 【新機能】マルチ表(獲得/全マルチ)用: 101〜114(3桁)を先頭、続けて02〜50の順でリスト化
-  CodesList := TStringList.Create;
-  try
-    for i := 101 to 114 do
-      CodesList.Add(IntToStr(i));
-    for i := 2 to 50 do
-      CodesList.Add(Format('%.2d', [i]));
-    TotalPossibleMult := CodesList.Count;
-
-    cName := QuotedSqlStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
-
-    if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
-    try
-      mStatus.Lines.BeginUpdate;
-      mStatus.Clear;
-      mStatus.Lines.Add('--- JARL ALL JA Contest Status ---');
-      TotalQSO := 0;
-      TotalMUL := 0;
-
-      for i := 0 to 11 do
-      begin
-        bandHasQSO[i] := False;
-        bandMultList[i] := '';
-        bandQCount[i] := 0
-      end;
-
-      // 【最適化】従来はバンド12種×2クエリ=24回DBを往復していた(実測: 3000件データで約173ms/回、
-      // 3秒ごとの自動更新のたびに発生)。band別GROUP BYで2クエリに統合し、約4.6倍高速化(実測38ms)。
-      // 1. バンド別QSO数を一括取得
-      dmData.CQ.Close;
-      dmData.CQ.SQL.Text := 'SELECT band, COUNT(*) as qcount FROM cqrlog_main ' +
-                            'WHERE contestname = ' + cName +
-                            ' AND rst_s NOT LIKE "%/Dupe" GROUP BY band';
-      dmData.CQ.Open;
-      while not dmData.CQ.Eof do
-      begin
-        for i := 0 to 11 do
-          if bands[i] = dmData.CQ.FieldByName('band').AsString then
-            bandQCount[i] := dmData.CQ.FieldByName('qcount').AsInteger;
-        dmData.CQ.Next
-      end;
-
-      // 2. バンド別マルチコード一覧を一括取得
-      dmData.CQ.Close;
-      sqlStr := 
-        'SELECT band, code FROM (' +
-        '  SELECT DISTINCT band, CASE ' +
-        '    WHEN raw_code LIKE "599%" THEN SUBSTRING(raw_code, 4) ' +
-        '    WHEN raw_code LIKE "59%" THEN SUBSTRING(raw_code, 3) ' +
-        '    ELSE raw_code END as code ' +
-        '  FROM (' +
-        '    SELECT band, CASE ' +
-        '        WHEN UPPER(RIGHT(REPLACE(srx_string," ",""), 1)) BETWEEN "A" AND "Z" ' +
-        '        THEN LEFT(REPLACE(srx_string," ",""), LENGTH(REPLACE(srx_string," ","")) - 1) ' +
-        '        ELSE REPLACE(srx_string," ","") ' +
-        '      END as raw_code ' +
-        '    FROM cqrlog_main ' +
-        '    WHERE contestname = ' + cName + 
-        '    AND rst_s NOT LIKE "%/Dupe" ' +
-        '  ) as t1 ' +
-        ') as t2 WHERE ' + QuotedStr(ValidCodes) + ' LIKE CONCAT("%,", code, ",%") AND code <> "" ORDER BY band, code ASC';
-      dmData.CQ.SQL.Text := sqlStr;
-      dmData.CQ.Open;
-      while not dmData.CQ.Eof do
-      begin
-        code := dmData.CQ.FieldByName('code').AsString;
-        for i := 0 to 11 do
-          if bands[i] = dmData.CQ.FieldByName('band').AsString then
-          begin
-            if bandMultList[i] <> '' then bandMultList[i] := bandMultList[i] + ',';
-            bandMultList[i] := bandMultList[i] + code
-          end;
-        dmData.CQ.Next
-      end;
-
-      for i := 0 to 11 do
-      begin
-        mList  := bandMultList[i];
-        qCount := bandQCount[i];
-        mCount := 0;
-        if mList <> '' then
-        begin
-          mCount := 1;
-          for c := 1 to Length(mList) do
-            if mList[c] = ',' then Inc(mCount)
-        end;
-
-        if qCount > 0 then
-        begin
-          TotalQSO := TotalQSO + qCount;
-          TotalMUL := TotalMUL + mCount;
-          // 【新機能】マルチ表別ウィンドウの表示有無でStatus欄の書式を切り替える
-          // (非表示時=旧来のコード列挙付き書式、表示時=獲得/全マルチ数の簡潔書式)
-          mStatus.Lines.Add(Format('%-5s: %3d QSO / %2d Mult [%s]', [bandLabels[i], qCount, mCount, mList]));
-          // 【新機能】マルチ表別ウィンドウ用に、実際にQSOがあったバンドのみ記録(参加バンドが自動的に列として反映される)
-          bandHasQSO[i] := True;
-          bandMultList[i] := mList;
-          bandMultCount[i] := mCount
-        end
-        else
-          bandHasQSO[i] := False;
-      end;
-
-      mStatus.Lines.Add('----------------------------------');
-      mStatus.Lines.Add(Format('Total Score: %d QSO x %d Mult = %d', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
-      mStatus.Lines.EndUpdate;
-
-      dmData.trCQ.Commit;
-      //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
-      AllQsos := TotalQSO;
-      Rates;
-    except
-      on E: Exception do begin
-        mStatus.Lines.EndUpdate;
-        if dmData.trCQ.Active then dmData.trCQ.Rollback;
-        mStatus.Lines.Add('Error: ' + E.Message);
-      end;
-    end;
-  finally
-    CodesList.Free
-  end
-end;
-
-// ---- one-pass 8-band status helpers (Shizuoka / Yamaguchi / Mie / QRP SPRINT) ----
+// ---- one-pass band status helpers (ALL JA / Field Day / Shizuoka / Yamaguchi / Mie / QRP SPRINT) ----
 // One query (band, srx_string, count) replaces 16 statements; the per-band multipliers and points are derived
 // from the distinct srx_string values with the same string rules the old SQL used (case-sensitive REPLACE, TRIM of
 // spaces only, UPPER, LIKE, CAST(... AS UNSIGNED) order).
@@ -3128,7 +2959,7 @@ begin
     end;
 end;
 
-function LoadBandSrx(const cName: String): TBandSrxArr;
+function LoadBandSrx(const cName: String; const Bands: array of String): TBandSrxArr;
 var
   n, i, b: Integer;
 begin
@@ -3141,8 +2972,8 @@ begin
   while not dmData.CQ.Eof do
   begin
     b := -1;
-    for i := 0 to 7 do
-      if dmData.CQ.FieldByName('band').AsString = C_STATUS_BANDS[i] then begin b := i; Break end;
+    for i := 0 to High(Bands) do
+      if dmData.CQ.FieldByName('band').AsString = Bands[i] then begin b := i; Break end;
     if b >= 0 then
     begin
       if n >= Length(Result) then SetLength(Result, n * 2 + 64);
@@ -3155,6 +2986,137 @@ begin
   end;
   dmData.CQ.Close;
   SetLength(Result, n);
+end;
+
+procedure TfrmContest.ALLJAStatus;
+var
+  i, TotalQSO, TotalMUL, qCount, mCount, TotalPossibleMult, activeBandCount, r, c, bandCol,
+  blockCount, rowsPerBlock, blk, codeIdx, colsPerBlock,
+  savedTopRow, savedLeftCol: integer;
+  // 【バグ修正】cqrlog_main.bandには周波数表記('7'等)ではなく、
+  // dUtils.pasのMyBandsで定義されるバンド名表記('40M'等)が格納されるため、
+  // 従来の '1.8','3.5','7'... という周波数表記では一件もマッチしていなかった。
+  // 実際の格納形式に合わせて修正する。
+  bands : array[0..11] of string = ('160M','80M','40M','20M','15M','10M','6M','2M','70CM','23CM','13CM','6CM');
+  bandLabels : array[0..11] of string = ('1.9M','3.5M','7M','14M','21M','28M','50M','144M','430M','1200M','2400M','5600M');
+  ValidCodes, sqlStr, cName, mList, code: string;
+  bandMultList : array[0..11] of string; // 【新機能】バンドごとの獲得コード一覧(マルチ表グリッド用)
+  bandMultCount : array[0..11] of integer; // 【新機能】バンドごとの獲得マルチ数(ヘッダ2行目表示用)
+  bandQCount : array[0..11] of integer; // 【最適化】バンドごとのQSO数(GROUP BYで一括取得)
+  bandHasQSO   : array[0..11] of Boolean;
+  Rows         : TBandSrxArr;
+  SL           : TStringList;
+  raw          : string;
+  CodesList    : TStringList; // 【新機能】63コードを公式順序(101〜114を先頭)で保持(マルチ表グリッドの行に使用)
+begin
+  // 都道府県番号リスト（JARL公式 https://www.jarl.com/allst/m/0.html 準拠。
+  // 北海道は101-114の14地域(単独の「01」は用いない)、本州以南は02-47(埼玉県=13含む)、
+  // 48小笠原・49沖ノ鳥島・50南鳥島を加えた計63コード。末尾のカンマまで含めて正確に照合する）
+  ValidCodes := ',02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,' +
+                '21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,' +
+                '41,42,43,44,45,46,47,48,49,50,101,102,103,104,105,106,107,108,109,110,111,112,113,114,';
+
+  // 【新機能】マルチ表(獲得/全マルチ)用: 101〜114(3桁)を先頭、続けて02〜50の順でリスト化
+  CodesList := TStringList.Create;
+  try
+    for i := 101 to 114 do
+      CodesList.Add(IntToStr(i));
+    for i := 2 to 50 do
+      CodesList.Add(Format('%.2d', [i]));
+    TotalPossibleMult := CodesList.Count;
+
+    cName := QuotedSqlStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
+
+    if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
+    try
+      mStatus.Lines.BeginUpdate;
+      mStatus.Clear;
+      mStatus.Lines.Add('--- JARL ALL JA Contest Status ---');
+      TotalQSO := 0;
+      TotalMUL := 0;
+
+      for i := 0 to 11 do
+      begin
+        bandHasQSO[i] := False;
+        bandMultList[i] := '';
+        bandQCount[i] := 0
+      end;
+
+      // one query (band, exchange text, count) instead of two; the per-band QSO counts and the valid multiplier
+      // codes are derived from the distinct exchange texts with the rules of the former SQL
+      Rows := LoadBandSrx(cName, bands);
+      for i := 0 to 11 do
+      begin
+        SL := TStringList.Create;
+        try
+          SL.Sorted := True; SL.Duplicates := dupIgnore; SL.CaseSensitive := True;
+          for r := 0 to High(Rows) do
+            if Rows[r].Band = i then
+            begin
+              Inc(bandQCount[i], Rows[r].Cnt);
+              raw := SqlReplace(Rows[r].Srx, ' ', '');
+              if (raw <> '') and (raw[Length(raw)] in ['A'..'Z', 'a'..'z']) then Delete(raw, Length(raw), 1);
+              if Copy(raw, 1, 3) = '599' then code := Copy(raw, 4, MaxInt)
+              else if Copy(raw, 1, 2) = '59' then code := Copy(raw, 3, MaxInt)
+              else code := raw;
+              if (code <> '') and (Pos(',' + code + ',', ValidCodes) > 0) then SL.Add(code);
+            end;
+          for c := 0 to SL.Count - 1 do
+          begin
+            if bandMultList[i] <> '' then bandMultList[i] := bandMultList[i] + ',';
+            bandMultList[i] := bandMultList[i] + SL[c]
+          end;
+        finally
+          SL.Free
+        end;
+      end;
+
+      for i := 0 to 11 do
+      begin
+        mList  := bandMultList[i];
+        qCount := bandQCount[i];
+        mCount := 0;
+        if mList <> '' then
+        begin
+          mCount := 1;
+          for c := 1 to Length(mList) do
+            if mList[c] = ',' then Inc(mCount)
+        end;
+
+        if qCount > 0 then
+        begin
+          TotalQSO := TotalQSO + qCount;
+          TotalMUL := TotalMUL + mCount;
+          // 【新機能】マルチ表別ウィンドウの表示有無でStatus欄の書式を切り替える
+          // (非表示時=旧来のコード列挙付き書式、表示時=獲得/全マルチ数の簡潔書式)
+          mStatus.Lines.Add(Format('%-5s: %3d QSO / %2d Mult [%s]', [bandLabels[i], qCount, mCount, mList]));
+          // 【新機能】マルチ表別ウィンドウ用に、実際にQSOがあったバンドのみ記録(参加バンドが自動的に列として反映される)
+          bandHasQSO[i] := True;
+          bandMultList[i] := mList;
+          bandMultCount[i] := mCount
+        end
+        else
+          bandHasQSO[i] := False;
+      end;
+
+      mStatus.Lines.Add('----------------------------------');
+      mStatus.Lines.Add(Format('Total Score: %d QSO x %d Mult = %d', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
+      mStatus.Lines.EndUpdate;
+
+      dmData.trCQ.Commit;
+      //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
+      AllQsos := TotalQSO;
+      Rates;
+    except
+      on E: Exception do begin
+        mStatus.Lines.EndUpdate;
+        if dmData.trCQ.Active then dmData.trCQ.Rollback;
+        mStatus.Lines.Add('Error: ' + E.Message);
+      end;
+    end;
+  finally
+    CodesList.Free
+  end
 end;
 
 procedure TfrmContest.ShizuokaStatus;
@@ -3191,7 +3153,7 @@ begin
       mStatus.Lines.Add('--- 静岡コンテスト集計 (Sorted & Upper) ---');
       TotalQSO := 0; TotalMUL := 0;
 
-      Rows := LoadBandSrx(cName);
+      Rows := LoadBandSrx(cName, C_STATUS_BANDS);
       for i := Low(bands) to High(bands) do
       begin
         SL.Clear; qCount := 0;
@@ -3254,7 +3216,7 @@ begin
     mStatus.Lines.Add('--- おいでませ山口コンテスト集計 ---');
     TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
-    Rows := LoadBandSrx(cName);
+    Rows := LoadBandSrx(cName, C_STATUS_BANDS);
     for i := Low(bands) to High(bands) do
     begin
       SL.Clear; qCount := 0; bPoints := 0;
@@ -3312,7 +3274,7 @@ begin
       mStatus.Lines.Add('--- オール三重コンテスト集計 (1.8M準拠版) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
-      Rows := LoadBandSrx(cName);
+      Rows := LoadBandSrx(cName, C_STATUS_BANDS);
       for i := Low(bands) to High(bands) do
       begin
         Cand := TStringList.Create;
@@ -3402,7 +3364,7 @@ begin
       mStatus.Clear;
       mStatus.Lines.Add('--- QRP SPRINT 集計 (P:2pt, Q:5pt) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
-      Rows := LoadBandSrx(cName);
+      Rows := LoadBandSrx(cName, C_STATUS_BANDS);
       for i := Low(bands) to High(bands) do
       begin
         Cand := TStringList.Create;
@@ -3461,99 +3423,6 @@ begin
   end;
 end;
 
-procedure TfrmContest.JARLFieldDayStatus;
-var
-  i, TotalQSO, TotalMUL, TotalPoints, qCount, mCount, bPoints: Integer;
-  bands: array[0..7] of string = ('160M', '80M', '40M', '20M', '15M', '10M', '6M', '70CM');
-  bandLabels: array[0..7] of string = ('1.8M', '3.5M', '7M', '14M', '21M', '28M', '50M', '430M');
-  sqlStr, cName, code, bandQuery: string;
-  SL: TStringList;
-begin
-  UseStatus := 14;
-  cName := QuotedStr('%JARL-FieldDay%');
-  SL := TStringList.Create;
-  
-  if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
-  
-  try
-    mStatus.Lines.BeginUpdate;
-    try
-      mStatus.Clear;
-      mStatus.Lines.Add('--- JARL-FieldDay 集計 (ALL 1pt) ---');
-      TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
-
-      for i := Low(bands) to High(bands) do
-      begin
-        bandQuery := Format('band = %s', [QuotedStr(bands[i])]);
-        
-        // 1. マルチ抽出 (都府県・地域ナンバー)
-        // 599や力率符号(P, Q)を除去して純粋な地域コードを抽出
-        dmData.CQ.Close;
-        sqlStr := 
-          'SELECT DISTINCT pref FROM (' +
-          '  SELECT TRIM(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(UPPER(srx_string), "599", ""), "59", ""), "M", ""), "L", ""), "P", ""), " ", "")) as pref ' +
-          '  FROM cqrlog_main ' +
-          '  WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
-          '  AND rst_s NOT LIKE "%/Dupe"' +
-          ') as t1 WHERE pref REGEXP "[0-9]+" ' +
-          'ORDER BY CAST(pref AS UNSIGNED) ASC';
-
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-        
-        SL.Clear;
-        while not dmData.CQ.Eof do begin
-          code := GetNumbers(dmData.CQ.FieldByName('pref').AsString);
-          if code <> '' then SL.Add(code);
-          dmData.CQ.Next;
-        end;
-        mCount := SL.Count;
-
-        // 2. 得点計算 (P=2点、Q=5点、その他=1点)
-        dmData.CQ.Close;
-        sqlStr := 
-          'SELECT COUNT(*) as qcount, ' +
-          'SUM(CASE ' +
-          '  WHEN UPPER(srx_string) LIKE "%M" THEN 1 ' +
-          '  WHEN UPPER(srx_string) LIKE "%L" THEN 1 ' +
-          '  ELSE 1 END) as pcount ' +
-          'FROM cqrlog_main ' +
-          'WHERE (contestname LIKE ' + cName + ') AND ' + bandQuery + 
-          '  AND rst_s NOT LIKE "%/Dupe"';
-          
-        dmData.CQ.SQL.Text := sqlStr;
-        dmData.CQ.Open;
-        
-        qCount := dmData.CQ.FieldByName('qcount').AsInteger;
-        if dmData.CQ.FieldByName('pcount').IsNull then bPoints := 0 
-        else bPoints := dmData.CQ.FieldByName('pcount').AsInteger;
-
-        if qCount > 0 then begin
-          TotalQSO := TotalQSO + qCount;
-          TotalMUL := TotalMUL + mCount;
-          TotalPoints := TotalPoints + bPoints;
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]', 
-            [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
-        end;
-      end;
-      
-      mStatus.Lines.Add('---------------------------------------------');
-      mStatus.Lines.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
-      mStatus.Lines.Add(Format('(総QSO: %d)', [TotalQSO]));
-        
-    finally
-      mStatus.Lines.EndUpdate;
-      SL.Free;
-    end;
-    dmData.trCQ.Commit;
-  except
-    on E: Exception do begin
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      mStatus.Lines.Add('Error: ' + E.Message);
-    end;
-  end;
-end;
-
 procedure  TfrmContest.CommonStatus;
 { The 97 statements of the older version (one per metric and band) are replaced by one GROUP BY band statement with
   conditional aggregates, one total statement, the two prefix lists and one statement for the message lists.  Every
@@ -3598,14 +3467,23 @@ var
         sgStatus.Cells[i+2,Row] := PerBand[i][AggIdx];
   end;
 
-  function PrefList(const ContCond: string): string;
+  // country prefixes of the DX (cont <> own) and own continent (cont = own) lists: one statement
+  procedure LoadPrefLists(WantDx, WantOwn: Boolean);
+  var
+    pf: string;
   begin
-    Result := '';
+    DXList := '';
+    MyCountList := '';
     dmData.CQ.Close;
     dmData.CQ.SQL.Text :=
-       'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
+       'SELECT DISTINCT (cqrlog_main.cont='+mc+') AS own, pref FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
        'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+cName+
-       ' AND cqrlog_main.cont'+ContCond+mc+' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
+       ' AND cqrlog_main.cont IS NOT NULL';
+    if WantDx and (not WantOwn) then
+      dmData.CQ.SQL.Text := dmData.CQ.SQL.Text + ' AND cqrlog_main.cont<>'+mc
+    else if WantOwn and (not WantDx) then
+      dmData.CQ.SQL.Text := dmData.CQ.SQL.Text + ' AND cqrlog_main.cont='+mc;
+    dmData.CQ.SQL.Text := dmData.CQ.SQL.Text + ' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
     if dmData.DebugLevel >=1 then
       Writeln(dmData.CQ.SQL.Text);
     dmData.CQ.Open();
@@ -3613,11 +3491,16 @@ var
     while not dmData.CQ.EOF do
      begin
       if dmData.CQ.FieldByName('pref').AsString<>'' then
-        Result := Result+dmData.CQ.FieldByName('pref').AsString+','
+        pf := dmData.CQ.FieldByName('pref').AsString+','
       else
-        Result := Result+'?,';
+        pf := '?,';
+      if dmData.CQ.FieldByName('own').AsInteger = 0 then
+        DXList := DXList+pf
+      else
+        MyCountList := MyCountList+pf;
       dmData.CQ.Next;
      end;
+    dmData.CQ.Close;
   end;
 
 Begin
@@ -3645,40 +3528,42 @@ Begin
         for f := 0 to 10 do
           for k := 0 to 6 do
             PerBand[f][k] := '0';
-        // totals of the contest (all bands, also QSOs on bands that are not in the grid)
-        dmData.CQ.Close;
-        dmData.CQ.SQL.Text := 'SELECT '+AggExprs+' FROM cqrlog_main WHERE contestname='+cName;
-        if dmData.DebugLevel >=1 then
-          Writeln(dmData.CQ.SQL.Text);
-        dmData.CQ.Open();
-        Tot[aQ]   := dmData.CQ.FieldByName('q').AsString;
-        Tot[aD]   := dmData.CQ.FieldByName('d').AsString;
-        Tot[aDX]  := dmData.CQ.FieldByName('dx').AsString;
-        Tot[aC]   := dmData.CQ.FieldByName('c').AsString;
-        Tot[aDXC] := dmData.CQ.FieldByName('dxc').AsString;
-        Tot[aMYC] := dmData.CQ.FieldByName('myc').AsString;
-        Tot[aM]   := dmData.CQ.FieldByName('m').AsString;
+        // one statement: per band rows + the ROLLUP row (band NULL, always the last row) = totals of the contest
+        // (all bands, also QSOs on bands that are not in the grid; COUNT(DISTINCT) is exact in the rollup row)
         if popCommonStatus.Items[0].Checked then
-          AllQsos := dmData.CQ.FieldByName('q').AsInteger;
-        // per band
+          AllQsos := 0;
         dmData.CQ.Close;
-        dmData.CQ.SQL.Text := 'SELECT band, '+AggExprs+' FROM cqrlog_main WHERE contestname='+cName+' GROUP BY band';
+        dmData.CQ.SQL.Text := 'SELECT band, '+AggExprs+' FROM cqrlog_main WHERE contestname='+cName+
+                              ' GROUP BY band WITH ROLLUP';
         if dmData.DebugLevel >=1 then
           Writeln(dmData.CQ.SQL.Text);
         dmData.CQ.Open();
         while not dmData.CQ.EOF do
         begin
-          for f := 0 to 10 do
-            if dmData.CQ.FieldByName('band').AsString = BandNames[f] then
-            begin
-              PerBand[f][aQ]   := dmData.CQ.FieldByName('q').AsString;
-              PerBand[f][aD]   := dmData.CQ.FieldByName('d').AsString;
-              PerBand[f][aDX]  := dmData.CQ.FieldByName('dx').AsString;
-              PerBand[f][aC]   := dmData.CQ.FieldByName('c').AsString;
-              PerBand[f][aDXC] := dmData.CQ.FieldByName('dxc').AsString;
-              PerBand[f][aMYC] := dmData.CQ.FieldByName('myc').AsString;
-              PerBand[f][aM]   := dmData.CQ.FieldByName('m').AsString;
-            end;
+          if dmData.CQ.FieldByName('band').IsNull then
+          begin   // totals row (a NULL band group, if any, comes first and is overwritten by the rollup row)
+            Tot[aQ]   := dmData.CQ.FieldByName('q').AsString;
+            Tot[aD]   := dmData.CQ.FieldByName('d').AsString;
+            Tot[aDX]  := dmData.CQ.FieldByName('dx').AsString;
+            Tot[aC]   := dmData.CQ.FieldByName('c').AsString;
+            Tot[aDXC] := dmData.CQ.FieldByName('dxc').AsString;
+            Tot[aMYC] := dmData.CQ.FieldByName('myc').AsString;
+            Tot[aM]   := dmData.CQ.FieldByName('m').AsString;
+            if popCommonStatus.Items[0].Checked then
+              AllQsos := dmData.CQ.FieldByName('q').AsInteger;
+          end
+          else
+            for f := 0 to 10 do
+              if dmData.CQ.FieldByName('band').AsString = BandNames[f] then
+              begin
+                PerBand[f][aQ]   := dmData.CQ.FieldByName('q').AsString;
+                PerBand[f][aD]   := dmData.CQ.FieldByName('d').AsString;
+                PerBand[f][aDX]  := dmData.CQ.FieldByName('dx').AsString;
+                PerBand[f][aC]   := dmData.CQ.FieldByName('c').AsString;
+                PerBand[f][aDXC] := dmData.CQ.FieldByName('dxc').AsString;
+                PerBand[f][aMYC] := dmData.CQ.FieldByName('myc').AsString;
+                PerBand[f][aM]   := dmData.CQ.FieldByName('m').AsString;
+              end;
           dmData.CQ.Next;
         end;
         dmData.CQ.Close;
@@ -3703,19 +3588,16 @@ Begin
           PutMetric(6, aM);
       end;
 
+      if popCommonStatus.Items[4].Checked or popCommonStatus.Items[6].Checked then
+        LoadPrefLists(popCommonStatus.Items[4].Checked, popCommonStatus.Items[6].Checked);
+
       //list of DX country prefixes
       if popCommonStatus.Items[4].Checked then
-      begin
-        DXList := PrefList('<>');
         mStatus.Lines.Add('DX Country list : '+DXList);
-      end;
 
       //list of own continent country prefixes
       if popCommonStatus.Items[6].Checked then
-      begin
-        MyCountList := PrefList('=');
         mStatus.Lines.Add(mycont+' Country list : '+MyCountList);
-      end;
 
       //list of different srx_strings (msg multipliers) of every band: one statement
       if popCommonStatus.Items[8].Checked then
@@ -3767,6 +3649,7 @@ end;
 procedure  TfrmContest.Rates;
 var
   cn: String;
+  rt10, rt60: Integer;
 Begin
   if AllQsos>0 then
     Begin
@@ -3792,14 +3675,25 @@ Begin
       dmData.CQ.Close;
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
-      'select count(case when timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<10 then callsign end) as rate10, '+
+      'select runsp, count(case when timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<10 then callsign end) as rate10, '+
       'count(case when timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<60 then callsign end) as rate60 '+
-      'from cqrlog_main where contestname='+cn+' and qsodate >= date(utc_timestamp()-interval 1 hour)';
+      'from cqrlog_main where contestname='+cn+' and qsodate >= date(utc_timestamp()-interval 1 hour) group by runsp';
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
-      lblRate10.Caption:=dmData.CQ.FieldByName('rate10').AsString+'/10';
-      lblRate60.Caption:=dmData.CQ.FieldByName('rate60').AsString+'/60';
+      rt10 := 0; rt60 := 0; FRunLast60 := 0; FSpLast60 := 0;   //the RUN / S&P split of the last hour comes from the same rows
+      while not dmData.CQ.EOF do
+      begin
+        Inc(rt10, dmData.CQ.FieldByName('rate10').AsInteger);
+        Inc(rt60, dmData.CQ.FieldByName('rate60').AsInteger);
+        if dmData.CQ.FieldByName('runsp').AsString = 'R' then
+          FRunLast60 := dmData.CQ.FieldByName('rate60').AsInteger
+        else if dmData.CQ.FieldByName('runsp').AsString = 'S' then
+          FSpLast60 := dmData.CQ.FieldByName('rate60').AsInteger;
+        dmData.CQ.Next
+      end;
+      lblRate10.Caption:=IntToStr(rt10)+'/10';
+      lblRate60.Caption:=IntToStr(rt60)+'/60';
 
     RunSpRatio;
 
@@ -3847,23 +3741,8 @@ begin
     RunSpKey := key
   end;
 
-  r60 := 0;
-  s60 := 0;
-  dmData.CQ.Close;
-  if dmData.trCQ.Active then dmData.trCQ.Rollback;
-  dmData.CQ.SQL.Text := 'select runsp, count(*) as n from cqrlog_main where qsodate >= date(utc_timestamp() - interval 1 hour)' +
-                        ' and contestname=' + QuotedSqlStr(cmbContestName.Text) +
-                        ' and timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<60 group by runsp';
-  if dmData.DebugLevel >=1 then Writeln(dmData.CQ.SQL.Text);
-  dmData.CQ.Open();
-  while not dmData.CQ.EOF do
-  begin
-    if dmData.CQ.FieldByName('runsp').AsString = 'R' then
-      r60 := dmData.CQ.FieldByName('n').AsInteger
-    else if dmData.CQ.FieldByName('runsp').AsString = 'S' then
-      s60 := dmData.CQ.FieldByName('n').AsInteger;
-    dmData.CQ.Next
-  end;
+  r60 := FRunLast60;   // filled by Rates (same rows as the rate counters)
+  s60 := FSpLast60;
 
   if (RunAllCnt + SpAllCnt) = 0 then
     lblRunSp.Caption := 'RUN -' + LineEnding + 'S&&P -'

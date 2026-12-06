@@ -370,6 +370,7 @@ type
   end;
 var
   Snap    : array of TSnap;
+  PfCalls, PfBands, PfModes : array of String;
   i, n, k : Integer;
   UseB, UseM : Boolean;
   AnyChange : Boolean;
@@ -394,6 +395,16 @@ begin
     end;
   finally
     LeaveCriticalSection(BandMapCrit)
+  end;
+  // one select for all slots fills the cache; the per-slot calls below then only read it
+  if n > 1 then
+  begin
+    SetLength(PfCalls, n); SetLength(PfBands, n); SetLength(PfModes, n);
+    for i := 0 to n - 1 do
+    begin
+      PfCalls[i] := Snap[i].Call; PfBands[i] := Snap[i].Band; PfModes[i] := Snap[i].Mode;
+    end;
+    dmData.PrefetchContestWorked(PfCalls, PfBands, PfModes, UseB, UseM);
   end;
   for i := 0 to n - 1 do
     Snap[i].Worked := dmData.IsCallWorkedInContest(Snap[i].Call, Snap[i].Band, Snap[i].Mode, UseB, UseM);

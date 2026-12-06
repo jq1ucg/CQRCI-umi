@@ -337,6 +337,7 @@ type
     function  IsCallInLogB(callsign,band,mode,LastDate,LastTime : String) : Boolean;
     function  IsCallInLogR(callsign,band,mode,LastDate,LastTime : String) : Boolean;
     function  IsCallWorkedInContest(callsign,band,mode : String; UseBand, UseMode : Boolean) : Boolean;
+    procedure PrefetchContestWorked(const Calls, Bands, Modes : array of String; UseBand, UseMode : Boolean);
     function  CallNoteExists(Callsign : String) : Boolean;
     function  GetNewLogNumber : Integer;
     procedure RbnBatchBegin;   //the RBN monitor processes a batch of spots: no START/ROLLBACK per look-up
@@ -5236,6 +5237,111 @@ begin
                       writeln ('IsInLog from BandMap call:',callsign,' Band:',band, ' mode:',mode,' LDate:',Lastdate,' Ltime:',LastTime,' ',Result);
     QCallInLogB.Close;
     trQCallInLogB.RollBack;
+end;
+
+// Fills the IsCallWorkedInContest cache for many slots with ONE select per 100 calls (instead of one per slot): the
+// QSOs of those calls since "Dupe check from" (same contest-name clause as ContestDupeSql) are read and every slot is
+// decided in memory by the same rule as the single select (call; band when UseBand; mode CATEGORY when UseMode). The
+// answers are stored under the same cache key, so the following IsCallWorkedInContest calls only hit the cache.
+procedure TdmData.PrefetchContestWorked(const Calls, Bands, Modes : array of String; UseBand, UseMode : Boolean);
+const
+  C_CHUNK = 100;
+type
+  TQso = record Call, Band, Mode : String; ModeNull : Boolean; end;
+var
+  Keys      : array of String;
+  Todo      : array of Integer;
+  Qsos      : array of TQso;
+  i, j, n, k, c0 : Integer;
+  cached, ok : Boolean;
+  inList, head, tail, cat : String;
+  Seen      : TStringList;
+
+  function ModeFits(const q : TQso; const ACat : String) : Boolean;
+  begin
+    if q.ModeNull then exit(False);                       // mode [not] in (...) is NULL for a NULL mode
+    if ACat = 'CW' then Result := (q.Mode = 'CW') or (q.Mode = 'CWR')
+    else if ACat = 'PHONE' then
+      Result := (q.Mode = 'SSB') or (q.Mode = 'USB') or (q.Mode = 'LSB') or (q.Mode = 'FM') or (q.Mode = 'AM') or (q.Mode = 'DIGITALVOICE')
+    else
+      Result := not ((q.Mode = 'CW') or (q.Mode = 'CWR') or (q.Mode = 'SSB') or (q.Mode = 'USB') or (q.Mode = 'LSB') or
+                     (q.Mode = 'FM') or (q.Mode = 'AM') or (q.Mode = 'DIGITALVOICE'));
+  end;
+
+begin
+  if (not Assigned(FIsCallWorkedInContestCache)) or (Length(Calls) = 0) then exit;
+  SetLength(Keys, Length(Calls));
+  SetLength(Todo, 0);
+  for i := 0 to High(Calls) do
+  begin
+    Keys[i] := dmUtils.ContestDupeSql(Calls[i], Bands[i], Modes[i], UseBand, UseMode);
+    if not FIsCallWorkedInContestCache.TryGetValue(Keys[i], cached) then
+    begin
+      SetLength(Todo, Length(Todo) + 1);
+      Todo[High(Todo)] := i;
+    end;
+  end;
+  if Length(Todo) = 0 then exit;
+
+  head := 'select distinct callsign, band, mode from cqrlog_main where callsign in (';
+  tail := ') and qsodate >= '+QuotedStr(cqrini.ReadString('frmContest', 'DupeFrom', '1900-01-01'))+
+          dmUtils.ContestDupeNameClause;
+  Seen := TStringList.Create;
+  try
+    Seen.Sorted := True; Seen.Duplicates := dupIgnore; Seen.CaseSensitive := True;
+    for i := 0 to High(Todo) do
+      Seen.Add(Calls[Todo[i]]);
+    n := 0;
+    SetLength(Qsos, 0);
+    c0 := 0;
+    while c0 < Seen.Count do
+    begin
+      inList := '';
+      k := c0;
+      while (k < Seen.Count) and (k < c0 + C_CHUNK) do
+      begin
+        if inList <> '' then inList := inList + ',';
+        inList := inList + QuotedSqlStr(Seen[k]);
+        Inc(k);
+      end;
+      c0 := k;
+      if trQCallInLogB.Active then trQCallInLogB.Rollback;
+      QCallInLogB.Close;
+      QCallInLogB.SQL.Text := head + inList + tail;
+      if fDebugLevel>=1 then
+        Writeln(QCallInLogB.SQL.Text);
+      QCallInLogB.Open;
+      while not QCallInLogB.Eof do
+      begin
+        if n >= Length(Qsos) then SetLength(Qsos, n * 2 + 64);
+        Qsos[n].Call := QCallInLogB.FieldByName('callsign').AsString;
+        Qsos[n].Band := QCallInLogB.FieldByName('band').AsString;
+        Qsos[n].Mode := QCallInLogB.FieldByName('mode').AsString;
+        Qsos[n].ModeNull := QCallInLogB.FieldByName('mode').IsNull;
+        Inc(n);
+        QCallInLogB.Next;
+      end;
+      QCallInLogB.Close;
+      trQCallInLogB.RollBack;
+    end;
+  finally
+    Seen.Free;
+  end;
+  for i := 0 to High(Todo) do
+  begin
+    j := Todo[i];
+    cat := dmUtils.ModeCategory(Modes[j]);
+    ok := False;
+    for k := 0 to n - 1 do
+    begin
+      if Qsos[k].Call <> Calls[j] then Continue;
+      if UseBand and (Qsos[k].Band <> Bands[j]) then Continue;
+      if UseMode and (not ModeFits(Qsos[k], cat)) then Continue;
+      ok := True;
+      Break;
+    end;
+    FIsCallWorkedInContestCache.AddOrSetValue(Keys[j], ok);
+  end;
 end;
 
 function TdmData.IsCallWorkedInContest(callsign,band,mode : String; UseBand, UseMode : Boolean) : Boolean;

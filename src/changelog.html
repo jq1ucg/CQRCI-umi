@@ -12,6 +12,12 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)zzzzr</li><ul>
+    <li>Contest module clean-up: the Status update has one dispatch for every contest (the Status shown after choosing the contest name and the periodic update now run the same procedure); the multi-window CSV refresh is skipped together with the Status when nothing changed; Status of the common contests uses one query for all bands incl. the total (GROUP BY WITH ROLLUP) and one query for the DX/own country lists; the RUN / S&amp;P ratio and the 10/60 minute rates come from one query; Band map: the contest worked marks of all slots are fetched with one query per 100 calls instead of one query per slot (e.g. 60 slots: 120 statements became 2 on two refreshes). Unused JARL Field Day status code and old commented timer code removed. Output of every contest type was compared pixel by pixel with build 119 (identical).</li>
+    </ul>
+    <li>(143)zzzzq</li><ul>
+    <li>Contest Status of ALL JA and JARL Field Day: the two queries per update (QSO count per band, valid multiplier codes per band) are replaced by ONE query (band, exchange text, count); counts and multipliers are derived from it with the same rules. Same output; an exchange containing "_" or "%" is no longer treated as an SQL wildcard when checking the code.</li>
+    </ul>
     <li>(143)zzzzp</li><ul>
     <li>Contest Status of Shizuoka / ALL Yamaguchi / ALL MIE / JA QRP SPRINT: the 16 queries per update (2 per band) are replaced by ONE query (band, exchange text, count); multipliers and points are derived from it. Same output; two exceptions: the Shizuoka multiplier list no longer treats "_" or "%" typed in an exchange as SQL wildcards (an entry like "A_" used to be accepted as a valid code), and when several multipliers have the same number (ALL MIE / QRP SPRINT: "3", "05", "5") their display order within the tie can differ. MWC: the callsign-suffix query is DISTINCT (36 rows instead of one per QSO). NAC: identical (my locator, locator, band) QSOs are grouped in the query.</li>
     </ul>
