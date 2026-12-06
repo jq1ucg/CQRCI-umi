@@ -439,9 +439,9 @@ const
   // Secondary indexes on cqrlog_main for the IOTA / WAZ / ITU look-ups (GetIOTAInfoIndex: iota = X [and qsl_r];
   // GetWAZInfoIndex / GetITUInfoIndex: waz|itu = N [and band = B]; IOTA statistic: iota like 'XX-%').
   // Created idempotently in OpenDatabase, dropped / re-created around an ADIF import (PrepareImport / DoAfterImport).
-  C_ZONE_IDX_COUNT = 3;
-  C_ZONE_IDX_NAMES : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz_band', 'itu_band');
-  C_ZONE_IDX_COLS  : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz,band', 'itu,band');
+  C_ZONE_IDX_COUNT = 4;
+  C_ZONE_IDX_NAMES : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz_band', 'itu_band', 'contestname_band');
+  C_ZONE_IDX_COLS  : array[0..C_ZONE_IDX_COUNT-1] of String = ('iota', 'waz,band', 'itu,band', 'contestname,band');
 
 procedure TdmData.CheckForDatabases;
 var
@@ -1313,7 +1313,7 @@ begin
     end
   end;
 
-  // Indexes for the IOTA / WAZ / ITU look-ups (see C_ZONE_IDX_NAMES); same idempotent information_schema check, no db_version step.
+  // Indexes for the IOTA / WAZ / ITU / contest status look-ups (see C_ZONE_IDX_NAMES); same idempotent information_schema check, no db_version step.
   for iZoneIdx := 0 to C_ZONE_IDX_COUNT-1 do
   try
     trQ.StartTransaction;

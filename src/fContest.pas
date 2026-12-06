@@ -197,6 +197,8 @@ type
     procedure tmrScoreTimer(Sender: TObject);
   private
     FStarKey : String;     // rule/name/date of the last Band map star refresh (RefreshBandMapStars)
+    FStatKey : String;     // contest name + data generation of the last full status run
+    FStatTick: QWord;      // GetTickCount64 of the last full status run
     { private declarations }
       btnALLJAMult : TButton; // 【新機能】マルチ表別ウィンドウ用トグルボタン(動的生成、.lfmは無変更)
       AllQsos,
@@ -609,6 +611,7 @@ begin
   try
     ChkSerialNrUpd(chkNRInc.Checked)
   finally
+    tmrScore.Interval:=300;   //refresh the status soon after a saved QSO (the tick restores 5000)
     tmrScore.Enabled:=true;
     initInput
   end;
@@ -1225,7 +1228,7 @@ begin
     end;
 
 // オール三重コンテスト (ALL MIE) の判定
-    if (pos('ALLMIE', uppercase(cmbContestName.Text)) > 0) then
+    if (pos('ALLMIE', uppercase(cmbContestName.Text)) > 0) or (pos('三重', cmbContestName.Text) > 0) then
     begin
       // 三重コンテスト専用のステータス番号を割り当て
       UseStatus := 11;
@@ -2087,10 +2090,16 @@ var
   ContestUpper: string; // ここで宣言が必要です
 begin
   tmrScore.Enabled:=false;
-//  cmbContestNameExit(nil);
+  tmrScore.Interval:=5000;
 try
     RefreshMultiCsv;
     ContestUpper := UpperCase(cmbContestName.Text);
+    //nothing changed (same contest, no QSO/DXCC data change) and < 30 s since the last full run: skip the heavy queries
+    if (ContestUpper <> '') and (FStatKey = ContestUpper + '|' + IntToStr(dmData.DataGeneration))
+       and (GetTickCount64 - FStatTick < 30000) then
+      exit;
+    FStatKey := ContestUpper + '|' + IntToStr(dmData.DataGeneration);
+    FStatTick := GetTickCount64;
     if ContestUpper <> '' then
     begin
 // 1. QRP SPRINT コンテスト判定
@@ -2370,7 +2379,7 @@ Begin
    if not (rbIgnoreDupes.Checked) then
    begin
      //dupe check
-     if dmUtils.ContestDupe(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text), frmNewQSO.cmbMode.Text) then
+     if (Length(edtCall.Text) >= 3) and dmUtils.ContestDupe(edtCall.Text, dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text), frmNewQSO.cmbMode.Text) then
         Begin
           edtCall.Font.Color:=clRed;
           edtCall.Font.Style:= [fsBold];
@@ -3492,292 +3501,207 @@ begin
 end;
 
 procedure  TfrmContest.CommonStatus;
+{ The 97 statements of the older version (one per metric and band) are replaced by one GROUP BY band statement with
+  conditional aggregates, one total statement, the two prefix lists and one statement for the message lists.  Every
+  cell, list and line of the Status grid / memo is the same as before; all statements run in one transaction. }
+const
+  // index into the aggregate columns
+  aQ = 0; aD = 1; aDX = 2; aC = 3; aDXC = 4; aMYC = 5; aM = 6;
 var
   DXList,
   SRXSList,
-  MyCountList     : string;
-  b,f             : byte;
+  MyCountList,
+  cName,
+  mc,
+  aggSql          : string;
+  b,f             : integer;
+  NeedAgg         : Boolean;
+  Tot             : array[0..6] of string;
+  PerBand         : array[0..10] of array[0..6] of string;
+  BandNames       : array[0..10] of string;
+  k               : integer;
 
-//-------------------------------------------------------------------------
-  procedure ByBandsStatus(UseRow:integer;SqlToUse,SqlColumn:string);
-  var
-    f : integer;
-
-  Begin
-      For f:=0 to 10 do
-        begin
-          dmData.CQ.Close;
-          if dmData.trCQ.Active then dmData.trCQ.Rollback;
-          if dmData.DebugLevel >=1 then
-                                   writeln('ByBandsStatus: band=',popCommonStatus.Items[f+10].Caption,
-                                           ' Checked=',popCommonStatus.Items[f+10].Checked);
-          if  popCommonStatus.Items[f+10].Checked then
-           begin
-              dmData.CQ.SQL.Text := SqlToUse + ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[f]]);
-              { mnuModeRelated used to add "AND mode=" here, filtering each band's
-                count by frmNewQso.cmbMode.Text -- the mode currently selected in
-                the New QSO panel for the NEXT QSO, which drifts constantly as the
-                operator/rig changes band or mode. SqlToUse (the "All" total just
-                above) and the "Msg multipliers list" further below never applied
-                this filter, so the instant that live selector's text stopped
-                matching a band's already-logged QSOs (case, submode, or simply
-                having moved on since), every single per-band column silently
-                dropped to 0 while the All total kept counting correctly -- this
-                is what made the Status grid look "stuck at 0 per band" even
-                though QSOs were being logged. Dropped the filter so per-band
-                counts always match what All and the multiplier list already
-                count, consistent with every other Status procedure in this
-                file (ALLJAStatus etc.), none of which filter by mode either. }
-              if dmData.DebugLevel >=1 then
-                                     Writeln(dmData.CQ.SQL.Text);
-              dmData.CQ.Open();
-              if (dmData.CQ.Fields.FindField(SqlColumn)<> nil) then
-               sgStatus.Cells[f+2,UseRow]:=dmData.CQ.FieldByName(SqlColumn).AsString;
-              if dmData.DebugLevel >=1 then
-                                     Writeln('ByBandsStatus: -> Cells[',f+2,',',UseRow,']=',sgStatus.Cells[f+2,UseRow]);
-           end;
-        end;
-      dmData.trCQ.Rollback;
+  function AggExprs: string;
+  begin
+    Result :=
+      'COUNT(callsign) AS q, '+
+      'COUNT(CASE WHEN rst_s LIKE '+QuotedStr('%Dupe%')+' THEN callsign END) AS d, '+
+      'COUNT(CASE WHEN cont<>'+mc+' AND rst_s NOT LIKE '+QuotedStr('%Dupe%')+' THEN callsign END) AS dx, '+
+      'COUNT(DISTINCT adif) AS c, '+
+      'COUNT(DISTINCT CASE WHEN cont<>'+mc+' THEN adif END) AS dxc, '+
+      'COUNT(DISTINCT CASE WHEN cont='+mc+' THEN adif END) AS myc, '+
+      'COUNT(DISTINCT CASE WHEN srx_string<>'+QuotedStr('')+' THEN UPPER(srx_string) END) AS m';
   end;
 
-//--------------------------------------------------------------------------
+  // one metric: total cell + the cells of the ticked bands
+  procedure PutMetric(Row, AggIdx: integer);
+  var
+    i: integer;
+  begin
+    sgStatus.Cells[1,Row] := Tot[AggIdx];
+    for i := 0 to 10 do
+      if popCommonStatus.Items[i+10].Checked then
+        sgStatus.Cells[i+2,Row] := PerBand[i][AggIdx];
+  end;
 
- Begin
+  function PrefList(const ContCond: string): string;
+  begin
+    Result := '';
+    dmData.CQ.Close;
+    dmData.CQ.SQL.Text :=
+       'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
+       'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+cName+
+       ' AND cqrlog_main.cont'+ContCond+mc+' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
+    if dmData.DebugLevel >=1 then
+      Writeln(dmData.CQ.SQL.Text);
+    dmData.CQ.Open();
+    dmData.CQ.First;
+    while not dmData.CQ.EOF do
+     begin
+      if dmData.CQ.FieldByName('pref').AsString<>'' then
+        Result := Result+dmData.CQ.FieldByName('pref').AsString+','
+      else
+        Result := Result+'?,';
+      dmData.CQ.Next;
+     end;
+  end;
+
+Begin
     DXList:='';
     MyCountList:='';
     sgStatus.Visible:=True;
     mStatus.Clear;
     sgStatus.Clean([gzNormal]);
-    { The other Status procedures (ALLJAStatus etc.) explicitly StartTransaction
-      before their query sequence and Commit at the end. This one relied on
-      each Close/Open pair implicitly (re)starting a transaction, which is
-      what let the connection get pinned to a stale REPEATABLE READ snapshot
-      (see the Commit note at the end of this procedure). Matching the
-      working pattern here too. }
+    cName := QuotedSqlStr(cmbContestName.Text);
+    mc    := QuotedStr(mycont);
+    for f := 0 to 10 do
+      BandNames[f] := dUtils.cBands[ContestBandPtr[f]];
+    { The other Status procedures explicitly StartTransaction before their query sequence and Commit at the end
+      (a transaction left to Close/Open pairs pinned the connection to a stale REPEATABLE READ snapshot). }
     if not dmData.trCQ.Active then
       dmData.trCQ.StartTransaction;
-    if popCommonStatus.Items[0].Checked or popCommonStatus.Items[2].Checked  then
-     Begin
-        //total counts  of QSOs and countries + band & mode counts
-        //--------------------------------------------------------------
+    try
+      NeedAgg := popCommonStatus.Items[0].Checked or popCommonStatus.Items[1].Checked or
+                 popCommonStatus.Items[2].Checked or popCommonStatus.Items[3].Checked or
+                 popCommonStatus.Items[5].Checked or popCommonStatus.Items[7].Checked;
+      if NeedAgg then
+      begin
+        for k := 0 to 6 do
+          Tot[k] := '0';
+        for f := 0 to 10 do
+          for k := 0 to 6 do
+            PerBand[f][k] := '0';
+        // totals of the contest (all bands, also QSOs on bands that are not in the grid)
+        dmData.CQ.Close;
+        dmData.CQ.SQL.Text := 'SELECT '+AggExprs+' FROM cqrlog_main WHERE contestname='+cName;
+        if dmData.DebugLevel >=1 then
+          Writeln(dmData.CQ.SQL.Text);
+        dmData.CQ.Open();
+        Tot[aQ]   := dmData.CQ.FieldByName('q').AsString;
+        Tot[aD]   := dmData.CQ.FieldByName('d').AsString;
+        Tot[aDX]  := dmData.CQ.FieldByName('dx').AsString;
+        Tot[aC]   := dmData.CQ.FieldByName('c').AsString;
+        Tot[aDXC] := dmData.CQ.FieldByName('dxc').AsString;
+        Tot[aMYC] := dmData.CQ.FieldByName('myc').AsString;
+        Tot[aM]   := dmData.CQ.FieldByName('m').AsString;
         if popCommonStatus.Items[0].Checked then
-           Begin
-            dmData.CQ.Close;
-            if dmData.trCQ.Active then dmData.trCQ.Rollback;
-            dmData.CQ.SQL.Text :=
-               'SELECT COUNT(callsign) AS QSOs '+'FROM cqrlog_main WHERE contestname='+ QuotedSqlStr(cmbContestName.Text);
-
-             if dmData.DebugLevel >=1 then
-                                         Writeln(dmData.CQ.SQL.Text);
-             dmData.CQ.Open();
-             if (dmData.CQ.Fields.FindField('QSOs')<> nil) then
-               AllQsos:= dmData.CQ.FieldByName('QSOs').AsInteger;
-             sgStatus.Cells[1,1]:=dmData.CQ.FieldByName('QSOs').AsString;
-             ByBandsStatus(1,dmData.CQ.SQL.Text,'QSOs');
-
-             dmData.CQ.Close;
-            if dmData.trCQ.Active then dmData.trCQ.Rollback;
-            dmData.CQ.SQL.Text :=
-               'SELECT COUNT(callsign) AS DUPEs '+'FROM cqrlog_main WHERE contestname='
-               + QuotedSqlStr(cmbContestName.Text)+ ' AND rst_s LIKE '+ QuotedStr('%Dupe%');
-
-             if dmData.DebugLevel >=1 then
-                                         Writeln(dmData.CQ.SQL.Text);
-             dmData.CQ.Open();
-             if (dmData.CQ.Fields.FindField('DUPEs')<> nil) then
-               sgStatus.Cells[1,7]:=dmData.CQ.FieldByName('DUPEs').AsString;
-             ByBandsStatus(7,dmData.CQ.SQL.Text,'DUPEs');
-           end;
-
-
-        if popCommonStatus.Items[2].Checked then
-            Begin
-            dmData.CQ.Close;
-            if dmData.trCQ.Active then dmData.trCQ.Rollback;
-            dmData.CQ.SQL.Text :=
-               'SELECT COUNT(DISTINCT(adif)) AS Countries '+'FROM cqrlog_main WHERE contestname='+QuotedSqlStr(cmbContestName.Text);
-
-            if dmData.DebugLevel >=1 then
-                                         Writeln(dmData.CQ.SQL.Text);
-             dmData.CQ.Open();
-             if (dmData.CQ.Fields.FindField('Countries')<> nil) then
-               sgStatus.Cells[1,3]:=dmData.CQ.FieldByName('Countries').AsString;
-             ByBandsStatus(3,dmData.CQ.SQL.Text,'Countries');
-            end
-      end;
-
-    //DX QSO count
-    //--------------------------------------------------------------
-    if popCommonStatus.Items[1].Checked then
-    Begin
-      dmData.CQ.Close;
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      dmData.CQ.SQL.Text :=
-          'SELECT COUNT(callsign) AS DXs  FROM cqrlog_main WHERE contestname='+
-           QuotedSqlStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont)+ ' AND rst_s NOT LIKE '+ QuotedStr('%Dupe%');
-      if dmData.DebugLevel >=1 then
-                                       Writeln(dmData.CQ.SQL.Text);
-      dmData.CQ.Open();
-      if (dmData.CQ.Fields.FindField('DXs')<> nil) then
-               sgStatus.Cells[1,2]:=dmData.CQ.FieldByName('DXs').AsString;
-      ByBandsStatus(2,dmData.CQ.SQL.Text,'DXs');
-    end;
-
-    //DX country count
-    //--------------------------------------------------------------
-    if popCommonStatus.Items[3].Checked then
-    Begin
-      dmData.CQ.Close;
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      dmData.CQ.SQL.Text :=
-          'SELECT COUNT(DISTINCT(adif)) AS DXCntrs  FROM cqrlog_main WHERE contestname='+
-           QuotedSqlStr(cmbContestName.Text)+' AND cont<>'+QuotedStr(mycont);
-      if dmData.DebugLevel >=1 then
-                                       Writeln(dmData.CQ.SQL.Text);
-      dmData.CQ.Open();
-      if (dmData.CQ.Fields.FindField('DXCntrs')<> nil) then
-               sgStatus.Cells[1,4]:=dmData.CQ.FieldByName('DXCntrs').AsString;
-      ByBandsStatus(4,dmData.CQ.SQL.Text,'DXCntrs');
-    end;
-
-     //list of DX country prefixes
-     //--------------------------------------------------------------
-    if popCommonStatus.Items[4].Checked then
-    begin
-      dmData.CQ.Close;
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      dmData.CQ.SQL.Text :=
-         'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
-         'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+
-           QuotedSqlStr(cmbContestName.Text)+' AND cqrlog_main.cont<>'+QuotedStr(mycont)
-           +' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
-      if dmData.DebugLevel >=1 then
-                                       Writeln(dmData.CQ.SQL.Text);
-      dmData.CQ.Open();
-       dmData.CQ.First;
-       while not dmData.CQ.EOF do
+          AllQsos := dmData.CQ.FieldByName('q').AsInteger;
+        // per band
+        dmData.CQ.Close;
+        dmData.CQ.SQL.Text := 'SELECT band, '+AggExprs+' FROM cqrlog_main WHERE contestname='+cName+' GROUP BY band';
+        if dmData.DebugLevel >=1 then
+          Writeln(dmData.CQ.SQL.Text);
+        dmData.CQ.Open();
+        while not dmData.CQ.EOF do
         begin
-         if (dmData.CQ.Fields.FindField('pref')<> nil) then
-           if dmData.CQ.FieldByName('pref').AsString<>'' then
-             DXList:= DXList+dmData.CQ.FieldByName('pref').AsString+','
-            else
-             DXList:= DXList+'?,';
+          for f := 0 to 10 do
+            if dmData.CQ.FieldByName('band').AsString = BandNames[f] then
+            begin
+              PerBand[f][aQ]   := dmData.CQ.FieldByName('q').AsString;
+              PerBand[f][aD]   := dmData.CQ.FieldByName('d').AsString;
+              PerBand[f][aDX]  := dmData.CQ.FieldByName('dx').AsString;
+              PerBand[f][aC]   := dmData.CQ.FieldByName('c').AsString;
+              PerBand[f][aDXC] := dmData.CQ.FieldByName('dxc').AsString;
+              PerBand[f][aMYC] := dmData.CQ.FieldByName('myc').AsString;
+              PerBand[f][aM]   := dmData.CQ.FieldByName('m').AsString;
+            end;
           dmData.CQ.Next;
         end;
-        mStatus.Lines.Add('DX Country list : '+DXList);
-     end;
+        dmData.CQ.Close;
 
-    //Own continent country count
-    //--------------------------------------------------------------
-    if popCommonStatus.Items[5].Checked then
-    begin
-      dmData.CQ.Close;
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      dmData.CQ.SQL.Text :=
-          'SELECT COUNT(DISTINCT(adif)) AS MYCntrs  FROM cqrlog_main WHERE contestname='+
-           QuotedSqlStr(cmbContestName.Text)+' AND cont='+QuotedStr(Mycont);
-      if dmData.DebugLevel >=1 then
-                                       Writeln(dmData.CQ.SQL.Text);
-      dmData.CQ.Open();
-      sgStatus.Cells[0,5]:= mycont+'Ctrys';
-      if (dmData.CQ.Fields.FindField('MYCntrs')<> nil) then
-               sgStatus.Cells[1,5]:= dmData.CQ.FieldByName('MYCntrs').AsString;
-      ByBandsStatus(5,dmData.CQ.SQL.Text,'MYCntrs');
-    end;
-
-     //list of own continent country prefixes
-     //--------------------------------------------------------------
-    if popCommonStatus.Items[6].Checked then
-    begin
-      dmData.CQ.Close;
-      if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      dmData.CQ.SQL.Text :=
-      'SELECT DISTINCT(pref) FROM cqrlog_common.dxcc_ref RIGHT JOIN cqrlog_main ON '+
-      'cqrlog_common.dxcc_ref.adif = cqrlog_main.adif WHERE contestname='+
-        QuotedSqlStr(cmbContestName.Text)+' AND cqrlog_main.cont='+QuotedStr(Mycont)
-        +' ORDER BY cqrlog_common.dxcc_ref.pref ASC';
-       if dmData.DebugLevel >=1 then
-                                        Writeln(dmData.CQ.SQL.Text);
-       dmData.CQ.Open();
-        dmData.CQ.First;
-        while not dmData.CQ.EOF do
-         begin
-          if (dmData.CQ.Fields.FindField('pref')<> nil) then
-            if dmData.CQ.FieldByName('pref').AsString<>'' then
-              MyCountList:= MyCountList+dmData.CQ.FieldByName('pref').AsString+','
-             else
-              MyCountList:= MyCountList+'?,';
-           dmData.CQ.Next;
-         end;
-      mStatus.Lines.Add(mycont+' Country list : '+MyCountList);
-     end;
-
-    //Msg multiplier (srx_string) count
-    //--------------------------------------------------------------
-    if popCommonStatus.Items[7].Checked then
-     begin
-      SRXSList:='';
-      dmData.CQ.Close;
-        if dmData.trCQ.Active then dmData.trCQ.Rollback;
-        dmData.CQ.SQL.Text :=
-           'SELECT COUNT(DISTINCT(UPPER(srx_string))) AS Msgs FROM cqrlog_main WHERE contestname='+
-             QuotedSqlStr(cmbContestName.Text)+' AND srx_string<>""';
-
-        if dmData.DebugLevel >=1 then
-                                     Writeln(dmData.CQ.SQL.Text);
-      dmData.CQ.Open();
-      if (dmData.CQ.Fields.FindField('Msgs')<> nil) then
-               sgStatus.Cells[1,6]:=dmData.CQ.FieldByName('Msgs').AsString;
-      ByBandsStatus(6,dmData.CQ.SQL.Text,'Msgs');
-     end;
-
-    //list of different srx_strings (msg multipliers)
-    //--------------------------------------------------------------
-    if popCommonStatus.Items[8].Checked then
-    begin
-      mStatus.Lines.Add('Msg multipliers list:');
-      for b:=0 to 10 do
+        if popCommonStatus.Items[0].Checked then
         begin
-          dmData.CQ.Close;
-          if dmData.trCQ.Active then dmData.trCQ.Rollback;
-          dmData.CQ.SQL.Text :=
-              'SELECT DISTINCT(UPPER(srx_string)) AS srx_msg FROM cqrlog_main WHERE contestname='+
-               QuotedSqlStr(cmbContestName.Text)+ ' AND band='+QuotedStr(dUtils.cBands[ContestBandPtr[b]])
-               +' ORDER BY srx_msg ASC';
-          if dmData.DebugLevel >=1 then
-                                           Writeln(dmData.CQ.SQL.Text);
-           dmData.CQ.Open();
-           dmData.CQ.First;
-           SRXSList:='';
-           while not dmData.CQ.EOF do
-            begin
-             if (dmData.CQ.Fields.FindField('srx_msg')<> nil) then
-               if dmData.CQ.FieldByName('srx_msg').AsString<>'' then
-                SRXSList:= SRXSList+dmData.CQ.FieldByName('srx_msg').AsString+',';
-              dmData.CQ.Next;
-            end;
-            if SRXSList<>'' then
-              mStatus.Lines.Add('-'+dUtils.cBands[ContestBandPtr[b]]+'='+copy(SRXSList,1,length(SRXSList)-1));
+          PutMetric(1, aQ);
+          PutMetric(7, aD);
         end;
-     end;
+        if popCommonStatus.Items[2].Checked then
+          PutMetric(3, aC);
+        if popCommonStatus.Items[1].Checked then
+          PutMetric(2, aDX);
+        if popCommonStatus.Items[3].Checked then
+          PutMetric(4, aDXC);
+        if popCommonStatus.Items[5].Checked then
+        begin
+          sgStatus.Cells[0,5] := mycont+'Ctrys';
+          PutMetric(5, aMYC);
+        end;
+        if popCommonStatus.Items[7].Checked then
+          PutMetric(6, aM);
+      end;
 
-    dmData.CQ.Close;
-    { Every other Status procedure (ALLJAStatus, ShizuokaStatus, ALLMieStatus,
-      JAQRPSPRINTStatus, ALLYamaguchiStatus) ends its refresh cycle with
-      Commit, not Rollback. CommonStatus -- the generic path used for any
-      contest name that doesn't match one of those special cases -- never did,
-      even though every query in it (here and in the nested ByBandsStatus) is
-      read-only. Under InnoDB's default REPEATABLE READ, closing a
-      transaction with Rollback instead of Commit repeatedly, tick after
-      tick on tmrScore's 3-second timer, can leave the connection pinned to
-      whatever snapshot it started with, so newly logged QSOs (committed on
-      the QSO-save connection) never become visible here -- this is why the
-      contest Status grid could get stuck showing stale counts (reported as
-      "resolved by restarting CQRLOG", which simply opened a fresh connection
-      with a fresh snapshot). Commit ends the transaction the same way
-      Rollback does for a read-only one, but is what actually lets the next
-      cycle's Open() start over with current data. }
-    dmData.trCQ.Commit;
+      //list of DX country prefixes
+      if popCommonStatus.Items[4].Checked then
+      begin
+        DXList := PrefList('<>');
+        mStatus.Lines.Add('DX Country list : '+DXList);
+      end;
+
+      //list of own continent country prefixes
+      if popCommonStatus.Items[6].Checked then
+      begin
+        MyCountList := PrefList('=');
+        mStatus.Lines.Add(mycont+' Country list : '+MyCountList);
+      end;
+
+      //list of different srx_strings (msg multipliers) of every band: one statement
+      if popCommonStatus.Items[8].Checked then
+      begin
+        mStatus.Lines.Add('Msg multipliers list:');
+        aggSql := '';
+        for f := 0 to 10 do
+        begin
+          if aggSql <> '' then aggSql := aggSql + ',';
+          aggSql := aggSql + QuotedStr(BandNames[f]);
+        end;
+        dmData.CQ.Close;
+        dmData.CQ.SQL.Text :=
+            'SELECT DISTINCT band, UPPER(srx_string) AS srx_msg FROM cqrlog_main WHERE contestname='+cName+
+            ' AND band IN ('+aggSql+') ORDER BY srx_msg ASC';
+        if dmData.DebugLevel >=1 then
+          Writeln(dmData.CQ.SQL.Text);
+        dmData.CQ.Open();
+        for b := 0 to 10 do
+        begin
+          SRXSList := '';
+          dmData.CQ.First;
+          while not dmData.CQ.EOF do
+          begin
+            if (dmData.CQ.FieldByName('band').AsString = BandNames[b]) and
+               (dmData.CQ.FieldByName('srx_msg').AsString <> '') then
+              SRXSList := SRXSList+dmData.CQ.FieldByName('srx_msg').AsString+',';
+            dmData.CQ.Next;
+          end;
+          if SRXSList<>'' then
+            mStatus.Lines.Add('-'+BandNames[b]+'='+copy(SRXSList,1,length(SRXSList)-1));
+        end;
+      end;
+    finally
+      dmData.CQ.Close;
+      { Every other Status procedure ends its refresh cycle with Commit, not Rollback (see the note in the older
+        version: a Rollback tick after tick can leave the connection on a stale snapshot). }
+      if dmData.trCQ.Active then
+        dmData.trCQ.Commit;
+    end;
    Rates;
 end;
 
@@ -3787,46 +3711,41 @@ begin
 end;
 
 procedure  TfrmContest.Rates;
+var
+  cn: String;
 Begin
   if AllQsos>0 then
     Begin
       try
+      // the numbers are those of the selected contest (the window is about this contest); the date prefilter is a
+      // safe superset (a QSO older than the boundary date is always more than 60 minutes old) that lets the server
+      // skip old rows instead of evaluating timestampdiff() on the whole log
+      cn := QuotedSqlStr(cmbContestName.Text);
     //last qso since
     //--------------------------------------------------------------
       dmData.CQ.Close;
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
-      'select sec_to_time(timestampdiff(second,concat(qsodate," ",time_off),utc_timestamp())) as last from cqrlog_main order by id_cqrlog_main desc limit 1';
+      'select sec_to_time(timestampdiff(second,concat(qsodate," ",time_off),utc_timestamp())) as last from cqrlog_main where contestname='+cn+' order by id_cqrlog_main desc limit 1';
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
       if (dmData.CQ.Fields.FindField('last')<> nil) then
                lblQsoSince.Caption:='QS:'+dmData.CQ.FieldByName('last').AsString;
 
-    //qso rate 10min
+    //qso rate 10 min and 1 h: one statement
     //--------------------------------------------------------------
       dmData.CQ.Close;
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
       dmData.CQ.SQL.Text :=
-      'select count(callsign) as rate from cqrlog_main where timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<10';
+      'select count(case when timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<10 then callsign end) as rate10, '+
+      'count(case when timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<60 then callsign end) as rate60 '+
+      'from cqrlog_main where contestname='+cn+' and qsodate >= date(utc_timestamp()-interval 1 hour)';
       if dmData.DebugLevel >=1 then
                                        Writeln(dmData.CQ.SQL.Text);
       dmData.CQ.Open();
-      if (dmData.CQ.Fields.FindField('rate')<> nil) then
-               lblRate10.Caption:=dmData.CQ.FieldByName('rate').AsString+'/10';
-
-    //qso rate 1h
-    //--------------------------------------------------------------
-    dmData.CQ.Close;
-    if dmData.trCQ.Active then dmData.trCQ.Rollback;
-    dmData.CQ.SQL.Text :=
-    'select count(callsign) as rate from cqrlog_main where timestampdiff(minute,concat(qsodate," ",time_off),utc_timestamp())<60';
-    if dmData.DebugLevel >=1 then
-                                     Writeln(dmData.CQ.SQL.Text);
-    dmData.CQ.Open();
-    if (dmData.CQ.Fields.FindField('rate')<> nil) then
-               lblRate60.Caption:=dmData.CQ.FieldByName('rate').AsString+'/60';
-
+      lblRate10.Caption:=dmData.CQ.FieldByName('rate10').AsString+'/10';
+      lblRate60.Caption:=dmData.CQ.FieldByName('rate60').AsString+'/60';
 
     RunSpRatio;
 

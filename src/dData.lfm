@@ -272,6 +272,7 @@ object dmData: TdmData
       'CREATE INDEX iota ON cqrlog_main(iota);'
       'CREATE INDEX waz_band ON cqrlog_main(waz,band);'
       'CREATE INDEX itu_band ON cqrlog_main(itu,band);'
+      'CREATE INDEX contestname_band ON cqrlog_main(contestname,band);'
       ''
       ''
       'CREATE TABLE notes('
