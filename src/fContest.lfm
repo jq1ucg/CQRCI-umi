@@ -15612,10 +15612,11 @@ object frmContest: TfrmContest
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = chkSetFilter
     AnchorSideTop.Side = asrBottom
+    AutoSize = False
     Left = 6
-    Height = 23
+    Height = 16
     Hint = 'When checked TAB will move through all columns in order'
-    Top = 66
+    Top = 49
     Width = 106
     BorderSpacing.Left = 6
     Caption = 'TAB in order'
@@ -15629,10 +15630,11 @@ object frmContest: TfrmContest
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = chkTabAll
     AnchorSideTop.Side = asrBottom
+    AutoSize = False
     Left = 6
-    Height = 21
+    Height = 16
     Hint = 'When checked the display positions of NR r and MSG r'#10'are swapped (MSG r first, then NR r).'#10'The TAB order is swapped too.'
-    Top = 89
+    Top = 65
     Width = 124
     BorderSpacing.Left = 6
     Caption = 'Rev NRr<->Msgr'
@@ -15643,6 +15645,26 @@ object frmContest: TfrmContest
     TabOrder = 30
     TabStop = False
     OnChange = chkPosRevChange
+  end
+  object chkMsgUpper: TCheckBox
+    AnchorSideLeft.Control = Owner
+    AnchorSideTop.Control = chkPosRev
+    AnchorSideTop.Side = asrBottom
+    AutoSize = False
+    Left = 6
+    Height = 16
+    Hint = 'When checked everything typed in MSG r is converted to UPPER CASE.'
+    Top = 81
+    Width = 124
+    BorderSpacing.Left = 6
+    Caption = 'MSGr UPPER'
+    Font.Height = -10
+    ParentFont = False
+    ParentShowHint = False
+    ShowHint = True
+    TabOrder = 31
+    TabStop = False
+    OnChange = chkMsgUpperChange
   end
   object sbContest: TStatusBar
     AnchorSideRight.Side = asrBottom
@@ -16166,10 +16188,11 @@ object frmContest: TfrmContest
     AnchorSideLeft.Control = Owner
     AnchorSideTop.Control = cmbContestName
     AnchorSideTop.Side = asrBottom
+    AutoSize = False
     Left = 6
-    Height = 23
+    Height = 16
     Hint = 'Set "QsoList/FIlter/Contest filter" by contest name'#10'used in "Contest name".'#10'Then using right click you can jump directly to log exports.'
-    Top = 43
+    Top = 33
     Width = 100
     BorderSpacing.Left = 6
     BorderSpacing.Top = 3

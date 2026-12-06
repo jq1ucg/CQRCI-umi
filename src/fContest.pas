@@ -28,6 +28,7 @@ type
     chkSP: TCheckBox;
     chkTabAll: TCheckBox;
     chkPosRev: TCheckBox;
+    chkMsgUpper: TCheckBox;
     chkQsp: TCheckBox;
     chkTrueRST: TCheckBox;
     chkNoNr: TCheckBox;
@@ -140,6 +141,7 @@ type
     procedure chkTrueRSTChange(Sender: TObject);
     procedure chkTabAllChange(Sender: TObject);
     procedure chkPosRevChange(Sender: TObject);
+    procedure chkMsgUpperChange(Sender: TObject);
     procedure cmbContestNameChange(Sender: TObject);
     procedure cmbContestNameEnter(Sender: TObject);
     procedure cmbContestNameExit(Sender: TObject);
@@ -954,6 +956,18 @@ end;
 
 // Swap the screen positions of NR r and MSG r (labels + edits). Only the
 // anchors change; tab order, field contents and save logic are untouched.
+procedure TfrmContest.chkMsgUpperChange(Sender: TObject);
+begin
+  if chkMsgUpper.Checked then
+  begin
+    edtSRXStr.CharCase := ecUppercase;
+    edtSRXStr.Text := UpperCase(edtSRXStr.Text);
+  end
+  else
+    edtSRXStr.CharCase := ecNormal;
+  cqrini.WriteBool('frmContest', 'MsgUpper', chkMsgUpper.Checked);
+end;
+
 procedure TfrmContest.chkPosRevChange(Sender: TObject);
 begin
   if chkPosRev.Checked then
@@ -1415,7 +1429,7 @@ var
    Key:char;
 begin
   edtSRXStr.Text := dmUtils.NoNonAsciiChrs(edtSRXStr.Text, true);
-  if UseStatus = 14 then // JARL-FieldDay: 力率符号(M/L/P)入力を自動的に大文字化
+  if (UseStatus = 14) or chkMsgUpper.Checked then // JARL-FieldDay / MSGr UPPER: 大文字化
     edtSRXStr.Text := UpperCase(edtSRXStr.Text);
   edtSRXStr.SelStart:=length(edtSRXStr.Text);
   if ((chkLoc.Checked) and (MsgIs=1 ))then
@@ -1496,6 +1510,7 @@ begin
 
   cqrini.WriteBool('frmContest', 'TabAll', chkTabAll.Checked);
   cqrini.WriteBool('frmContest', 'PosRev', chkPosRev.Checked);
+  cqrini.WriteBool('frmContest', 'MsgUpper', chkMsgUpper.Checked);
   cqrini.WriteBool('frmContest', 'ShowHint', chkHint.Checked);
   cqrini.WriteBool('frmContest', 'SetFilter', chkSetFilter.Checked);
   cqrini.WriteInteger('frmContest','CQperiod',spCQperiod.Value);
@@ -1584,6 +1599,7 @@ begin
 
   chkTabAll.Checked         := cqrini.ReadBool('frmContest', 'TabAll', False);
   chkPosRev.Checked         := cqrini.ReadBool('frmContest', 'PosRev', False);
+  chkMsgUpper.Checked       := cqrini.ReadBool('frmContest', 'MsgUpper', False);
   chkHint.Checked           := cqrini.ReadBool('frmContest', 'ShowHint', True);
   spCQperiod.Value          :=cqrini.ReadInteger('frmContest','CQperiod',5000);
   spCQrepeat.Value          :=cqrini.ReadInteger('frmContest','CQrepeat',1);
@@ -1762,6 +1778,7 @@ begin
       CTST.WriteBool('frmContest', 'SetFilter', chkSetFilter.Checked);
       CTST.WriteBool('frmContest', 'TabAll', chkTabAll.Checked);
       CTST.WriteBool('frmContest', 'PosRev', chkPosRev.Checked);
+      CTST.WriteBool('frmContest', 'MsgUpper', chkMsgUpper.Checked);
       CTST.WriteBool('frmContest', 'ShowHint', chkHint.Checked);
       CTST.WriteInteger('frmContest','CQperiod',spCQperiod.Value);
       CTST.WriteInteger('frmContest','CQrepeat',spCQrepeat.Value);
@@ -1881,6 +1898,7 @@ begin
       chkSetFilter.Checked      := CTST.ReadBool('frmContest', 'SetFilter',False);
       chkTabAll.Checked         := CTST.ReadBool('frmContest', 'TabAll', False);
       chkPosRev.Checked         := CTST.ReadBool('frmContest', 'PosRev', False);
+      chkMsgUpper.Checked       := CTST.ReadBool('frmContest', 'MsgUpper', False);
 
       chkHint.Checked           := CTST.ReadBool('frmContest', 'ShowHint', True);
       spCQperiod.Value          := CTST.ReadInteger('frmContest','CQperiod',5000);
