@@ -67,6 +67,7 @@ type
     FEntries: array of TMultiEntry;
     FRows: array of TGridRow;
     FBandRows: array of Integer;     // entry index per row of the band tab
+    FBandArea: array of String;      // area text per entry of the band tab (own group title or the CSV's area)
     FBandNames: TStringList;
     FRaw: TStringList;               // band TAB srx TAB srx_string TAB remarks
     FFile: String;
@@ -586,17 +587,60 @@ end;
 
 procedure TfrmMultiCsv.RebuildBand;
 var
-  i, n, topRow: Integer;
+  i, g, n, a, topRow: Integer;
+  gm: array of TMultGroupSet;
+  grpOf: array of Integer;
+  usedGrp: array of Boolean;
+  areas: TStringList;
+  nn: String;
 begin
   SetLength(FBandRows, 0);
-  n := 0;
-  for i := 0 to High(FEntries) do
-    if not (chkMissing.Checked and FEntries[i].Worked) then
+  SetLength(FBandArea, Length(FEntries));
+  SetLength(grpOf, Length(FEntries));
+  SetLength(gm, Length(FLay.Groups));
+  SetLength(usedGrp, Length(gm));
+  for g := 0 to High(gm) do
+  begin
+    MultGroupCompile(FLay.Groups[g].Codes, gm[g]);
+    usedGrp[g] := False;
+  end;
+  for i := 0 to High(FEntries) do          // own groups (rows.groups) like the Area tab, else the CSV's area column
+  begin
+    grpOf[i] := -1;
+    FBandArea[i] := FEntries[i].Area;
+    if Length(gm) > 0 then
     begin
-      SetLength(FBandRows, n + 1);
-      FBandRows[n] := i;
-      Inc(n);
+      nn := NormNo(FEntries[i].No);
+      for g := 0 to High(gm) do
+        if MultGroupHit(gm[g], FEntries[i].No) or MultGroupHit(gm[g], nn) then
+        begin
+          grpOf[i] := g; usedGrp[g] := True; FBandArea[i] := FLay.Groups[g].Title; break;
+        end;
     end;
+  end;
+  n := 0;
+  areas := TStringList.Create;
+  try
+    if Length(gm) > 0 then               // same order as the Area tab: used groups first (file order), then the CSV areas
+    begin
+      for g := 0 to High(gm) do
+        if usedGrp[g] and (areas.IndexOf(FLay.Groups[g].Title) < 0) then areas.Add(FLay.Groups[g].Title);
+      for i := 0 to High(FEntries) do
+        if areas.IndexOf(FBandArea[i]) < 0 then areas.Add(FBandArea[i]);
+    end
+    else
+      areas.Add('');
+    for a := 0 to areas.Count - 1 do
+      for i := 0 to High(FEntries) do
+        if ((Length(gm) = 0) or (FBandArea[i] = areas[a])) and not (chkMissing.Checked and FEntries[i].Worked) then
+        begin
+          SetLength(FBandRows, n + 1);
+          FBandRows[n] := i;
+          Inc(n);
+        end;
+  finally
+    areas.Free;
+  end;
   topRow := dgBand.TopRow;
   dgBand.ColCount := 3 + FBandNames.Count;
   dgBand.RowCount := 1 + n;
@@ -751,9 +795,9 @@ begin
     e := FBandRows[aRow - 1];
     C.Brush.Color := FLay.NoneBg;
     case aCol of
-      0: if (aRow = 1) or (FEntries[FBandRows[aRow - 2]].Area <> FEntries[e].Area) then
+      0: if (aRow = 1) or (FBandArea[FBandRows[aRow - 2]] <> FBandArea[e]) then
          begin
-           txt := FEntries[e].Area;
+           txt := FBandArea[e];
            bold := True;
          end;
       1: begin txt := FEntries[e].No;   green := FEntries[e].Worked; end;
@@ -767,6 +811,8 @@ begin
     end;
     if green then
       C.Brush.Color := FLay.GotBg
+    else if bold and (aCol = 0) then
+      C.Brush.Color := FLay.GroupBg           // area / group name cell: header.groupBg like the Area tab's heading rows
     else if (aCol = 1) and (FLay.CodeBg >= 0) then
       C.Brush.Color := FLay.CodeBg;
   end;
