@@ -94,7 +94,6 @@ type
     procedure Rebuild;
     procedure RebuildArea;
     procedure RebuildBand;
-    function  AreaOf(I: Integer): String;
     function  BandHeader(const Band: String): String;
     procedure DrawText(C: TCanvas; const R: TRect; const T: String; Right: Boolean);
     procedure UpdateInfo;
@@ -433,16 +432,6 @@ begin
   UpdateInfo;
 end;
 
-function TfrmMultiCsv.AreaOf(I: Integer): String;
-var
-  g: Integer;
-begin
-  for g := 0 to Length(FLay.Groups) - 1 do
-    if MultGroupHas(FLay.Groups[g].Codes, FEntries[I].No) or MultGroupHas(FLay.Groups[g].Codes, NormNo(FEntries[I].No)) then
-      exit(FLay.Groups[g].Title);
-  Result := FEntries[I].Area;
-end;
-
 function TfrmMultiCsv.BandHeader(const Band: String): String;
 var
   i, n: Integer;
@@ -495,21 +484,40 @@ procedure TfrmMultiCsv.RebuildArea;
 var
   areas: TStringList;
   idx: array of TList;
-  a, i, band, blk, r, maxr, baseRow, nb: Integer;
+  gm: array of TMultGroupSet;
+  areaIx, grpOf: array of Integer;      // per entry: position in areas, own group (-1 = the CSV's area column)
+  usedGrp: array of Boolean;
+  a, g, i, band, blk, r, maxr, baseRow, nb: Integer;
   topRow: Integer;
+  nm, nn: String;
 begin
   areas := TStringList.Create;
   try
-    for a := 0 to Length(FLay.Groups) - 1 do          // own groups first, in file order, only when used
-      for i := 0 to High(FEntries) do
-        if AreaOf(i) = FLay.Groups[a].Title then
-        begin
-          if areas.IndexOf(FLay.Groups[a].Title) < 0 then areas.Add(FLay.Groups[a].Title);
-          break;
-        end;
+    // every entry is assigned to its area once (the groups' code lists are parsed once, not per entry and group)
+    SetLength(gm, Length(FLay.Groups));
+    for g := 0 to High(gm) do MultGroupCompile(FLay.Groups[g].Codes, gm[g]);
+    SetLength(usedGrp, Length(gm));
+    for g := 0 to High(usedGrp) do usedGrp[g] := False;
+    SetLength(grpOf, Length(FEntries));
     for i := 0 to High(FEntries) do
-      if areas.IndexOf(AreaOf(i)) < 0 then
-        areas.Add(AreaOf(i));
+    begin
+      grpOf[i] := -1;
+      nn := NormNo(FEntries[i].No);
+      for g := 0 to High(gm) do
+        if MultGroupHit(gm[g], FEntries[i].No) or MultGroupHit(gm[g], nn) then
+        begin
+          grpOf[i] := g; usedGrp[g] := True; break;
+        end;
+    end;
+    for g := 0 to High(gm) do                          // own groups first, in file order, only when used
+      if usedGrp[g] and (areas.IndexOf(FLay.Groups[g].Title) < 0) then areas.Add(FLay.Groups[g].Title);
+    SetLength(areaIx, Length(FEntries));
+    for i := 0 to High(FEntries) do
+    begin
+      if grpOf[i] >= 0 then nm := FLay.Groups[grpOf[i]].Title else nm := FEntries[i].Area;
+      areaIx[i] := areas.IndexOf(nm);
+      if areaIx[i] < 0 then areaIx[i] := areas.Add(nm);
+    end;
     SetLength(FRows, 0);
     SetLength(idx, areas.Count);
     for a := 0 to areas.Count - 1 do
@@ -517,7 +525,7 @@ begin
     try
       for i := 0 to High(FEntries) do
         if not (chkMissing.Checked and FEntries[i].Worked) then
-          idx[areas.IndexOf(AreaOf(i))].Add(Pointer(PtrInt(i)));
+          idx[areaIx[i]].Add(Pointer(PtrInt(i)));
       nb := (areas.Count + FLay.Blocks - 1) div FLay.Blocks;
       for band := 0 to nb - 1 do
       begin

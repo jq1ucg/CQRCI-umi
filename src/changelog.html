@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2h</li><ul>
+    <li>Contest definitions, speed-up: loading big code lists (e.g. 30,000 codes) was quadratic (8 s, now ~35 ms for all 48 sample rules); <code>Order=file</code> sorting by index; value-to-code extraction memoized per tally (Compute 20,000 rows: 41 ms -> 21 ms, 143 ms for a 32k-code list instead of a hang); Mult Table Area tab compiles group code lists once instead of re-parsing text per entry and group; a rule file that raises an unexpected error is now reported in the Rules dialog instead of being silently dropped. Definition editor: Set-based de-duplication.</li>
+    </ul>
     <li>(143)2g</li><ul>
     <li>Contest definitions, [Points]: points by band (<code>Band.2M=2</code>) and conditional points rules <code>Rule.N.Code / Value / Mode / Band / Points</code> (<code>5</code> sets, <code>+1</code> adds; first matching set rule wins, all add rules are summed). Old files are unchanged. Contest definition editor V0.3.0: "Points rules" field; "Import UDC" now converts SectIs_ / ExchIs_ / ExchIsNum / ExchIsNotNum, band points and BonusPoints into these rules. Checked on the 49 converted Japanese domestic UDCs: identical points in uContestRule and in the editor (crtests 144, editor self test 93).</li>
     </ul>

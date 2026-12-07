@@ -220,6 +220,105 @@ begin
   end;
 end;
 
+// Order=file: the codes of a band come in the order of the code list (many codes: must stay fast)
+procedure TestGroupHit;
+const
+  GS: array[0..5] of String = ('101-114,02', '1-9,20,A1', '', '10-12, 7 ,ab', '5', '100-200,100-101');
+  NS: array[0..13] of String = ('101','114','02','2','8','A1','a1','ab','7','07','115','x','','12');
+var
+  g, k: Integer;
+  S: TMultGroupSet;
+  ok: Boolean;
+begin
+  ok := True;
+  for g := 0 to High(GS) do
+  begin
+    MultGroupCompile(GS[g], S);
+    for k := 0 to High(NS) do
+      if MultGroupHit(S, NS[k]) <> MultGroupHas(GS[g], NS[k]) then
+      begin
+        ok := False;
+        Writeln('GroupHit mismatch: ', GS[g], ' / ', NS[k]);
+      end;
+  end;
+  Check(ok, 'MultGroupHit == MultGroupHas');
+end;
+
+procedure TestOrderFile;
+var
+  L: TStringList;
+  R: TContestRule;
+  Rows: TCRRows;
+  Res: TCRResult;
+  fn: String;
+  i, n: Integer;
+  t0: QWord;
+begin
+  fn := IncludeTrailingPathDelimiter(GetTempDir) + 'crtests_order.ini';
+  L := TStringList.Create;
+  try
+    L.Add('[Contest]'); L.Add('Name=T'); L.Add('Match=T');
+    L.Add('[Bands]'); L.Add('List=40M');
+    L.Add('[Mults]'); L.Add('Extract=^(.+)$'); L.Add('Codes=c,b,a,z'); L.Add('Order=file');
+    L.SaveToFile(fn);
+  finally
+    L.Free;
+  end;
+  R := TContestRule.Create;
+  try
+    Check(R.LoadFromFile(fn), 'order file loads');
+    SetLength(Rows, 4);
+    Rows[0].Band := '40M'; Rows[0].Value := 'a'; Rows[0].Cnt := 1;
+    Rows[1].Band := '40M'; Rows[1].Value := 'z'; Rows[1].Cnt := 1;
+    Rows[2].Band := '40M'; Rows[2].Value := 'b'; Rows[2].Cnt := 1;
+    Rows[3].Band := '40M'; Rows[3].Value := 'q'; Rows[3].Cnt := 1;      // not in the list
+    Res := R.Compute(Rows, 0);
+    try
+      Check(Res.Bands[0].Codes.CommaText = 'b,a,z', 'Order=file gives ' + Res.Bands[0].Codes.CommaText);
+      Check(Res.Mults = 3, 'order file mults');
+    finally
+      Res.Free;
+    end;
+  finally
+    R.Free;
+  end;
+  DeleteFile(fn);
+  // 30000 codes in the list, 3000 worked: a quadratic search took seconds
+  n := 30000;
+  L := TStringList.Create;
+  try
+    L.Add('[Contest]'); L.Add('Name=T'); L.Add('Match=T');
+    L.Add('[Bands]'); L.Add('List=40M');
+    L.Add('[Mults]'); L.Add('Extract=^(.+)$'); L.Add('Codes=@big.txt'); L.Add('Order=file');
+    L.SaveToFile(IncludeTrailingPathDelimiter(GetTempDir) + 'crtests_big.ini');
+    L.Clear;
+    for i := 1 to n do L.Add('C' + IntToStr(i));
+    L.SaveToFile(IncludeTrailingPathDelimiter(GetTempDir) + 'big.txt');
+  finally
+    L.Free;
+  end;
+  R := TContestRule.Create;
+  try
+    t0 := GetTickCount64;
+    Check(R.LoadFromFile(IncludeTrailingPathDelimiter(GetTempDir) + 'crtests_big.ini'), 'big list loads');
+    Check(R.Codes.Count = n, 'big list codes ' + IntToStr(R.Codes.Count));
+    SetLength(Rows, 3000);
+    for i := 0 to 2999 do begin Rows[i].Band := '40M'; Rows[i].Value := 'C' + IntToStr(n - i * 9); Rows[i].Cnt := 1 end;
+    Res := R.Compute(Rows, 0);
+    try
+      Check(Res.Mults = 3000, 'big list mults ' + IntToStr(Res.Mults));
+      Check(Res.Bands[0].Codes[0] = 'C' + IntToStr(n - 2999 * 9), 'big list first code ' + Res.Bands[0].Codes[0]);
+    finally
+      Res.Free;
+    end;
+    Check(GetTickCount64 - t0 < 1500, 'big list load + tally took ' + IntToStr(GetTickCount64 - t0) + ' ms');
+  finally
+    R.Free;
+  end;
+  DeleteFile(IncludeTrailingPathDelimiter(GetTempDir) + 'crtests_big.ini');
+  DeleteFile(IncludeTrailingPathDelimiter(GetTempDir) + 'big.txt');
+end;
+
 procedure TestScore(J: TJSONObject);
 var
   A, RR: TJSONArray;
@@ -470,6 +569,8 @@ begin
     TestExtract(J);
     TestScore(J);
     TestPoints(J);
+    TestOrderFile;
+    TestGroupHit;
     TestLayout(J);
   finally
     J.Free;

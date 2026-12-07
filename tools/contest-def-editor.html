@@ -322,14 +322,15 @@ function crParseIni(text,codesFiles){
   if(g('mults.order')!==undefined){ const v=g('mults.order').toLowerCase(); if(['file','asc'].includes(v)) r.order=v; else add(L('mults.order'),'Order must be file or asc'); }
   const cv=g('mults.codes');
   if(cv){
+    const cs=new Set();
     if(cv[0]==='@'){
       const fn=cv.slice(1);
       if(/[\/\\]|\.\./.test(fn)) add(L('mults.codes'),'Codes file must be in the same folder');
       else if(codesFiles&&codesFiles[fn]!==undefined){
-        codesFiles[fn].replace(/^﻿/,'').split(/\r?\n/).forEach(t=>{ const h=t.indexOf('#'); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf(','); if(c>=0)t=t.slice(0,c).trim(); if(!r.codes.includes(t)) r.codes.push(t); });
+        codesFiles[fn].replace(/^﻿/,'').split(/\r?\n/).forEach(t=>{ const h=t.indexOf('#'); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf(','); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);r.codes.push(t);} });
       } else if(codesFiles) add(L('mults.codes'),'cannot read codes file '+fn);
     } else if(cv.toLowerCase().startsWith('db:')) r.codesDb=cv.slice(3).trim().toUpperCase();
-    else cv.split(',').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!r.codes.includes(c))r.codes.push(c);});
+    else cv.split(',').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!cs.has(c)){cs.add(c);r.codes.push(c);}});
   }
   if(g('points.default')!==undefined){ if(!/^[+-]?\d+$/.test(g('points.default'))) add(L('points.default'),'Default must be an integer'); else r.pdef=parseInt(g('points.default'),10); }
   for(const k of Object.keys(seen)) if(k.startsWith('points.mode.')){ if(!/^[+-]?\d+$/.test(seen[k])) add(L(k),'mode points must be an integer'); else r.pmode[k.slice(12).toUpperCase()]=parseInt(seen[k],10); }
@@ -385,7 +386,7 @@ function crExtract(r,raw){
   let v=crNorm(r,raw);
   if(!v||!r.extractRe)return null;
   const m=r.extractRe.exec(v);if(!m||!m[1])return null;
-  if(r.codes.length&&!r.codes.includes(m[1]))return null;
+  if(r.codes.length&&!(r.codeSet||(r.codeSet=new Set(r.codes))).has(m[1]))return null;
   return m[1];
 }
 const cmpBytes=(a,b)=>a<b?-1:a>b?1:0;
@@ -535,7 +536,7 @@ function secParse(text){
   const L=String(text).replace(/^﻿/,'').split(/\r?\n/);
   const h=/^\s*Type\s*=\s*(\S*)/i.exec(L[0]||'');
   if(!h)return null;
-  const codes=[];L.slice(1).forEach(l=>{const c=l.trim();if(c&&!codes.includes(c))codes.push(c);});
+  const codes=[],cs=new Set();L.slice(1).forEach(l=>{const c=l.trim();if(c&&!cs.has(c)){cs.add(c);codes.push(c);}});
   return {type:h[1],codes};
 }
 function udcPoints(v,W,nup,what){

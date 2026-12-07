@@ -114,6 +114,7 @@ type
     function ExtractCode(const Raw: String; out Code: String): Boolean;
     function PointsFor(const Mode: String): Integer;
     function PointsForRow(const Band, Mode, Raw: String): Integer;
+    function PointsForCode(const Band, Mode, Raw, Code: String): Integer;
     function NormValue(const Raw: String): String;
     function Compute(const Rows: TCRRows; ADupes: Integer): TCRResult;
     function BuildSql(const QuotedContest: String): String;
@@ -175,6 +176,11 @@ begin
   Result := S;
   for i := 1 to Length(Result) do
     if Result[i] in ['a'..'z'] then Dec(Result[i], 32);
+end;
+
+function CRCompareIdx(List: TStringList; I, J: Integer): Integer;
+begin
+  Result := PtrInt(List.Objects[I]) - PtrInt(List.Objects[J]);
 end;
 
 function CRCompareStr(List: TStringList; I, J: Integer): Integer;
@@ -630,7 +636,15 @@ var
   seen: TStringList;
   P2: TStringList;
   j: Integer;
+  SeenC: TStringList;          // codes added so far (sorted: duplicate test without a linear search)
 
+  procedure AddCode(const T: String);
+  var q: Integer;
+  begin
+    if SeenC.Find(T, q) then exit;
+    SeenC.Add(T);
+    Codes.Add(T);
+  end;
   function Get(const K: String; out V: String): Boolean;
   begin
     Result := seen.IndexOfName(LowerCase(K)) >= 0;
@@ -666,7 +680,7 @@ var
         t := Trim(t);
         if t = '' then Continue;
         q := Pos(',', t); if q > 0 then t := Trim(Copy(t, 1, q - 1));   // "code,name,group": only the code
-        if Codes.IndexOf(t) < 0 then Codes.Add(t);
+        AddCode(t);
         if Codes.Count > CR_MAX_CODES then begin AddProblem(Line_('mults.codes'), 'too many codes'); exit end;
       end;
       Result := True;
@@ -689,6 +703,8 @@ begin
   FileTime := FileAge(AFile);
   cdir := ExtractFilePath(AFile);
   L := TStringList.Create;
+  SeenC := TStringList.Create;
+  SeenC.Sorted := True; SeenC.CaseSensitive := True;
   seen := TStringList.Create;      // "section.key=value"
   P2 := TStringList.Create;        // "section.key=line number"
   try
@@ -826,7 +842,7 @@ begin
         begin
           p := Pos(',', s);
           if p = 0 then begin key := Trim(s); s := '' end else begin key := Trim(Copy(s, 1, p - 1)); s := Copy(s, p + 1, MaxInt) end;
-          if (key <> '') and (Codes.IndexOf(key) < 0) then Codes.Add(key);
+          if key <> '' then AddCode(key);
         end;
       end;
     end;
@@ -878,14 +894,17 @@ begin
     Valid := (Length(FProblems) = 0) and (Match <> nil) and (Extract <> nil);
     Result := Valid;
   finally
-    L.Free; seen.Free; P2.Free;
+    L.Free; seen.Free; P2.Free; SeenC.Free;
   end;
 end;
 
 procedure TContestRule.PrepareCodes;
+var
+  i: Integer;
 begin
   CodeSet.Clear;
-  CodeSet.AddStrings(Codes);
+  for i := 0 to Codes.Count - 1 do
+    CodeSet.AddObject(Codes[i], TObject(PtrInt(i)));      // Objects = position in the file order (SortCodes)
 end;
 
 function TContestRule.NormValue(const Raw: String): String;
@@ -1020,9 +1039,18 @@ end;
 
 function TContestRule.PointsForRow(const Band, Mode, Raw: String): Integer;
 var
+  code: String;
+begin
+  if Length(PointRules) > 0 then ExtractCode(Raw, code) else code := '';
+  Result := PointsForCode(Band, Mode, Raw, code);
+end;
+
+// Code = the multiplier code of Raw ('' = none), already found by ExtractCode (Compute extracts once per value)
+function TContestRule.PointsForCode(const Band, Mode, Raw, Code: String): Integer;
+var
   q, p, addSum: Integer;
-  ub, um, code: String;
-  codeOk, setDone: Boolean;
+  ub, um, vn: String;
+  setDone, haveVn: Boolean;
 begin
   ub := UpperCase(Band); um := UpperCase(Mode);
   Result := PointsDefault;
@@ -1031,9 +1059,10 @@ begin
   p := ModePoints.IndexOfName(um);
   if p >= 0 then Result := StrToIntDef(ModePoints.ValueFromIndex[p], Result);
   if Length(PointRules) = 0 then exit;
-  codeOk := ExtractCode(Raw, code);
   addSum := 0;
   setDone := False;
+  haveVn := False;
+  vn := '';
   for q := 0 to High(PointRules) do
     with PointRules[q] do
     begin
@@ -1041,9 +1070,12 @@ begin
       if (Modes <> nil) and (Modes.IndexOf(um) < 0) then Continue;
       if (Bands <> nil) and (Bands.IndexOf(ub) < 0) then Continue;
       if Codes <> nil then
-        if (not codeOk) or (Codes.IndexOf(code) < 0) then Continue;
+        if (Code = '') or (Codes.IndexOf(Code) < 0) then Continue;
       if ValueRe <> nil then
-        if not ValueRe.Exec(NormValue(Raw)) then Continue;
+      begin
+        if not haveVn then begin vn := NormValue(Raw); haveVn := True end;
+        if not ValueRe.Exec(vn) then Continue;
+      end;
       if IsAdd then Inc(addSum, Pts) else begin Result := Pts; setDone := True end;
     end;
   Inc(Result, addSum);
@@ -1069,17 +1101,22 @@ var
   vars: array[0..3] of Double;
   mCount: Integer;
   keyS: String;
+  memo, memoCodes: TStringList;         // value -> code (the same value comes once per band and mode)
+  mq: Integer;
 
   procedure SortCodes(L: TStringList);
-  var q: Integer; T: TStringList;
+  var q, k: Integer; T: TStringList;
   begin
     if (Order = croFile) and (Codes.Count > 0) then
     begin
+      // by the position in the code list: k log N lookups instead of (codes x k) comparisons
       T := TStringList.Create;
       try
-        for q := 0 to Codes.Count - 1 do
-          if L.IndexOf(Codes[q]) >= 0 then T.Add(Codes[q]);
-        L.Clear; L.AddStrings(T);
+        for q := 0 to L.Count - 1 do
+          if CodeSet.Find(L[q], k) then T.AddObject(L[q], CodeSet.Objects[k]);
+        T.CustomSort(@CRCompareIdx);
+        L.Clear;
+        for q := 0 to T.Count - 1 do L.Add(T[q]);
       finally T.Free end;
     end
     else
@@ -1096,6 +1133,9 @@ begin
   modeSets.Sorted := True; modeSets.OwnsObjects := True;
   allSet := TStringList.Create;
   allSet.Sorted := True; allSet.Duplicates := dupIgnore; allSet.CaseSensitive := True;
+  memo := TStringList.Create;
+  memo.Sorted := True; memo.CaseSensitive := True;
+  memoCodes := TStringList.Create;
   try
     for i := 0 to BandNames.Count - 1 do
     begin
@@ -1112,9 +1152,16 @@ begin
       b := BandIndex(Rows[i].Band);
       if b < 0 then Continue;
       Inc(Result.Bands[b].Qso, Rows[i].Cnt);
-      pts := PointsForRow(Rows[i].Band, Rows[i].Mode, Rows[i].Value);
+      if memo.Find(Rows[i].Value, mq) then code := memoCodes[PtrInt(memo.Objects[mq])]
+      else
+      begin
+        if not ExtractCode(Rows[i].Value, code) then code := '';
+        memoCodes.Add(code);
+        memo.AddObject(Rows[i].Value, TObject(PtrInt(memoCodes.Count - 1)));
+      end;
+      pts := PointsForCode(Rows[i].Band, Rows[i].Mode, Rows[i].Value, code);
       Inc(Result.Bands[b].Points, pts * Rows[i].Cnt);
-      if ExtractCode(Rows[i].Value, code) then
+      if code <> '' then
       begin
         bandSets[b].Add(code);
         allSet.Add(code);
@@ -1161,6 +1208,8 @@ begin
     for i := 0 to High(bandSets) do bandSets[i].Free;
     modeSets.Free;
     allSet.Free;
+    memo.Free;
+    memoCodes.Free;
   end;
 end;
 
@@ -1262,7 +1311,14 @@ begin
       try
         R.LoadFromFile(FDir + names[i]);
       except
-        on E: Exception do ;
+        on E: Exception do
+        begin
+          R.Valid := False;
+          SetLength(FProblems, Length(FProblems) + 1);
+          FProblems[High(FProblems)].FileName := names[i];
+          FProblems[High(FProblems)].Line := 0;
+          FProblems[High(FProblems)].Msg := 'unexpected error: ' + E.Message;   // was swallowed silently
+        end;
       end;
       for j := 0 to R.ProblemCount - 1 do
       begin

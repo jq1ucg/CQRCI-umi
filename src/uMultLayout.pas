@@ -47,6 +47,17 @@ type
   end;
 
 function MultGroupHas(const Codes, No: String): Boolean;
+
+type
+  // a group's code list parsed once (MultGroupHas parses the text on every call)
+  TMultGroupSet = record
+    RLo, RHi: array of Integer;          // ranges "101-114"
+    PTxt: array of String;               // single codes (upper case)
+    PNum: array of Integer;              // their numeric value, -1 = not a number
+  end;
+
+procedure MultGroupCompile(const Codes: String; out G: TMultGroupSet);
+function MultGroupHit(const G: TMultGroupSet; const No: String): Boolean;      // same answer as MultGroupHas(Codes, No)
 procedure MultLayoutDefault(out L: TMultLayout);
 procedure MultLayoutLoad(const FileName: String; out L: TMultLayout);
 function MultLayoutColor(const S: String; out C: LongInt): Boolean;
@@ -105,6 +116,55 @@ begin
   finally
     SL.Free;
   end;
+end;
+
+procedure MultGroupCompile(const Codes: String; out G: TMultGroupSet);
+var
+  SL: TStringList;
+  i, p, a, b, n: Integer;
+  t: String;
+begin
+  SetLength(G.RLo, 0); SetLength(G.RHi, 0); SetLength(G.PTxt, 0); SetLength(G.PNum, 0);
+  SL := TStringList.Create;
+  try
+    SL.Delimiter := ',';
+    SL.StrictDelimiter := True;
+    SL.DelimitedText := Codes;
+    for i := 0 to SL.Count - 1 do
+    begin
+      t := Trim(SL[i]);
+      if t = '' then continue;
+      p := Pos('-', t);
+      if (p > 1) and CodeNum(Copy(t, 1, p - 1), a) and CodeNum(Copy(t, p + 1, 20), b) then
+      begin
+        SetLength(G.RLo, Length(G.RLo) + 1); G.RLo[High(G.RLo)] := a;
+        SetLength(G.RHi, Length(G.RHi) + 1); G.RHi[High(G.RHi)] := b;
+      end
+      else
+      begin
+        SetLength(G.PTxt, Length(G.PTxt) + 1); G.PTxt[High(G.PTxt)] := UpperCase(t);
+        SetLength(G.PNum, Length(G.PNum) + 1);
+        if CodeNum(t, n) then G.PNum[High(G.PNum)] := n else G.PNum[High(G.PNum)] := -1;
+      end;
+    end;
+  finally
+    SL.Free;
+  end;
+end;
+
+function MultGroupHit(const G: TMultGroupSet; const No: String): Boolean;
+var
+  i, n: Integer;
+  nn: Boolean;
+  u: String;
+begin
+  Result := False;
+  nn := CodeNum(No, n);
+  u := UpperCase(No);
+  for i := 0 to High(G.RLo) do
+    if nn and (n >= G.RLo[i]) and (n <= G.RHi[i]) then exit(True);
+  for i := 0 to High(G.PTxt) do
+    if (G.PTxt[i] = u) or (nn and (G.PNum[i] = n)) then exit(True);
 end;
 
 procedure MultLayoutDefault(out L: TMultLayout);

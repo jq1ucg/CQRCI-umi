@@ -597,14 +597,15 @@ begin
     '  if(g(''mults.order'')!==undefined){ const v=g(''mults.order'').toLowerCase(); if([''file'',''asc''].includes(v)) r.order=v; else add(L(''mults.order''),''Order must be file or asc''); }'#10 +
     '  const cv=g(''mults.codes'');'#10 +
     '  if(cv){'#10 +
+    '    const cs=new Set();'#10 +
     '    if(cv[0]===''@''){'#10 +
     '      const fn=cv.slice(1);'#10 +
     '      if(/[\/\\]|\.\./.test(fn)) add(L(''mults.codes''),''Codes file must be in the same folder'');'#10 +
     '      else if(codesFiles&&codesFiles[fn]!==undefined){'#10 +
-    '        codesFiles[fn].replace(/^'#$EF''#$BB''#$BF'/,'''').split(/\r?\n/).forEach(t=>{ const h=t.indexOf(''#''); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf('',''); if(c>=0)t=t.slice(0,c).trim(); if(!r.codes.includes(t)) r.codes.push(t); });'#10 +
+    '        codesFiles[fn].replace(/^'#$EF''#$BB''#$BF'/,'''').split(/\r?\n/).forEach(t=>{ const h=t.indexOf(''#''); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf('',''); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);r.codes.push(t);} });'#10 +
     '      } else if(codesFiles) add(L(''mults.codes''),''cannot read codes file ''+fn);'#10 +
     '    } else if(cv.toLowerCase().startsWith(''db:'')) r.codesDb=cv.slice(3).trim().toUpperCase();'#10 +
-    '    else cv.split('','').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!r.codes.includes(c))r.codes.push(c);});'#10 +
+    '    else cv.split('','').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!cs.has(c)){cs.add(c);r.codes.push(c);}});'#10 +
     '  }'#10 +
     '  if(g(''points.default'')!==undefined){ if(!/^[+-]?\d+$/.test(g(''points.default''))) add(L(''points.default''),''Default must be an integer''); else r.pdef=parseInt(g(''points.default''),10); }'#10 +
     '  for(const k of Object.keys(seen)) if(k.startsWith(''points.mode.'')){ if(!/^[+-]?\d+$/.test(seen[k])) add(L(k),''mode points must be an integer''); else r.pmode[k.slice(12).toUpperCase()]=parseInt(seen[k],10); }'#10 +
@@ -660,7 +661,7 @@ begin
     '  let v=crNorm(r,raw);'#10 +
     '  if(!v||!r.extractRe)return null;'#10 +
     '  const m=r.extractRe.exec(v);if(!m||!m[1])return null;'#10 +
-    '  if(r.codes.length&&!r.codes.includes(m[1]))return null;'#10 +
+    '  if(r.codes.length&&!(r.codeSet||(r.codeSet=new Set(r.codes))).has(m[1]))return null;'#10 +
     '  return m[1];'#10 +
     '}'#10 +
     'const cmpBytes=(a,b)=>a<b?-1:a>b?1:0;'#10 +
@@ -810,7 +811,7 @@ begin
     '  const L=String(text).replace(/^'#$EF''#$BB''#$BF'/,'''').split(/\r?\n/);'#10 +
     '  const h=/^\s*Type\s*=\s*(\S*)/i.exec(L[0]||'''');'#10 +
     '  if(!h)return null;'#10 +
-    '  const codes=[];L.slice(1).forEach(l=>{const c=l.trim();if(c&&!codes.includes(c))codes.push(c);});'#10 +
+    '  const codes=[],cs=new Set();L.slice(1).forEach(l=>{const c=l.trim();if(c&&!cs.has(c)){cs.add(c);codes.push(c);}});'#10 +
     '  return {type:h[1],codes};'#10 +
     '}'#10 +
     'function udcPoints(v,W,nup,what){'#10 +
