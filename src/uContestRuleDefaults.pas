@@ -311,6 +311,13 @@ begin
     'table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:2px 8px;text-align:left}'#10 +
     '.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}'#10 +
     'small{color:var(--mut)}'#10 +
+    '#fxnote{display:none;padding:8px 16px;background:#fffbeb;border-bottom:1px solid #fde68a;font-size:12px;color:#78350f}'#10 +
+    '@media (prefers-color-scheme:dark){#fxnote{background:#3a3115;border-color:#6b5a1e;color:#f5deb3}}'#10 +
+    '#chips{display:flex;flex-wrap:wrap;gap:6px;grid-column:2}'#10 +
+    '#chips button{padding:2px 10px;border-radius:4px;font-size:12px;background:#e4e7eb;color:#52606d;border-color:transparent}'#10 +
+    '#chips button.on{background:var(--acc);color:#fff}'#10 +
+    '#files li.dirty::before{content:"* ";color:var(--acc)}'#10 +
+    'footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}'#10 +
     '</style>'#10 +
     '</head>'#10 +
     '<body>'#10 +
@@ -323,6 +330,7 @@ begin
     '  <button id="btnSave">Save</button>'#10 +
     '  <span id="status" class="msg"></span>'#10 +
     '</header>'#10 +
+    '<div id="fxnote">This browser cannot save into a folder directly: "Save" downloads the file. Move it to <code>~/.config/cqrlog/contests/</code> afterwards.</div>'#10 +
     '<input type="file" id="fileIn" multiple hidden>'#10 +
     '<main>'#10 +
     '  <aside class="card"><b>Files</b><ul id="files"></ul><small id="fsmode"></small></aside>'#10 +
@@ -336,6 +344,7 @@ begin
     '        <label>Match (regex)</label><input type="text" id="f_match">'#10 +
     '        <label>Priority</label><input type="number" id="f_prio" value="0">'#10 +
     '        <label>Bands</label><input type="text" id="f_bands" placeholder="160M/1.9M,80M/3.5M,40M/7M">'#10 +
+    '        <label></label><div id="chips"></div>'#10 +
     '        <label>Source</label><select id="f_source"></select>'#10 +
     '        <label>Normalize</label><div class="row" style="margin:0"><label><input type="checkbox" id="f_nsp"> nospace</label><label><input type="checkbox" id="f_nup"> upper</label></div>'#10 +
     '        <label>Extract (regex)</label><input type="text" id="f_extract">'#10 +
@@ -365,7 +374,9 @@ begin
     '      <label>Band <input type="text" id="x_band" value="40M" style="width:70px"></label>'#10 +
     '      <label>Mode <input type="text" id="x_mode" value="CW" style="width:70px"></label></div>'#10 +
     '      <div id="x_out" class="msg"></div>'#10 +
-    '      <h3>Bulk test with an ADIF file</h3>'#10 +
+    '    </div>'#10 +
+    ''#10 +
+    '    <div class="pane" id="p-adif">'#10 +
     '      <div class="row"><input type="file" id="adifIn" accept=".adi,.adif,.txt"> <small>Uses the field chosen as Source (SRX_STRING, STX_STRING, ...); the band is taken from BAND.</small></div>'#10 +
     '      <div id="a_out" class="msg"></div>'#10 +
     '    </div>'#10 +
@@ -392,6 +403,7 @@ begin
     '    </div>'#10 +
     '  </section>'#10 +
     '</main>'#10 +
+    '<footer>Spec: contests/README.md '#$C2''#$B7' <span id="ftest">self test not run</span></footer>'#10 +
     ''#10 +
     '<script>'#10 +
     '''use strict'';'#10 +
@@ -586,6 +598,7 @@ begin
     ''#10 +
     '/* ===== editor ===== */'#10 +
     'const $=id=>document.getElementById(id);'#10 +
+    'const dirty=new Set();'#10 +
     'const files={};          // name -> text'#10 +
     'let dirHandle=null,current='''';'#10 +
     'const FIELDS={name:''f_name'',match:''f_match'',prio:''f_prio'',source:''f_source'',extract:''f_extract'',scope:''f_scope'',order:''f_order'',pdef:''f_pdef'',formula:''f_formula'',dtype:''f_dtype'',layout:''f_layout'',hdr:''f_hdr'',line:''f_line'',sep:''f_sep'',tot:''f_tot'',tot2:''f_tot2''};'#10 +
@@ -603,6 +616,7 @@ begin
     '  for(const k in FIELDS) $(FIELDS[k]).value=t[k];'#10 +
     '  $(''f_bands'').value=t.bands;$(''f_codes'').value=t.codes;$(''f_pmode'').value=t.pmode;$(''f_nsp'').checked=!!t.nsp;$(''f_nup'').checked=!!t.nup;'#10 +
     '  buildIni();'#10 +
+    '  if(typeof drawChips===''function'')drawChips();'#10 +
     '}'#10 +
     'function buildIni(){'#10 +
     '  const v=id=>$(id).value.trim();'#10 +
@@ -638,6 +652,7 @@ begin
     '    if(!/\.ini$/i.test(n))return;'#10 +
     '    const li=document.createElement(''li'');li.textContent=n;if(n===current)li.className=''sel'';'#10 +
     '    if(crParseIni(files[n],files).problems.length)li.classList.add(''bad'');'#10 +
+    '    if(dirty.has(n))li.classList.add(''dirty'');'#10 +
     '    li.onclick=()=>{current=n;$(''f_file'').value=n;$(''ini'').value=files[n];iniToForm();$(''ini'').value=files[n];validate();refreshList();};'#10 +
     '    ul.appendChild(li);'#10 +
     '  });'#10 +
@@ -657,18 +672,26 @@ begin
     '$(''btnNew'').onclick=()=>{current='''';$(''f_file'').value=''new-contest.ini'';setForm(TPL[$(''tplSel'').value]||{});if($(''tplSel'').value!==''allja''){const t=Object.assign({},TPL.allja,TPL[$(''tplSel'').value]);setForm(t);}refreshList();validate();};'#10 +
     '$(''btnParse'').onclick=()=>{iniToForm();validate();};'#10 +
     '$(''btnCheck'').onclick=validate;'#10 +
-    'for(const id of [...Object.values(FIELDS),''f_bands'',''f_codes'',''f_pmode'',''f_nsp'',''f_nup'']) $(id).addEventListener(''input'',buildIni);'#10 +
+    'for(const id of [...Object.values(FIELDS),''f_bands'',''f_codes'',''f_pmode'',''f_nsp'',''f_nup'']) $(id).addEventListener(''input'',()=>{buildIni();const fn=$(''f_file'').value.trim();if(fn&&files[fn]!==undefined){dirty.add(fn);refreshList();}});'#10 +
+    '/* band toggles */'#10 +
+    'const BAND_DEF=[[''160M'',''1.9M''],[''80M'',''3.5M''],[''60M'',''5M''],[''40M'',''7M''],[''30M'',''10M''],[''20M'',''14M''],[''17M'',''18M''],[''15M'',''21M''],[''12M'',''24M''],[''10M'',''28M''],[''6M'',''50M''],[''2M'',''144M''],[''70CM'',''430M''],[''23CM'',''1200M'']];'#10 +
+    'function bandList(){return $(''f_bands'').value.split('','').map(x=>x.trim()).filter(Boolean);}'#10 +
+    'function drawChips(){const have=bandList().map(x=>x.split(''/'')[0].trim());const c=$(''chips'');c.innerHTML='''';'#10 +
+    '  BAND_DEF.forEach(([b,l])=>{const e=document.createElement(''button'');e.type=''button'';e.textContent=b;if(have.includes(b))e.className=''on'';'#10 +
+    '    e.onclick=()=>{let cur=bandList();if(have.includes(b))cur=cur.filter(x=>x.split(''/'')[0].trim()!==b);else{cur.push(b+''/''+l);cur.sort((x,y)=>BAND_DEF.findIndex(d=>d[0]===x.split(''/'')[0].trim())-BAND_DEF.findIndex(d=>d[0]===y.split(''/'')[0].trim()));}'#10 +
+    '      $(''f_bands'').value=cur.join('','');$(''f_bands'').dispatchEvent(new Event(''input''));drawChips();};c.appendChild(e);});}'#10 +
+    '$(''f_bands'').addEventListener(''input'',drawChips);'#10 +
     '$(''btnSave'').onclick=async()=>{'#10 +
     '  const v=validate();if(!v.ok){$(''status'').textContent=''Not saved: fix the errors first'';return;}'#10 +
     '  const fn=$(''f_file'').value.trim(),text=$(''ini'').value.replace(/\r\n/g,''\n'');'#10 +
-    '  files[fn]=text;current=fn;refreshList();'#10 +
+    '  files[fn]=text;current=fn;dirty.delete(fn);refreshList();'#10 +
     '  if(dirHandle){ try{ const h=await dirHandle.getFileHandle(fn,{create:true}); const w=await h.createWritable(); await w.write(new Blob([text],{type:''text/plain;charset=utf-8''})); await w.close(); $(''status'').textContent=''Saved ''+fn+'' (CQRLOG reloads it by itself)''; return; }catch(x){ $(''status'').textContent=''Write failed: ''+x.message; } }'#10 +
     '  const a=document.createElement(''a'');a.href=URL.createObjectURL(new Blob([text],{type:''text/plain;charset=utf-8''}));a.download=fn;a.click();'#10 +
     '  $(''status'').textContent=''Downloaded ''+fn+'' - move it to ~/.config/cqrlog/contests/'';'#10 +
     '};'#10 +
     ''#10 +
     '/* tabs */'#10 +
-    'const TABS=[[''p-edit'',''Definition''],[''p-extract'',''Extract test''],[''p-self'',''Self test''],[''p-help'',''Help'']];'#10 +
+    'const TABS=[[''p-edit'',''Definition''],[''p-adif'',''ADIF bulk test''],[''p-extract'',''Single test''],[''p-self'',''Self test''],[''p-help'',''Help'']];'#10 +
     'TABS.forEach(([id,t],i)=>{const b=document.createElement(''button'');b.textContent=t;b.dataset.p=id;b.onclick=()=>showTab(id);$(''tabs'').appendChild(b);});'#10 +
     'function showTab(id){document.querySelectorAll(''.pane'').forEach(p=>p.classList.toggle(''on'',p.id===id));document.querySelectorAll(''#tabs button'').forEach(b=>b.classList.toggle(''on'',b.dataset.p===id));}'#10 +
     'showTab(''p-edit'');'#10 +
@@ -730,11 +753,13 @@ begin
     '  for(const t of T.score){ const r=R(t.ini); const res=crCompute(r,t.rows.map(a=>({band:a[0],mode:a[1],value:a[2],cnt:a[3]})),0); ck(res.qso===t.qso&&res.mults===t.mults&&Math.abs(res.score-t.score)<1e-9,''score ''+t.ini); }'#10 +
     '  $(''s_out'').className=''msg ''+(fail?''ng'':''ok'');'#10 +
     '  $(''s_out'').textContent=out.join(''\n'')+(out.length?''\n'':'''')+''self test: ''+pass+'' passed, ''+fail+'' failed'';'#10 +
+    '  $(''ftest'').textContent=''tests.json ''+pass+''/''+(pass+fail)+'' passed'';'#10 +
     '  return {pass,fail};'#10 +
     '}'#10 +
     '$(''btnSelf'').onclick=selfTest;'#10 +
     'window.crEditor={crParseIni,crCheckRegex,crCompute,crExtract,crStatusText,selfTest,files};'#10 +
-    'setForm(Object.assign({},TPL.allja,{}));$(''f_file'').value=''new-contest.ini'';'#10 +
+    'setForm(Object.assign({},TPL.allja,{}));$(''f_file'').value=''new-contest.ini'';drawChips();'#10 +
+    'if(!window.showDirectoryPicker)$(''fxnote'').style.display=''block'';'#10 +
     '</script>'#10 +
     '</body>'#10 +
     '</html>'#10 +
@@ -907,12 +932,34 @@ begin
     'function preview(){'#10 +
     '  const m=merge(DEF,model),c=m.cell,h=m.header,a=m.acag,fs=m.font.size?m.font.size+''px'':''13px'';'#10 +
     '  if(tab===''flat''){'#10 +
-    '    const rows=[[''1'','''#$E9''#$96''#$A2''#$E6''#$9D''#$B1''',[''10'','''#$E6''#$9D''#$B1''#$E4''#$BA''#$AC''',1],[''11'','''#$E7''#$A5''#$9E''#$E5''#$A5''#$88''#$E5''#$B7''#$9D''',1],[''12'','''#$E5''#$8D''#$83''#$E8''#$91''#$89''',0],[''13'','''#$E5''#$9F''#$BC''#$E7''#$8E''#$89''',1]]];'#10 +
-    '    let t=''<table class="pv" style="font-size:''+fs+''"><tr>''+[''No.'',''Name'',''Done''].map(x=>`<th style="background:${h.bg};color:${h.fg}">${x}</th>`).join('''')+''</tr>'';'#10 +
-    '    t+=`<tr><td colspan="3" style="background:${h.groupBg};font-weight:bold">Area 1</td></tr>`;'#10 +
-    '    for(const r of [[''10'','''#$E6''#$9D''#$B1''#$E4''#$BA''#$AC''',1],[''11'','''#$E7''#$A5''#$9E''#$E5''#$A5''#$88''#$E5''#$B7''#$9D''',1],[''12'','''#$E5''#$8D''#$83''#$E8''#$91''#$89''',0],[''13'','''#$E5''#$9F''#$BC''#$E7''#$8E''#$89''',1],[''14'','''#$E8''#$8C''#$A8''#$E5''#$9F''#$8E''',0]])'#10 +
-    '      t+=`<tr style="background:${r[2]?c.bgGot:c.bgNone};color:${r[2]?c.colorGot:c.colorNone}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]?c.mark:''''}</td></tr>`;'#10 +
-    '    $(''pv'').innerHTML=t+''</table>'';'#10 +
+    '    const S=[[''101'',''Soya'',1,0],[''102'',''Kamikawa'',0,0],[''103'',''Rumoi'',0,0],[''10'',''Gunma'',1,1],[''11'',''Saitama'',0,1],[''12'',''Chiba'',0,0],[''13'',''Tokyo'',1,1],[''20'',''Nagano'',0,0],[''21'',''Gifu'',1,0],[''30'',''Osaka'',0,0]];'#10 +
+    '    const num=x=>/^\d+$/.test(x)?parseInt(x,10):NaN;'#10 +
+    '    const has=(codes,no)=>codes.split('','').some(t=>{t=t.trim();const r=t.match(/^(\d+)-(\d+)$/);return r?(num(no)>=+r[1]&&num(no)<=+r[2]):t.toUpperCase()===no.toUpperCase();});'#10 +
+    '    const groups=(m.rows&&m.rows.groups)||[];'#10 +
+    '    const areaOf=e=>{for(const g of groups) if(has(g.codes,e[0])) return g.title;return e[0].length>2?''Area 1'':e[0]<''20''?''Area 2'':''Area 3'';};'#10 +
+    '    const titles=[];groups.forEach(g=>{if(S.some(e=>areaOf(e)===g.title)&&!titles.includes(g.title))titles.push(g.title);});S.forEach(e=>{if(!titles.includes(areaOf(e)))titles.push(areaOf(e));});'#10 +
+    '    const nb=Math.max(1,Math.min(6,(m.rows&&m.rows.blocks)||4));'#10 +
+    '    const cb=(m.codeColumn&&m.codeColumn.bg&&m.codeColumn.bg!==''#FFFFFF'')?m.codeColumn.bg:null,ra=m.codeColumn&&m.codeColumn.align===''right'';'#10 +
+    '    const raw=model.codeColumn&&model.codeColumn.bg;'#10 +
+    '    let t=''<div style="overflow-x:auto"><b>Area tab</b><table class="pv" style="font-size:''+fs+''"><tr>''+Array.from({length:nb},()=>[''No.'',''Name'',''Done''].map(x=>`<th style="background:${h.bg};color:${h.fg}">${x}</th>`).join('''')).join('''')+''</tr>'';'#10 +
+    '    for(let i=0;i<titles.length;i+=nb){'#10 +
+    '      const blk=titles.slice(i,i+nb);'#10 +
+    '      t+=''<tr>''+Array.from({length:nb},(_,k)=>`<td colspan="3" style="background:${h.groupBg};font-weight:bold">${blk[k]||''''}</td>`).join('''')+''</tr>'';'#10 +
+    '      const lists=blk.map(tt=>S.filter(e=>areaOf(e)===tt));const mx=Math.max(...lists.map(l=>l.length));'#10 +
+    '      for(let r=0;r<mx;r++){t+=''<tr>'';for(let k=0;k<nb;k++){const e=lists[k]&&lists[k][r];'#10 +
+    '        if(!e){t+=''<td colspan="3"></td>'';continue;}'#10 +
+    '        t+=`<td style="background:${e[2]?c.bgGot:(raw?m.codeColumn.bg:c.bgNone)};color:${e[2]?c.colorGot:c.colorNone};text-align:${ra?''right'':''left''}">${e[0]}</td><td style="background:${e[2]?c.bgGot:c.bgNone};color:${e[2]?c.colorGot:c.colorNone}">${e[1]}</td><td style="background:${e[2]?c.bgGot:c.bgNone};color:${e[2]?c.colorGot:c.colorNone}">${e[2]?c.mark:''''}</td>`;}'#10 +
+    '        t+=''</tr>'';}'#10 +
+    '    }'#10 +
+    '    t+=''</table>'';'#10 +
+    '    const bands=m.columns&&m.columns.bands===''all''?[''160M'',''80M'',''40M'',''30M'',''20M'',''15M'',''10M'',''6M'']:[''40M'',''20M''];'#10 +
+    '    const fmt=(m.header.format||''{band}'').replace(/\\n/g,''\n'');const bw=(m.columns&&m.columns.width)||48;'#10 +
+    '    const wk=b=>S.filter(e=>e[b===''40M''?2:b===''20M''?3:-1]).length;'#10 +
+    '    t+=`<br><b>Band tab</b><table class="pv" style="font-size:${fs}"><tr><th style="background:${h.bg};color:${h.fg}">Area</th><th style="background:${h.bg};color:${h.fg}">No.</th><th style="background:${h.bg};color:${h.fg}">Name</th>`+'#10 +
+    '      bands.map(b=>`<th style="background:${h.bg};color:${h.fg};width:${bw}px;white-space:pre-line">${fmt.replace(''{band}'',b).replace(''{mult}'',wk(b)).replace(''{multtotal}'',S.length)}</th>`).join('''')+''</tr>'';'#10 +
+    '    S.forEach(e=>{t+=`<tr><td></td><td style="background:${e[2]||e[3]?c.bgGot:(raw?m.codeColumn.bg:c.bgNone)};text-align:${ra?''right'':''left''}">${e[0]}</td><td>${e[1]}</td>`+bands.map(b=>{const g=b===''40M''?e[2]:b===''20M''?e[3]:0;return `<td style="background:${g?c.bgGot:c.bgNone};color:${g?c.colorGot:c.colorNone};text-align:center">${g?c.mark:''''}</td>`;}).join('''')+''</tr>'';});'#10 +
+    '    if(m.totals&&m.totals.show) t+=`<tr style="font-weight:bold;background:${h.bg}"><td></td><td></td><td>Total</td>`+bands.map(b=>`<td style="text-align:center">${wk(b)}/${S.length}</td>`).join('''')+''</tr>'';'#10 +
+    '    $(''pv'').innerHTML=t+''</table></div>'';'#10 +
     '  } else {'#10 +
     '    const L=[[''1 '#$E9''#$96''#$A2''#$E6''#$9D''#$B1''',309,2,307],[''2 '#$E6''#$9D''#$B1''#$E6''#$B5''#$B7''',146,0,146],[''3 '#$E8''#$BF''#$91''#$E7''#$95''#$BF''',197,0,197]];'#10 +
     '    let t=`<div style="display:flex;gap:16px;flex-wrap:wrap"><table class="pv" style="font-size:${fs}"><tr><th style="background:${h.bg};color:${h.fg}">Area</th><th style="background:${h.bg};color:${h.fg}">Total</th><th style="background:${h.bg};color:${h.fg}">Worked</th><th style="background:${h.bg};color:${h.fg}">Missing</th></tr>`;'#10 +

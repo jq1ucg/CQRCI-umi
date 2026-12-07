@@ -161,12 +161,34 @@ function refresh(){ model=fromForm(); $('json').value=JSON.stringify(model,null,
 function preview(){
   const m=merge(DEF,model),c=m.cell,h=m.header,a=m.acag,fs=m.font.size?m.font.size+'px':'13px';
   if(tab==='flat'){
-    const rows=[['1','関東',['10','東京',1],['11','神奈川',1],['12','千葉',0],['13','埼玉',1]]];
-    let t='<table class="pv" style="font-size:'+fs+'"><tr>'+['No.','Name','Done'].map(x=>`<th style="background:${h.bg};color:${h.fg}">${x}</th>`).join('')+'</tr>';
-    t+=`<tr><td colspan="3" style="background:${h.groupBg};font-weight:bold">Area 1</td></tr>`;
-    for(const r of [['10','東京',1],['11','神奈川',1],['12','千葉',0],['13','埼玉',1],['14','茨城',0]])
-      t+=`<tr style="background:${r[2]?c.bgGot:c.bgNone};color:${r[2]?c.colorGot:c.colorNone}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]?c.mark:''}</td></tr>`;
-    $('pv').innerHTML=t+'</table>';
+    const S=[['101','Soya',1,0],['102','Kamikawa',0,0],['103','Rumoi',0,0],['10','Gunma',1,1],['11','Saitama',0,1],['12','Chiba',0,0],['13','Tokyo',1,1],['20','Nagano',0,0],['21','Gifu',1,0],['30','Osaka',0,0]];
+    const num=x=>/^\d+$/.test(x)?parseInt(x,10):NaN;
+    const has=(codes,no)=>codes.split(',').some(t=>{t=t.trim();const r=t.match(/^(\d+)-(\d+)$/);return r?(num(no)>=+r[1]&&num(no)<=+r[2]):t.toUpperCase()===no.toUpperCase();});
+    const groups=(m.rows&&m.rows.groups)||[];
+    const areaOf=e=>{for(const g of groups) if(has(g.codes,e[0])) return g.title;return e[0].length>2?'Area 1':e[0]<'20'?'Area 2':'Area 3';};
+    const titles=[];groups.forEach(g=>{if(S.some(e=>areaOf(e)===g.title)&&!titles.includes(g.title))titles.push(g.title);});S.forEach(e=>{if(!titles.includes(areaOf(e)))titles.push(areaOf(e));});
+    const nb=Math.max(1,Math.min(6,(m.rows&&m.rows.blocks)||4));
+    const cb=(m.codeColumn&&m.codeColumn.bg&&m.codeColumn.bg!=='#FFFFFF')?m.codeColumn.bg:null,ra=m.codeColumn&&m.codeColumn.align==='right';
+    const raw=model.codeColumn&&model.codeColumn.bg;
+    let t='<div style="overflow-x:auto"><b>Area tab</b><table class="pv" style="font-size:'+fs+'"><tr>'+Array.from({length:nb},()=>['No.','Name','Done'].map(x=>`<th style="background:${h.bg};color:${h.fg}">${x}</th>`).join('')).join('')+'</tr>';
+    for(let i=0;i<titles.length;i+=nb){
+      const blk=titles.slice(i,i+nb);
+      t+='<tr>'+Array.from({length:nb},(_,k)=>`<td colspan="3" style="background:${h.groupBg};font-weight:bold">${blk[k]||''}</td>`).join('')+'</tr>';
+      const lists=blk.map(tt=>S.filter(e=>areaOf(e)===tt));const mx=Math.max(...lists.map(l=>l.length));
+      for(let r=0;r<mx;r++){t+='<tr>';for(let k=0;k<nb;k++){const e=lists[k]&&lists[k][r];
+        if(!e){t+='<td colspan="3"></td>';continue;}
+        t+=`<td style="background:${e[2]?c.bgGot:(raw?m.codeColumn.bg:c.bgNone)};color:${e[2]?c.colorGot:c.colorNone};text-align:${ra?'right':'left'}">${e[0]}</td><td style="background:${e[2]?c.bgGot:c.bgNone};color:${e[2]?c.colorGot:c.colorNone}">${e[1]}</td><td style="background:${e[2]?c.bgGot:c.bgNone};color:${e[2]?c.colorGot:c.colorNone}">${e[2]?c.mark:''}</td>`;}
+        t+='</tr>';}
+    }
+    t+='</table>';
+    const bands=m.columns&&m.columns.bands==='all'?['160M','80M','40M','30M','20M','15M','10M','6M']:['40M','20M'];
+    const fmt=(m.header.format||'{band}').replace(/\\n/g,'\n');const bw=(m.columns&&m.columns.width)||48;
+    const wk=b=>S.filter(e=>e[b==='40M'?2:b==='20M'?3:-1]).length;
+    t+=`<br><b>Band tab</b><table class="pv" style="font-size:${fs}"><tr><th style="background:${h.bg};color:${h.fg}">Area</th><th style="background:${h.bg};color:${h.fg}">No.</th><th style="background:${h.bg};color:${h.fg}">Name</th>`+
+      bands.map(b=>`<th style="background:${h.bg};color:${h.fg};width:${bw}px;white-space:pre-line">${fmt.replace('{band}',b).replace('{mult}',wk(b)).replace('{multtotal}',S.length)}</th>`).join('')+'</tr>';
+    S.forEach(e=>{t+=`<tr><td></td><td style="background:${e[2]||e[3]?c.bgGot:(raw?m.codeColumn.bg:c.bgNone)};text-align:${ra?'right':'left'}">${e[0]}</td><td>${e[1]}</td>`+bands.map(b=>{const g=b==='40M'?e[2]:b==='20M'?e[3]:0;return `<td style="background:${g?c.bgGot:c.bgNone};color:${g?c.colorGot:c.colorNone};text-align:center">${g?c.mark:''}</td>`;}).join('')+'</tr>';});
+    if(m.totals&&m.totals.show) t+=`<tr style="font-weight:bold;background:${h.bg}"><td></td><td></td><td>Total</td>`+bands.map(b=>`<td style="text-align:center">${wk(b)}/${S.length}</td>`).join('')+'</tr>';
+    $('pv').innerHTML=t+'</table></div>';
   } else {
     const L=[['1 関東',309,2,307],['2 東海',146,0,146],['3 近畿',197,0,197]];
     let t=`<div style="display:flex;gap:16px;flex-wrap:wrap"><table class="pv" style="font-size:${fs}"><tr><th style="background:${h.bg};color:${h.fg}">Area</th><th style="background:${h.bg};color:${h.fg}">Total</th><th style="background:${h.bg};color:${h.fg}">Worked</th><th style="background:${h.bg};color:${h.fg}">Missing</th></tr>`;
