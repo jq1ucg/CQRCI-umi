@@ -47,22 +47,25 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
 </head>
 <body>
 <header>
-  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.1.0 · format version 1</span>
+  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.0 · format version 1</span>
   <button id="btnDir" class="pri">Open contests folder</button>
   <button id="btnFiles">Open files…</button>
   <button id="btnNew">New ▾</button>
   <select id="tplSel" aria-label="template"><option value="allja">Template: ALL JA (prefectures)</option><option value="fd">Template: Field Day</option><option value="6d">Template: 6m and Down</option><option value="acag">Template: ACAG (JARL master list)</option></select>
+  <button id="btnImp">Import UDC…</button>
   <button id="btnSave">Save</button>
   <span id="status" class="msg"></span>
 </header>
 <div id="fxnote">This browser cannot save into a folder directly: "Save" downloads the file. Move it to <code>~/.config/cqrlog/contests/</code> afterwards.</div>
 <input type="file" id="fileIn" multiple hidden>
+<input type="file" id="udcIn" multiple hidden accept=".udc,.sec,.txt">
 <main>
   <aside class="card"><b>Files</b><ul id="files"></ul><small id="fsmode"></small></aside>
   <section class="card">
     <div class="tabs" id="tabs"></div>
 
     <div class="pane" id="p-edit">
+      <details id="impbox" style="display:none" open><summary><b>UDC import report</b></summary><div id="imp" class="msg"></div></details>
       <div class="grid">
         <label>File name</label><input type="text" id="f_file" placeholder="my-contest.ini">
         <label>Name</label><input type="text" id="f_name">
@@ -78,6 +81,7 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
         <label>Order</label><select id="f_order"><option>file</option><option>asc</option></select>
         <label>Points default</label><input type="number" id="f_pdef" value="1">
         <label>Points by mode</label><input type="text" id="f_pmode" placeholder="CW=2,SSB=1">
+        <label>Points rules<br><small>Band.2M=2 and Rule.N.Code / Value / Mode / Band / Points, one per line</small></label><textarea id="f_prules" rows="3" spellcheck="false" placeholder="Rule.1.Code=101,102&#10;Rule.1.Points=5"></textarea>
         <label>Score formula</label><input type="text" id="f_formula" value="QSOPOINTS*MULTS">
         <label>Display type</label><select id="f_dtype"><option>flat</option><option>hierarchy</option><option>matrix</option><option>none</option></select>
         <label>Layout file</label><input type="text" id="f_layout" placeholder="name.layout.json">
@@ -113,18 +117,67 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
     </div>
 
     <div class="pane" id="p-help">
-      <h3>Format quick reference (details: contests/README.md)</h3>
+      <h3>1. これは何か</h3>
+      <p>CQRLOG の Contest 窓の集計（Status / Mult Table）の定義ファイル <code>*.ini</code> を編集・検査するツールです。このHTML1ファイルだけで動作し、通信はしません。表の見た目（色・列など）は別ツール <code>multi-layout-editor.html</code> で編集します。</p>
+      <h3>2. 基本の流れ</h3>
+      <ol>
+        <li><b>Open contests folder</b>（Chromium系）で <code>~/.config/cqrlog/contests/</code> を選ぶか、<b>Open files…</b> で <code>*.ini</code>（と <code>tests.json</code>）を開く。新規は <b>New ▾</b> でテンプレートから作る。</li>
+        <li><b>Definition</b> タブのフォームを編集する。下の INI プレビューが即時に変わる。INI を直接書き換えたときは <b>INI text → form</b> で反映する。</li>
+        <li><b>Validate</b> で検査する（CQRLOG 本体と同じ規則）。エラーがなくなるまで直す。</li>
+        <li><b>ADIF bulk test</b> / <b>Single test</b> で、実際のログや受信ナンバーからマルチが正しく取れるか確かめる。</li>
+        <li><b>Save</b> で保存する。フォルダを開いていればそこへ直接、そうでなければダウンロードされるので <code>~/.config/cqrlog/contests/</code> に置く。CQRLOG は更新を検知して再読込する（再起動不要。Rules ダイアログの Reload でも可）。</li>
+      </ol>
+      <h3>3. タブの使い方</h3>
       <table>
-        <tr><th>Section</th><th>Keys</th></tr>
-        <tr><td>[Contest]</td><td>Name, Match (regex, partial, case-insensitive), Priority</td></tr>
-        <tr><td>[Bands]</td><td>List=40M/7M,... (name in the log / label)</td></tr>
-        <tr><td>[Mults]</td><td>Source, Normalize (nospace,upper), Extract (1st group = code), Scope (band/bandmode/total), Codes (@file | a,b,c | db:JCC,JCG,AJA), Order (file/asc)</td></tr>
-        <tr><td>[Points]</td><td>Default=n, Mode.CW=n</td></tr>
-        <tr><td>[Score]</td><td>Formula (numbers, + - * / ( ), QSO QSOPOINTS MULTS DUPES)</td></tr>
-        <tr><td>[Display]</td><td>Type, Layout, Header, Line, Separator, Total, Total2; {name} / {name:-5}</td></tr>
+        <tr><th>タブ</th><th>内容</th></tr>
+        <tr><td>Definition</td><td>ファイル名、Name、Match、Priority、バンド（トグルボタンで選択）、マルチの取得元・抽出・集計範囲・コード表、得点、式、表示設定</td></tr>
+        <tr><td>ADIF bulk test</td><td>ADIF ファイルを読み込み、Source に選んだ項目（SRX_STRING 等）とバンドからマルチを抽出して一覧にする。抽出できなかった行も出る</td></tr>
+        <tr><td>Single test</td><td>コンテスト名・受信ナンバー・バンド・モードを1件入力して、マッチ・抽出・正規化の結果を確認する</td></tr>
+        <tr><td>Self test</td><td><code>tests.json</code> のテスト群を実行する（CQRLOG の <code>crtests</code> と同じベクタ）。結果は下部のバーにも出る</td></tr>
+        <tr><td>Help</td><td>この画面</td></tr>
       </table>
-      <p>Regex subset: <code>^ $ . \d \D \s \S \w \W [] [^] ( ) (?: ) | ? * + {n,m}</code>. No lookaround, named groups, flags, back references, lazy quantifiers.</p>
-      <p>Save: Chromium-based browsers write straight into the folder you opened; other browsers download the file — move it to <code>~/.config/cqrlog/contests/</code>. CQRLOG re-reads the folder by itself.</p>
+      <h3>4. 各項目（Definition）</h3>
+      <table>
+        <tr><th>項目</th><th>意味</th></tr>
+        <tr><td>File name</td><td>保存名（<code>*.ini</code>）。同名があれば上書き</td></tr>
+        <tr><td>Name</td><td>コンテストの表示名</td></tr>
+        <tr><td>Match</td><td>ログの contestname に部分一致する正規表現（大文字小文字を区別しない）</td></tr>
+        <tr><td>Priority</td><td>複数の定義が一致したとき、最大値のものを採用</td></tr>
+        <tr><td>Bands</td><td><code>ログ上の名前/表示名</code> のカンマ区切り。例 <code>40M/7M</code></td></tr>
+        <tr><td>Source</td><td>マルチを取り出す列：srx_string / srx / stx_string / stx / state / qth / remarks / loc / iota / county</td></tr>
+        <tr><td>Normalize</td><td><code>nospace</code>（空白除去）、<code>upper</code>（大文字化）。Extract の前に適用</td></tr>
+        <tr><td>Extract</td><td>コードを取り出す正規表現。<b>捕捉グループが1つ以上必要</b>で、最初のグループがコードになる</td></tr>
+        <tr><td>Scope</td><td><code>band</code>＝バンドごと、<code>bandmode</code>＝バンド×モードごと、<code>total</code>＝全体で1回</td></tr>
+        <tr><td>Codes</td><td>有効なコード表。<code>@ファイル</code>（同フォルダのテキスト）、<code>a,b,c</code>、<code>db:JCC,JCG,AJA</code>（JARL マスタ）</td></tr>
+        <tr><td>Order</td><td><code>file</code>＝Codes の並び、<code>asc</code>＝バイト順（<code>10 &lt; 101 &lt; 11</code>）</td></tr>
+        <tr><td>Points</td><td>既定の得点と、モード別（<code>CW=2,SSB=1</code>）。バンド別（<code>Band.2M=2</code>）と、条件付きの得点ルール <code>Rule.N.Code / Value / Mode / Band / Points</code> は INI を直接編集して書く（<code>5</code>＝置き換え、<code>+1</code>＝加算。最初に一致した置き換えルールが有効で、加算は全て足される。詳細は README の [Points]）</td></tr>
+        <tr><td>Score formula</td><td>数値、<code>+ - * / ( )</code>、変数 <code>QSO QSOPOINTS MULTS DUPES</code>。0 での除算は 0</td></tr>
+        <tr><td>Display type</td><td><code>flat</code> / <code>hierarchy</code> / <code>matrix</code> / <code>none</code></td></tr>
+        <tr><td>Layout file</td><td>見た目の定義 <code>*.layout.json</code>（同フォルダ）</td></tr>
+        <tr><td>Header / Line / Separator / Total / Total2</td><td>Status 窓の出力テンプレート。<code>{name}</code>、幅指定 <code>{name:5}</code>（負の値は左寄せ <code>{name:-5}</code>）</td></tr>
+      </table>
+      <h3>5. 正規表現（Pascal と JS で共通のサブセット）</h3>
+      <p>使える: <code>^ $ . \d \D \s \S \w \W [] [^] ( ) (?: ) | ? * + {n,m}</code> とエスケープ記号。<br>使えない: 先読み・後読み、名前付きグループ、フラグ、後方参照、<code>\b</code>、<code>\p</code>、POSIX クラス、lazy / possessive。Validate が使用不可の構文を指摘します。</p>
+      <h3>6. 検査と困ったとき</h3>
+      <table>
+        <tr><th>症状</th><th>対処</th></tr>
+        <tr><td>Open contests folder が無い・効かない</td><td>Firefox 等は非対応（上部の黄色い帯）。Open files… と Save（ダウンロード）を使う</td></tr>
+        <tr><td>Validate がエラー</td><td>メッセージの項目名を直す。壊れた INI は CQRLOG では読み飛ばされ、Rules ダイアログに ERR と表示される</td></tr>
+        <tr><td>マルチが取れない</td><td>Single test で Normalize→Extract の順に確認。Extract に捕捉グループがあるか、Source が実際のログの列か見る</td></tr>
+        <tr><td>保存したのに反映されない</td><td>保存先が <code>~/.config/cqrlog/contests/</code> か確認し、Rules ダイアログの Reload を押す。Priority が他の定義より小さくないかも確認</td></tr>
+        <tr><td>Self test が動かない</td><td>フォルダを開くか、Open files… で <code>tests.json</code> を一緒に開く</td></tr>
+      </table>
+      <h3>7. N1MM+ の UDC を取り込む（Import UDC…）</h3>
+      <p>N1MM+ の User Defined Contest（<code>*.udc</code>）と、そのマルチ用の <code>*.sec</code> を、CQRCI の定義に変換します。ヘッダの <b>Import UDC…</b> で <code>.udc</code> と <code>.sec</code> を<b>一緒に</b>選んでください（複数可。UDC の <code>MultWindowType</code> が SEC 先頭行の <code>Type=</code> と一致するものが使われます）。</p>
+      <ul>
+        <li>入手先: 国内 UDC は <a href="https://github.com/JI1FLB/N1MM-Japanese-Domestic-UDC" target="_blank" rel="noopener">JI1FLB/N1MM-Japanese-Domestic-UDC</a>（MIT）、海外は <a href="https://n1mmwp.hamdocs.com/mmfiles/categories/userdefinedcontests/" target="_blank" rel="noopener">N1MM+ のダウンロード一覧</a>（ログインが必要な場合あり）。zip は展開してから選ぶ。</li>
+        <li>結果は「UDC import report」に、変換できた項目・近似した項目（<code>!</code>）・無視した項目を表示します。必ず読んでから、Validate と ADIF bulk test で確認してください。</li>
+        <li>SEC は <code>&lt;Type&gt;.txt</code>（1行1コード）に変換され、INI の <code>Codes=@…txt</code> から参照されます。<b>Save</b> で INI と一緒に保存されます。</li>
+        <li>変換される: Name / DisplayName、マルチの種類（Sect, Misc, Exchange, Comment, Grid）、IsMultPer（band / bandmode / total）、MultiplierBands、PointsPerContact / BonusPoints の数値・モード別・バンド別・<code>SectIs_</code>・<code>ExchIs_</code>・<code>ExchIsNum</code>・<code>ExchIsNotNum</code>（Points の Rule に変換）、MultMult=0。</li>
+        <li>変換されない（報告のみ）: 国・大陸・<code>/QRP</code> 別の得点、コールサイン別のボーナス、時間帯・大陸・国・出力の倍率、2つ目以降のマルチ、国 / WPX / ゾーンなど DXCC 判定が要るマルチ、DupeType、Cabrillo、入力窓の設定。</li>
+        <li>Match は <code>^Name$</code>（UDC の Name と完全一致）で生成されます。Contest 窓に入力するコンテスト名が違う場合は Match を直してください。受信ナンバーの欄（srx_string）に RST を含めて入力する運用なら Extract を調整します。</li>
+      </ul>
+      <p>詳細仕様は <code>contests/README.md</code> を参照。保存形式は UTF-8・改行 LF。</p>
     </div>
   </section>
 </main>
@@ -250,7 +303,7 @@ function crParseIni(text,codesFiles){
   });
   const g=k=>seen[k];const L=k=>ln[k]||0;
   const r={name:g('contest.name')||'',match:g('contest.match')||'',prio:0,bands:[],source:'srx_string',nsp:false,nup:false,
-    extract:g('mults.extract')||'',scope:'band',order:'file',codes:[],codesDb:'',pdef:1,pmode:{},formula:'QSOPOINTS*MULTS',
+    extract:g('mults.extract')||'',scope:'band',order:'file',codes:[],codesDb:'',pdef:1,pmode:{},pband:{},prules:[],formula:'QSOPOINTS*MULTS',
     dtype:'flat',layout:'',hdr:'',line:'{label:-5}: {qso:3} QSO / {mult:2} Mult [{codes}]',sep:'----------------------------------',
     tot:'Total Score: {qso} QSO x {mult} Mult = {score}',tot2:''};
   if(!r.name) add(L('contest.name'),'[Contest] Name is required');
@@ -280,6 +333,29 @@ function crParseIni(text,codesFiles){
   }
   if(g('points.default')!==undefined){ if(!/^[+-]?\d+$/.test(g('points.default'))) add(L('points.default'),'Default must be an integer'); else r.pdef=parseInt(g('points.default'),10); }
   for(const k of Object.keys(seen)) if(k.startsWith('points.mode.')){ if(!/^[+-]?\d+$/.test(seen[k])) add(L(k),'mode points must be an integer'); else r.pmode[k.slice(12).toUpperCase()]=parseInt(seen[k],10); }
+  for(const k of Object.keys(seen)) if(k.startsWith('points.band.')){ if(!/^[+-]?\d+$/.test(seen[k])) add(L(k),'band points must be an integer'); else r.pband[k.slice(12).toUpperCase()]=parseInt(seen[k],10); }
+  { // [Points] Rule.N.Code / Value / Mode / Band / Points
+    const nums=new Set();
+    for(const k of Object.keys(seen)){ if(!k.startsWith('points.rule.'))continue;
+      const rest=k.slice(12),q=rest.indexOf('.');
+      if(q<0){add(L(k),'Rule keys are Rule.N.Code / Value / Mode / Band / Points');continue;}
+      const n=/^\d+$/.test(rest.slice(0,q))?parseInt(rest.slice(0,q),10):-1,f=rest.slice(q+1);
+      if(n<1||n>999){add(L(k),'Rule number must be 1..999');continue;}
+      if(!['code','value','mode','band','points'].includes(f)) add(L(k),'unknown key Rule.'+n+'.'+f+' (Code, Value, Mode, Band, Points)'); else nums.add(n);
+    }
+    for(const n of [...nums].sort((a,b)=>a-b)){
+      const b='points.rule.'+n+'.',R={add:false,pts:0,codes:null,modes:null,bands:null,re:null};let ln=0,has=false;
+      const list=(v,up)=>new Set(v.split(',').map(x=>x.trim()).filter(Boolean).map(x=>up?x.toUpperCase():x));
+      if(seen[b+'points']!==undefined){ let v=seen[b+'points'];ln=L(b+'points'); if(v[0]==='+'){R.add=true;v=v.slice(1);} if(!/^[+-]?\d+$/.test(v)) add(ln,'Rule.'+n+'.Points must be an integer (+n adds)'); else R.pts=parseInt(v,10); }
+      else add(0,'Rule.'+n+'.Points is required');
+      if(seen[b+'code']){R.codes=list(seen[b+'code'],false);has=true;}
+      if(seen[b+'mode']){R.modes=list(seen[b+'mode'],true);has=true;}
+      if(seen[b+'band']){R.bands=list(seen[b+'band'],true);has=true;}
+      if(seen[b+'value']){has=true;const e=crCheckRegex('('+seen[b+'value']+')');if(e)add(L(b+'value'),'Rule.'+n+'.Value: '+e);else{try{R.re=new RegExp(seen[b+'value']);}catch(x){add(L(b+'value'),'Rule.'+n+'.Value: '+x.message);}}}
+      if(!has) add(ln,'Rule.'+n+' needs at least one of Code, Value, Mode, Band');
+      r.prules.push(R);
+    }
+  }
   if(g('score.formula')) r.formula=g('score.formula');
   const ce=crCompileExpr(r.formula); if(ce.err) add(L('score.formula'),'Formula: '+ce.err); else r.tok=ce.tok;
   if(g('display.type')!==undefined) r.dtype=g('display.type').toLowerCase();
@@ -288,8 +364,25 @@ function crParseIni(text,codesFiles){
   for(const [k,f] of [['header','hdr'],['line','line'],['separator','sep'],['total','tot'],['total2','tot2']]) if(g('display.'+k)!==undefined) r[f]=g('display.'+k);
   return {rule:r,problems:pr};
 }
+function crNorm(r,raw){let v=raw;if(r.nsp)v=v.replace(/ /g,'');if(r.nup)v=v.replace(/[a-z]/g,c=>c.toUpperCase());return v;}
+// points of one QSO group: Default < Band.x < Mode.x, then the first matching Rule.N set (n) and every matching add (+n)
+function crPoints(r,band,mode,raw){
+  const ub=(band||'').toUpperCase(),um=(mode||'').toUpperCase();
+  let res=r.pdef;if(r.pband[ub]!==undefined)res=r.pband[ub];if(r.pmode[um]!==undefined)res=r.pmode[um];
+  if(!r.prules.length)return res;
+  const code=crExtract(r,raw);let add=0,done=false;
+  for(const q of r.prules){
+    if(!q.add&&done)continue;
+    if(q.modes&&!q.modes.has(um))continue;
+    if(q.bands&&!q.bands.has(ub))continue;
+    if(q.codes&&(code===null||!q.codes.has(code)))continue;
+    if(q.re&&!q.re.test(crNorm(r,raw)))continue;
+    if(q.add)add+=q.pts;else{res=q.pts;done=true;}
+  }
+  return res+add;
+}
 function crExtract(r,raw){
-  let v=raw;if(r.nsp)v=v.replace(/ /g,'');if(r.nup)v=v.replace(/[a-z]/g,c=>c.toUpperCase());
+  let v=crNorm(r,raw);
   if(!v||!r.extractRe)return null;
   const m=r.extractRe.exec(v);if(!m||!m[1])return null;
   if(r.codes.length&&!r.codes.includes(m[1]))return null;
@@ -301,7 +394,7 @@ function crCompute(r,rows,dupes){
   const all=new Set(),bm=new Set();
   for(const w of rows){
     const b=bands.find(x=>x.band===w.band);if(!b)continue;
-    b.qso+=w.cnt;b.points+=w.cnt*(r.pmode[(w.mode||'').toUpperCase()]??r.pdef);
+    b.qso+=w.cnt;b.points+=w.cnt*crPoints(r,w.band,w.mode,w.value);
     const c=crExtract(r,w.value);
     if(c!==null){b.set.add(c);all.add(c);bm.add(bands.indexOf(b)+'|'+w.mode+'|'+c);}
   }
@@ -339,7 +432,7 @@ function setForm(d){
   const t=Object.assign({prio:0,source:'srx_string',nsp:0,nup:0,scope:'band',order:'file',pdef:1,pmode:'',formula:'QSOPOINTS*MULTS',dtype:'flat',layout:'',hdr:'',
     line:'{label:-5}: {qso:3} QSO / {mult:2} Mult [{codes}]',sep:'----------------------------------',tot:'Total Score: {qso} QSO x {mult} Mult = {score}',tot2:'',bands:'',codes:'',extract:'',name:'',match:''},d);
   for(const k in FIELDS) $(FIELDS[k]).value=t[k];
-  $('f_bands').value=t.bands;$('f_codes').value=t.codes;$('f_pmode').value=t.pmode;$('f_nsp').checked=!!t.nsp;$('f_nup').checked=!!t.nup;
+  $('f_bands').value=t.bands;$('f_codes').value=t.codes;$('f_pmode').value=t.pmode;$('f_prules').value=t.prules||'';$('f_nsp').checked=!!t.nsp;$('f_nup').checked=!!t.nup;
   buildIni();
   if(typeof drawChips==='function')drawChips();
 }
@@ -352,15 +445,16 @@ function buildIni(){
   if(nrm)L.push('Normalize='+nrm);
   L.push('Extract='+v('f_extract'),'Scope='+v('f_scope'));
   if(v('f_codes'))L.push('Codes='+v('f_codes'));
-  L.push('Order='+v('f_order'),'','[Points]','Default='+(v('f_pdef')||1),...pm,'','[Score]','Formula='+v('f_formula'),'','[Display]','Type='+v('f_dtype'));
+  L.push('Order='+v('f_order'),'','[Points]','Default='+(v('f_pdef')||1),...pm,...$('f_prules').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean),'','[Score]','Formula='+v('f_formula'),'','[Display]','Type='+v('f_dtype'));
   if(v('f_layout'))L.push('Layout='+v('f_layout'));
   for(const [k,id] of [['Header','f_hdr'],['Line','f_line'],['Separator','f_sep'],['Total','f_tot'],['Total2','f_tot2']]) if(v(id)) L.push(k+'='+v(id));
   $('ini').value=L.join('\n')+'\n';
 }
+function pointsExtra(text){const o=[];let sec='';text.split(/\r?\n/).forEach(l=>{const t=l.trim();if(t[0]==='['){sec=t.slice(1,t.indexOf(']')).trim().toLowerCase();return;}if(sec==='points'&&t&&t[0]!==';'&&t[0]!=='#'&&!/^(default|mode\.)/i.test(t))o.push(t);});return o.join('\n');}
 function iniToForm(){
   const {rule:r}=crParseIni($('ini').value,files);
   setForm({name:r.name,match:r.match,prio:r.prio,bands:r.bands.map(b=>b.n===b.l?b.n:b.n+'/'+b.l).join(','),source:r.source,nsp:r.nsp,nup:r.nup,extract:r.extract,scope:r.scope,
-    codes:(/^\s*codes\s*=\s*(.*)$/im.exec($('ini').value)||[])[1]||'',order:r.order,pdef:r.pdef,pmode:Object.entries(r.pmode).map(([k,v])=>k+'='+v).join(','),formula:r.formula,dtype:r.dtype,layout:r.layout,hdr:r.hdr,line:r.line,sep:r.sep,tot:r.tot,tot2:r.tot2});
+    codes:(/^\s*codes\s*=\s*(.*)$/im.exec($('ini').value)||[])[1]||'',order:r.order,pdef:r.pdef,pmode:Object.entries(r.pmode).map(([k,v])=>k+'='+v).join(','),prules:pointsExtra($('ini').value),formula:r.formula,dtype:r.dtype,layout:r.layout,hdr:r.hdr,line:r.line,sep:r.sep,tot:r.tot,tot2:r.tot2});
   $('ini').value=$('ini').value; // keep the user's text
 }
 function validate(){
@@ -397,23 +491,201 @@ $('btnDir').onclick=async()=>{
 $('btnNew').onclick=()=>{current='';$('f_file').value='new-contest.ini';setForm(TPL[$('tplSel').value]||{});if($('tplSel').value!=='allja'){const t=Object.assign({},TPL.allja,TPL[$('tplSel').value]);setForm(t);}refreshList();validate();};
 $('btnParse').onclick=()=>{iniToForm();validate();};
 $('btnCheck').onclick=validate;
-for(const id of [...Object.values(FIELDS),'f_bands','f_codes','f_pmode','f_nsp','f_nup']) $(id).addEventListener('input',()=>{buildIni();const fn=$('f_file').value.trim();if(fn&&files[fn]!==undefined){dirty.add(fn);refreshList();}});
+for(const id of [...Object.values(FIELDS),'f_bands','f_codes','f_pmode','f_prules','f_nsp','f_nup']) $(id).addEventListener('input',()=>{buildIni();const fn=$('f_file').value.trim();if(fn&&files[fn]!==undefined){dirty.add(fn);refreshList();}});
 /* band toggles */
-const BAND_DEF=[['160M','1.9M'],['80M','3.5M'],['60M','5M'],['40M','7M'],['30M','10M'],['20M','14M'],['17M','18M'],['15M','21M'],['12M','24M'],['10M','28M'],['6M','50M'],['2M','144M'],['70CM','430M'],['23CM','1200M']];
+const BAND_DEF=[['160M','1.9M'],['80M','3.5M'],['60M','5M'],['40M','7M'],['30M','10M'],['20M','14M'],['17M','18M'],['15M','21M'],['12M','24M'],['10M','28M'],['6M','50M'],['2M','144M'],['70CM','430M'],['23CM','1200M'],['13CM','2400M'],['6CM','5600M'],['3CM','10G']];
 function bandList(){return $('f_bands').value.split(',').map(x=>x.trim()).filter(Boolean);}
 function drawChips(){const have=bandList().map(x=>x.split('/')[0].trim());const c=$('chips');c.innerHTML='';
   BAND_DEF.forEach(([b,l])=>{const e=document.createElement('button');e.type='button';e.textContent=b;if(have.includes(b))e.className='on';
     e.onclick=()=>{let cur=bandList();if(have.includes(b))cur=cur.filter(x=>x.split('/')[0].trim()!==b);else{cur.push(b+'/'+l);cur.sort((x,y)=>BAND_DEF.findIndex(d=>d[0]===x.split('/')[0].trim())-BAND_DEF.findIndex(d=>d[0]===y.split('/')[0].trim()));}
       $('f_bands').value=cur.join(',');$('f_bands').dispatchEvent(new Event('input'));drawChips();};c.appendChild(e);});}
 $('f_bands').addEventListener('input',drawChips);
+async function writeOne(fn,text){
+  if(dirHandle){ const h=await dirHandle.getFileHandle(fn,{create:true}); const w=await h.createWritable(); await w.write(new Blob([text],{type:'text/plain;charset=utf-8'})); await w.close(); return true; }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=fn;a.click();return false;
+}
 $('btnSave').onclick=async()=>{
   const v=validate();if(!v.ok){$('status').textContent='Not saved: fix the errors first';return;}
   const fn=$('f_file').value.trim(),text=$('ini').value.replace(/\r\n/g,'\n');
-  files[fn]=text;current=fn;dirty.delete(fn);refreshList();
-  if(dirHandle){ try{ const h=await dirHandle.getFileHandle(fn,{create:true}); const w=await h.createWritable(); await w.write(new Blob([text],{type:'text/plain;charset=utf-8'})); await w.close(); $('status').textContent='Saved '+fn+' (CQRLOG reloads it by itself)'; return; }catch(x){ $('status').textContent='Write failed: '+x.message; } }
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=fn;a.click();
-  $('status').textContent='Downloaded '+fn+' - move it to ~/.config/cqrlog/contests/';
+  files[fn]=text;current=fn;dirty.delete(fn);
+  const extra=[...dirty].filter(n=>files[n]!==undefined&&(/\.txt$/i.test(n)||(/\.ini$/i.test(n)&&n!==fn&&!crParseIni(files[n],files).problems.length)));   // code lists and other INIs made by "Import UDC"
+  try{
+    let direct=await writeOne(fn,text);
+    for(const n of extra){await writeOne(n,files[n]);dirty.delete(n);}
+    refreshList();
+    $('status').textContent=(direct?'Saved ':'Downloaded ')+[fn,...extra].join(', ')+(direct?' (CQRLOG reloads it by itself)':' - move it to ~/.config/cqrlog/contests/');
+  }catch(x){ refreshList(); $('status').textContent='Write failed: '+(x.message||x); }
 };
+
+
+/* ===== N1MM+ UDC import (Import UDC…): see README "Importing N1MM+ user defined contests" ===== */
+const UDC_BANDS=[['160M','1.9M'],['80M','3.5M'],['60M','5M'],['40M','7M'],['30M','10M'],['20M','14M'],['17M','18M'],['15M','21M'],['12M','24M'],['10M','28M'],['6M','50M'],['4M','70M'],['2M','144M'],['1.25M','222M'],['70CM','430M'],['33CM','900M'],['23CM','1200M'],['13CM','2400M'],['9CM','3400M'],['6CM','5600M'],['3CM','10G']];
+const UDC_MB={1:['160M','80M','40M','20M','15M','10M'],2:['160M','80M','40M','30M','20M','17M','15M','12M','10M'],3:['160M','80M','40M','20M','15M','10M','6M','2M'],4:['6M','2M','70CM','23CM','13CM','6CM','3CM']};
+const UDC_MODES={CW:'CW',SSB:'SSB',USB:'SSB',LSB:'SSB',FM:'FM',AM:'AM',RTTY:'RTTY'};
+function udcParse(text){
+  const o={};
+  String(text).replace(/^﻿/,'').split(/\r?\n/).forEach(l=>{
+    if(/^\s*[*;#]/.test(l)||/^\s*\[/.test(l))return;
+    const m=/^\s*\/?([A-Za-z0-9_]+)\/?\s*=\s*(.*?)\s*$/.exec(l);
+    if(m)o[m[1].toLowerCase()]=m[2];
+  });
+  return o;
+}
+function secParse(text){
+  const L=String(text).replace(/^﻿/,'').split(/\r?\n/);
+  const h=/^\s*Type\s*=\s*(\S*)/i.exec(L[0]||'');
+  if(!h)return null;
+  const codes=[];L.slice(1).forEach(l=>{const c=l.trim();if(c&&!codes.includes(c))codes.push(c);});
+  return {type:h[1],codes};
+}
+function udcPoints(v,W,nup,what){
+  // PointsPerContact / BonusPoints -> {def,mode,band,rules}. rules: [{code:[..]|value:'regex',pts,add}] (first matching set wins, adds accumulate)
+  const tk=String(v||'').split(',').map(x=>x.trim()).filter(x=>x!=='');
+  const plain=[],mode={},band={},skip=[],items=[];
+  const isNum=x=>x!==undefined&&/^\+?-?\d+(\.\d+)?$/.test(x);
+  const esc=t=>t.replace(/[.\-\/\\^$*+?()[\]{}|]/g,'\\$&');
+  const norm=t=>nup?t.toUpperCase():t;
+  for(let i=0;i<tk.length;i++){
+    const t=tk[i],nx=tk[i+1];
+    if(/^\d+(\.\d+)?$/.test(t)){plain.push(parseFloat(t));continue;}
+    let m=/^([A-Za-z]+)\s+(\d+(\.\d+)?)$/.exec(t);
+    if(m&&UDC_MODES[m[1].toUpperCase()]){mode[UDC_MODES[m[1].toUpperCase()]]=parseFloat(m[2]);continue;}
+    if(UDC_MODES[t.toUpperCase()]&&isNum(nx)){mode[UDC_MODES[t.toUpperCase()]]=parseFloat(nx);i++;continue;}
+    m=/^(\d+(?:\.\d+)?)(m|cm)$/i.exec(t);
+    if(m&&isNum(nx)){band[m[1]+m[2].toUpperCase()]=parseFloat(nx);i++;continue;}
+    const add=isNum(nx)&&nx[0]==='+',pts=isNum(nx)?parseFloat(nx):NaN;
+    if(isNum(nx)){
+      m=/^(SectIs|ExchIs)_(.+)$/.exec(t);
+      if(m&&m[2].toLowerCase()==='empty'&&m[1]==='ExchIs'){items.push({kind:'value',key:'^$',pts,add});i++;continue;}
+      if(m){items.push({kind:m[1]==='SectIs'?'code':'ex',key:norm(m[2]),pts,add});i++;continue;}
+      if(/^ExchIsNum$/i.test(t)){items.push({kind:'value',key:'^\\d+$',pts,add});i++;continue;}
+      if(/^ExchIsNotNum$/i.test(t)){items.push({kind:'value',key:'\\D',pts,add});i++;continue;}
+    }
+    skip.push([t,isNum(nx)?parseFloat(nx):null]);if(isNum(nx))i++;
+  }
+  const most=a=>{const c={};a.forEach(x=>c[x]=(c[x]||0)+1);return parseFloat(Object.keys(c).sort((x,y)=>c[y]-c[x]||x-y)[0]);};
+  let def=1;
+  if(plain.length)def=plain[0];
+  else if(Object.keys(mode).length)def=most(Object.values(mode));
+  else if(Object.keys(band).length)def=most(Object.values(band));
+  // group the items: one rule per (kind,pts,add); code lists are merged, the first occurrence of a code wins
+  const rules=[],seen={},grp={};
+  const ordered=items.filter(x=>x.kind==='code').concat(items.filter(x=>x.kind==='ex'),items.filter(x=>x.kind==='value'));   // SectIs first (UDC rule)
+  for(const it of ordered){
+    if(it.kind==='value'){rules.push({value:it.key,pts:it.pts,add:it.add});continue;}
+    const sk=it.kind+'|'+it.key;if(seen[sk])continue;seen[sk]=1;      // the first occurrence of a code wins
+    const k=it.kind+'|'+it.pts+'|'+it.add;
+    if(!grp[k]){grp[k]={kind:it.kind,keys:[],pts:it.pts,add:it.add};rules.push(grp[k]);}
+    grp[k].keys.push(it.key);
+  }
+  rules.forEach(r=>{ if(r.keys){ if(r.kind==='code')r.code=r.keys; else r.value='^(?:'+r.keys.map(esc).join('|')+')$'; } });
+  const lost=skip.filter(([t,n])=>!(what==='PointsPerContact'&&n!==null&&n===def));   // a condition that gives the default points changes nothing
+  if(lost.length)W.push(['warn',what+': '+lost.length+' condition(s) are not converted ('+lost.slice(0,3).map(x=>x[0]).join(', ')+(lost.length>3?', …':'')+')']);
+  return {def,mode,band,rules,plain:plain.length>0};
+}
+function udcToIni(u,secs){
+  const W=[];const g=k=>(u[k]||'').trim();
+  const nm=g('name'),disp=g('displayname')||nm;
+  if(!nm)return {error:'no Name= in the UDC file'};
+  const mt=g('multiplier1name'),sql=g('multsqlstring'),nmults=g('nummults')===''?1:parseInt(g('nummults'),10);
+  const mm=g('multmult')==='0';
+  // multiplier source
+  let src='srx_string',ext='^(.+)$',nsp=1,nup=1,codes=[],codesFile='',hasMult=true,msg='';
+  const kind=(sql||mt).toLowerCase();
+  if(!kind||kind==='n/a'||nmults===0){hasMult=false;}
+  else if(kind==='section'||kind==='sect'){
+    const wt=g('multwindowtype');
+    const sec=wt?secs[wt.toLowerCase()]:null;
+    if(sec){codes=sec.codes;codesFile=wt.toLowerCase().replace(/[^a-z0-9._-]/g,'_')+'.txt';}
+    else W.push(['warn','the section list "'+(wt||'?')+'.sec" was not loaded: every value of the exchange counts as a multiplier. Import the .sec file together with the .udc']);
+    if(codes.some(c=>/[a-z]/.test(c)))nup=0;
+  }
+  else if(kind==='misc'||kind==='misctext'||kind==='exchange'){W.push(['info','multiplier "'+(sql||mt)+'": the received exchange (srx_string) is used; no code list']);}
+  else if(kind==='comment'){src='remarks';nup=0;W.push(['info','multiplier "Comment": the log field "remarks" is used']);}
+  else if(kind==='grid'||kind==='sgrid'||kind==='gridsquare'){src='loc';ext=kind==='sgrid'?'^([A-Z]{2}\\d{2}[A-Z]{2})':'^([A-Z]{2}\\d{2})';W.push(['info','multiplier grid square: the log field "loc" is used']);}
+  else if(kind==='cqzone'||kind==='zn'){ext='^(\\d{1,2})$';W.push(['warn','multiplier "'+kind+'": taken from the received exchange (srx_string); check the Extract expression']);}
+  else {hasMult=false;W.push(['warn','multiplier type "'+(sql||mt)+'" cannot be tallied from the log fields (CQRCI has no DXCC / prefix / zone lookup): the score uses the QSO points only']);}
+  if(g('multiplier2name')&&g('multiplier2name').toLowerCase()!=='n/a'||g('multsqlstring2')&&g('multsqlstring2').toLowerCase()!=='n/a')W.push(['warn','a second multiplier is defined: only multiplier 1 is converted']);
+  // scope
+  let scope='band';
+  if(hasMult){
+    const ip=g('ismult1per')||g('ismultper');
+    if(ip===''||ip==='0'){W.push(['warn','IsMultPer is '+(ip===''?'empty':'0')+': once per band is assumed']);}
+    else if(ip==='2'){scope='bandmode';W.push(['warn','IsMultPer=2 (once per mode): converted to once per band and mode']);}
+    else if(ip==='3')scope='bandmode';
+    else if(ip==='4')scope='total';
+  }
+  // points
+  const P=udcPoints(g('pointspercontact'),W,nup,'PointsPerContact');
+  const BP=g('bonuspoints')?udcPoints(g('bonuspoints'),W,nup,'BonusPoints'):{rules:[]};
+  // bands
+  const mb=parseInt(g('multiplierbands'),10);
+  let bl=(UDC_MB[mb]||UDC_MB[g('multiplierbands')===''?2:1]).slice();
+  if(g('multiplierbands')==='')W.push(['info','MultiplierBands is empty: all HF bands are used']);
+  Object.keys(P.band).forEach(b=>{if(!bl.includes(b)&&UDC_BANDS.some(x=>x[0]===b))bl.push(b);});
+  bl=UDC_BANDS.filter(x=>bl.includes(x[0]));
+  // ignored items
+  const ign=[];
+  if(g('bonuspoints2'))ign.push('BonusPoints2');
+  ['pointsmultattimelocal','pointsmultattimegmt','pointsmultbymode','pointsmultbycontinent','pointsmultbycountry','pointsmultbycategory','countmultonlyforsec','countmultonlyfor','donotcountmultonlyfor'].forEach(k=>{if(g(k))ign.push(k);});
+  if(g('powermult')&&g('powermult')!=='1')ign.push('PowerMult');
+  if(ign.length)W.push(['warn','not converted (the Status would differ): '+ign.join(', ')]);
+  W.push(['info','dupe rule, entry window, Cabrillo and macro settings are not part of a tally definition and are ignored']);
+  const esc=s=>s.replace(/[.\-\/\\]/g,'\\$&');
+  const file=nm.toLowerCase().replace(/[^a-z0-9._-]/g,'_')+'.ini';
+  const L=['; imported from the N1MM+ UDC "'+nm+'" (Revision '+(g('revision')||'?')+', author '+(g('authorname')||g('callsign')||'?')+')','[Contest]','Name='+disp,'Match=^'+esc(nm)+'$','Priority=0','',
+    '[Bands]','List='+bl.map(x=>x[0]+'/'+x[1]).join(','),'','[Mults]','Source='+src];
+  const nrm=[nsp?'nospace':'',nup?'upper':''].filter(Boolean).join(',');
+  if(nrm)L.push('Normalize='+nrm);
+  L.push('Extract='+ext,'Scope='+scope);
+  if(codesFile)L.push('Codes=@'+codesFile,'Order=file'); else L.push('Order=asc');
+  L.push('','[Points]','Default='+P.def);
+  Object.entries(P.band).forEach(([bn,n])=>L.push('Band.'+bn+'='+n));
+  Object.entries(P.mode).forEach(([m,n])=>L.push('Mode.'+m+'='+n));
+  let rn=0;
+  P.rules.concat(BP.rules).forEach(r=>{rn++;L.push(r.code?'Rule.'+rn+'.Code='+r.code.join(','):'Rule.'+rn+'.Value='+r.value,'Rule.'+rn+'.Points='+(r.add?'+':'')+r.pts);});
+  L.push('','[Score]','Formula='+((hasMult&&!mm)?'QSOPOINTS*MULTS':'QSOPOINTS'),'','[Display]','Type=flat','Header=--- '+disp+' Status ---',
+    'Line={label:-5}: {qso:3} QSO / {mult:2} Mult [{codes}]','Separator=----------------------------------','Total=Total Score: {qso} QSO x {mult} Mult = {score}');
+  let codesText='';
+  if(codesFile)codesText='# generated from the N1MM+ section list "'+g('multwindowtype')+'.sec" ('+codes.length+' codes)\n'+codes.join('\n')+'\n';
+  return {file,ini:L.join('\n')+'\n',codesFile,codesText,warns:W,name:nm,ncodes:codes.length};
+}
+async function udcReadText(f){
+  const b=await f.arrayBuffer();
+  try{return new TextDecoder('utf-8',{fatal:true}).decode(b);}catch(x){return new TextDecoder('shift_jis').decode(b);}
+}
+async function udcImport(list){
+  const udcs=[],secs={};const out=[];
+  for(const f of list){
+    const t=await udcReadText(f);
+    if(/\.sec$/i.test(f.name)){const s=secParse(t);if(s){const k=s.type.toLowerCase();if(secs[k]&&secs[k].codes.join()!==s.codes.join())out.push(['warn',f.name+': another section list has the same Type "'+s.type+'"; this one is used (import one version only)']);secs[k]=s;}else out.push(['ng',f.name+': not a section list (first line "Type=…" missing)']);}
+    else if(/\.udc$/i.test(f.name))udcs.push([f.name,t]);
+    else out.push(['ng',f.name+': ignored (only .udc and .sec files)']);
+  }
+  let first='';const made={};
+  for(const [fn,t] of udcs){
+    const r=udcToIni(udcParse(t),secs);
+    if(r.error){out.push(['ng',fn+': '+r.error]);continue;}
+    if(made[r.file])out.push(['warn',fn+': same Name as '+made[r.file]+' - its result replaces the earlier one (import one file per contest)']);
+    made[r.file]=fn;
+    files[r.file]=r.ini;dirty.add(r.file);
+    if(r.codesFile){files[r.codesFile]=r.codesText;dirty.add(r.codesFile);}
+    const p=crParseIni(r.ini,files).problems;
+    const w=r.warns.filter(x=>x[0]==='warn').length;
+    out.push([p.length?'ng':(w?'warn':'ok'),fn+' -> '+r.file+(r.codesFile?' + '+r.codesFile+' ('+r.ncodes+' codes)':'')]);
+    p.forEach(x=>out.push(['ng','   INI problem: '+(x.line?'line '+x.line+': ':'')+x.msg]));
+    r.warns.forEach(x=>out.push([x[0],'   '+(x[0]==='warn'?'! ':'- ')+x[1]]));
+    if(!first)first=r.file;
+  }
+  $('impbox').style.display='';$('imp').textContent='';
+  out.forEach(([k,m])=>{const d=document.createElement('div');d.className=k==='ng'?'ng':(k==='ok'?'ok':'');d.textContent=m;$('imp').appendChild(d);});
+  refreshList();
+  if(first){current=first;$('f_file').value=first;$('ini').value=files[first];iniToForm();$('ini').value=files[first];validate();refreshList();showTab('p-edit');}
+  $('status').textContent=udcs.length+' UDC file(s) read; "Save" writes the INI and its code list';
+  return out;
+}
+$('btnImp').onclick=()=>$('udcIn').click();
+$('udcIn').onchange=e=>{udcImport([...e.target.files]);e.target.value='';};
 
 /* tabs */
 const TABS=[['p-edit','Definition'],['p-adif','ADIF bulk test'],['p-extract','Single test'],['p-self','Self test'],['p-help','Help']];
@@ -476,6 +748,32 @@ function selfTest(){
   const rules={};const R=n=>rules[n]||(rules[n]=crParseIni(files[n]||'',files).rule);
   for(const t of T.extract){ if(!files[t.ini]){ck(false,'missing '+t.ini);continue;} const c=crExtract(R(t.ini),t.value); ck(c===t.code,'extract "'+t.value+'" -> '+c); }
   for(const t of T.score){ const r=R(t.ini); const res=crCompute(r,t.rows.map(a=>({band:a[0],mode:a[1],value:a[2],cnt:a[3]})),0); ck(res.qso===t.qso&&res.mults===t.mults&&Math.abs(res.score-t.score)<1e-9,'score '+t.ini); }
+  for(const t of (T.points||[])){ const q=crParseIni(t.ini.join('\n')+'\n',{});ck(q.problems.length===0,'points load: '+t.name+' '+JSON.stringify(q.problems));
+    const res=crCompute(q.rule,t.rows.map(a=>({band:a[0],mode:a[1],value:a[2],cnt:a[3]})),0);ck(res.points===t.points,'points '+t.name+': '+res.points); }
+  for(const t of (T.pointsProblems||[])){ const q=crParseIni(t.ini.join('\n')+'\n',{});ck(q.problems.length===t.problems,'points problems '+t.name+': '+q.problems.length); }
+  { // N1MM+ UDC import
+    const U='[Contest]\nName = TESTQP\nDisplayName = Test QP\nMode = BOTH\nMultiplier1Name = Sect\nMultSqlString = Section\nPointsPerContact = SSB, 1, CW, 2\nMultWindowType = TESTQP\nNumMults = 1\nMultiplierBands = 2\nIsMultPer = 1\n';
+    const sec=secParse('Type=TESTQP  SubType=\r\n101\r\n102\r\n101\r\n02\r\n');
+    ck(sec&&sec.type==='TESTQP'&&sec.codes.join()==='101,102,02','udc: secParse');
+    const r=udcToIni(udcParse(U),{testqp:sec});
+    ck(r.file==='testqp.ini'&&r.codesFile==='testqp.txt'&&r.ncodes===3,'udc: file names');
+    const f2=Object.assign({},files);f2[r.codesFile]=r.codesText;
+    const q=crParseIni(r.ini,f2);
+    ck(q.problems.length===0,'udc: converted INI is valid');
+    ck(q.rule.scope==='band'&&q.rule.bands.length===9&&q.rule.pmode.CW===2&&q.rule.formula==='QSOPOINTS*MULTS','udc: scope, bands, points, formula');
+    const c=crCompute(q.rule,[{band:'40M',mode:'CW',value:'101',cnt:2},{band:'40M',mode:'SSB',value:'999',cnt:1},{band:'20M',mode:'CW',value:'101',cnt:1}],0);
+    ck(c.qso===4&&c.mults===2&&c.score===14,'udc: tally (QSO '+c.qso+' mults '+c.mults+' score '+c.score+')');
+    const w=udcToIni(udcParse(U.replace('SSB, 1, CW, 2','SectIs_101,5,SectIs_102,5,ExchIsNum,2,160m,3,1')+'BonusPoints = ExchIs_77, +1, JA1ABC, 4\n'),{testqp:sec});
+    const w2=crParseIni(w.ini,Object.assign({},files,{'testqp.txt':w.codesText}));
+    ck(/Rule\.1\.Code=101,102/.test(w.ini)&&/Rule\.1\.Points=5/.test(w.ini)&&/Rule\.2\.Value=\^\\d\+\$/.test(w.ini)&&/Band\.160M=3/.test(w.ini)&&/Rule\.3\.Points=\+1/.test(w.ini),'udc: SectIs / ExchIsNum / band / bonus become Points rules');
+    ck(w2.problems.length===0,'udc: converted points rules are valid '+JSON.stringify(w2.problems));
+    const wc=crCompute(w2.rule,[{band:'40M',mode:'CW',value:'101',cnt:1},{band:'40M',mode:'CW',value:'55',cnt:1},{band:'160M',mode:'CW',value:'x',cnt:1},{band:'40M',mode:'CW',value:'77',cnt:1}],0);
+    ck(wc.points===5+2+3+3,'udc: points of the converted rules ('+wc.points+')');
+    ck(w.warns.some(y=>/not converted/.test(y[1])),'udc: a callsign bonus is reported');
+    const x=udcToIni(udcParse(U.replace('Section','CountryPrefix')),{});
+    ck(/Formula=QSOPOINTS\n/.test(x.ini)&&x.warns.some(y=>/cannot be tallied/.test(y[1])),'udc: unsupported multiplier -> QSOPOINTS only');
+    ck(!!udcToIni(udcParse('Mode = CW\n'),{}).error,'udc: Name required');
+  }
   $('s_out').className='msg '+(fail?'ng':'ok');
   $('s_out').textContent=out.join('\n')+(out.length?'\n':'')+'self test: '+pass+' passed, '+fail+' failed';
   $('ftest').textContent='tests.json '+pass+'/'+(pass+fail)+' passed';

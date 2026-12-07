@@ -151,6 +151,75 @@ begin
   end;
 end;
 
+function WriteTmp(O: TJSONObject; const Key: String): String;
+var
+  L: TStringList;
+  i: Integer;
+begin
+  L := TStringList.Create;
+  try
+    for i := 0 to O.Arrays[Key].Count - 1 do L.Add(O.Arrays[Key].Strings[i]);
+    Result := IncludeTrailingPathDelimiter(GetTempDir) + 'crtests_points.ini';
+    L.SaveToFile(Result);
+  finally
+    L.Free;
+  end;
+end;
+
+procedure TestPoints(J: TJSONObject);
+var
+  A, RR: TJSONArray;
+  i, k: Integer;
+  O: TJSONObject;
+  R: TContestRule;
+  Rows: TCRRows;
+  Res: TCRResult;
+  fn: String;
+begin
+  A := J.Arrays['points'];
+  for i := 0 to A.Count - 1 do
+  begin
+    O := A.Objects[i];
+    fn := WriteTmp(O, 'ini');
+    R := TContestRule.Create;
+    try
+      Check(R.LoadFromFile(fn), 'points load: ' + O.Strings['name']);
+      RR := O.Arrays['rows'];
+      SetLength(Rows, RR.Count);
+      for k := 0 to RR.Count - 1 do
+      begin
+        Rows[k].Band := RR.Arrays[k].Strings[0];
+        Rows[k].Mode := RR.Arrays[k].Strings[1];
+        Rows[k].Value := RR.Arrays[k].Strings[2];
+        Rows[k].Cnt := RR.Arrays[k].Integers[3];
+      end;
+      Res := R.Compute(Rows, 0);
+      try
+        Check(Res.Points = O.Integers['points'], 'points ' + O.Strings['name'] + ': ' + IntToStr(Res.Points));
+      finally
+        Res.Free;
+      end;
+    finally
+      R.Free;
+    end;
+    DeleteFile(fn);
+  end;
+  A := J.Arrays['pointsProblems'];
+  for i := 0 to A.Count - 1 do
+  begin
+    O := A.Objects[i];
+    fn := WriteTmp(O, 'ini');
+    R := TContestRule.Create;
+    try
+      R.LoadFromFile(fn);
+      Check(R.ProblemCount = O.Integers['problems'], 'points problems ' + O.Strings['name'] + ': ' + IntToStr(R.ProblemCount));
+    finally
+      R.Free;
+    end;
+    DeleteFile(fn);
+  end;
+end;
+
 procedure TestScore(J: TJSONObject);
 var
   A, RR: TJSONArray;
@@ -400,6 +469,7 @@ begin
     TestFormat(J);
     TestExtract(J);
     TestScore(J);
+    TestPoints(J);
     TestLayout(J);
   finally
     J.Free;

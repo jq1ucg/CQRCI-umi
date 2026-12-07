@@ -64,11 +64,20 @@ type
 
   TCRDbCodesEvent = function(const Kinds: String): TStringList of object;
 
+  // [Points] Rule.N.*: points of a QSO group by band / mode / multiplier code / source value (all given conditions must match)
+  TCRPointRule = record
+    Codes, Modes, Bands: TStringList;     // nil = condition not used
+    ValueRe: TRegExpr;                    // nil = condition not used
+    Pts: Integer;
+    IsAdd: Boolean;                       // "+n": added to the points; otherwise it sets them (first matching rule wins)
+  end;
+
   TContestRule = class
   private
     FProblems: array of TCRProblem;
     FFileName: String;
     procedure AddProblem(Line: Integer; const Msg: String);
+    procedure ParsePointRules(Seen, P2: TStringList);
   public
     Name, MatchStr: String;
     Match: TRegExpr;
@@ -85,6 +94,8 @@ type
     CodesFromDb: String;         // 'JCC,JCG,AJA' when Codes=db:...
     PointsDefault: Integer;
     ModePoints: TStringList;     // MODE=points
+    BandPoints: TStringList;     // BAND=points
+    PointRules: array of TCRPointRule;
     Formula: TCRExpr;
     FormulaStr: String;
     DisplayType, Layout: String;
@@ -102,6 +113,8 @@ type
     function BandIndex(const B: String): Integer;
     function ExtractCode(const Raw: String; out Code: String): Boolean;
     function PointsFor(const Mode: String): Integer;
+    function PointsForRow(const Band, Mode, Raw: String): Integer;
+    function NormValue(const Raw: String): String;
     function Compute(const Rows: TCRRows; ADupes: Integer): TCRResult;
     function BuildSql(const QuotedContest: String): String;
     function FormatHeader: String;
@@ -534,6 +547,7 @@ begin
   CodeSet := TStringList.Create;
   CodeSet.Sorted := True; CodeSet.CaseSensitive := True; CodeSet.Duplicates := dupIgnore;
   ModePoints := TStringList.Create;
+  BandPoints := TStringList.Create;
   Formula := TCRExpr.Create;
   Scope := crsBand;
   Order := croFile;
@@ -550,7 +564,14 @@ begin
 end;
 
 destructor TContestRule.Destroy;
+var
+  q: Integer;
 begin
+  for q := 0 to High(PointRules) do
+  begin
+    PointRules[q].Codes.Free; PointRules[q].Modes.Free; PointRules[q].Bands.Free; PointRules[q].ValueRe.Free;
+  end;
+  BandPoints.Free;
   Match.Free; Extract.Free; BandNames.Free; BandLabels.Free; Codes.Free; CodeSet.Free; ModePoints.Free; Formula.Free;
   inherited Destroy;
 end;
@@ -579,8 +600,12 @@ begin
 end;
 
 function TContestRule.NeedMode: Boolean;
+var
+  q: Integer;
 begin
   Result := (Scope = crsBandMode) or (ModePoints.Count > 0);
+  for q := 0 to High(PointRules) do
+    if PointRules[q].Modes <> nil then Result := True;
 end;
 
 function TContestRule.NeedDupes: Boolean;
@@ -821,6 +846,16 @@ begin
         else
           ModePoints.Values[UpperCase(Copy(seen.Names[j], 13, MaxInt))] := val;
       end;
+    for j := 0 to seen.Count - 1 do
+      if Copy(seen.Names[j], 1, 12) = 'points.band.' then
+      begin
+        val := seen.ValueFromIndex[j];
+        if StrToIntDef(val, MaxInt) = MaxInt then
+          AddProblem(StrToIntDef(P2.Values[seen.Names[j]], 0), 'band points must be an integer')
+        else
+          BandPoints.Values[UpperCase(Copy(seen.Names[j], 13, MaxInt))] := val;
+      end;
+    ParsePointRules(seen, P2);
 
     // [Score]
     if Get('score.formula', val) and (val <> '') then FormulaStr := val;
@@ -853,6 +888,13 @@ begin
   CodeSet.AddStrings(Codes);
 end;
 
+function TContestRule.NormValue(const Raw: String): String;
+begin
+  Result := Raw;
+  if NormNoSpace then Result := StringReplace(Result, ' ', '', [rfReplaceAll]);
+  if NormUpper then Result := AsciiUpper(Result);
+end;
+
 function TContestRule.ExtractCode(const Raw: String; out Code: String): Boolean;
 var
   v: String;
@@ -860,9 +902,7 @@ var
 begin
   Result := False;
   Code := '';
-  v := Raw;
-  if NormNoSpace then v := StringReplace(v, ' ', '', [rfReplaceAll]);
-  if NormUpper then v := AsciiUpper(v);
+  v := NormValue(Raw);
   if (v = '') or (Extract = nil) or (not Extract.Exec(v)) then exit;
   Code := Extract.Match[1];
   if Code = '' then exit;
@@ -878,6 +918,135 @@ begin
   p := ModePoints.IndexOfName(UpperCase(Mode));
   if p >= 0 then Result := StrToIntDef(ModePoints.ValueFromIndex[p], PointsDefault)
   else Result := PointsDefault;
+end;
+
+procedure TContestRule.ParsePointRules(Seen, P2: TStringList);
+const
+  PFX = 'points.rule.';
+var
+  nums: TStringList;
+  j, q, n, ln: Integer;
+  key, rest, fld, val, err, base: String;
+  R: TCRPointRule;
+  hasCond: Boolean;
+
+  function Field(const F: String; out V: String): Boolean;
+  begin
+    Result := Seen.IndexOfName(base + F) >= 0;
+    if Result then V := Seen.Values[base + F] else V := '';
+  end;
+  function LineOf(const F: String): Integer;
+  begin
+    Result := StrToIntDef(P2.Values[base + F], ln);
+  end;
+  function MakeList(const V: String; Up: Boolean): TStringList;
+  var s2, k: String; p: Integer;
+  begin
+    Result := TStringList.Create;
+    Result.CaseSensitive := True; Result.Sorted := True; Result.Duplicates := dupIgnore;
+    s2 := V;
+    while s2 <> '' do
+    begin
+      p := Pos(',', s2);
+      if p = 0 then begin k := Trim(s2); s2 := '' end else begin k := Trim(Copy(s2, 1, p - 1)); s2 := Copy(s2, p + 1, MaxInt) end;
+      if k <> '' then
+      begin
+        if Up then k := UpperCase(k);
+        Result.Add(k);
+      end;
+    end;
+  end;
+
+begin
+  nums := TStringList.Create;
+  try
+    nums.Sorted := True; nums.Duplicates := dupIgnore;
+    for j := 0 to Seen.Count - 1 do
+    begin
+      key := Seen.Names[j];
+      if Copy(key, 1, Length(PFX)) <> PFX then Continue;
+      rest := Copy(key, Length(PFX) + 1, MaxInt);
+      q := Pos('.', rest);
+      if q = 0 then begin AddProblem(StrToIntDef(P2.Values[key], 0), 'Rule keys are Rule.N.Code / Value / Mode / Band / Points'); Continue end;
+      n := StrToIntDef(Copy(rest, 1, q - 1), -1);
+      fld := Copy(rest, q + 1, MaxInt);
+      if (n < 1) or (n > 999) then begin AddProblem(StrToIntDef(P2.Values[key], 0), 'Rule number must be 1..999'); Continue end;
+      if (fld <> 'code') and (fld <> 'value') and (fld <> 'mode') and (fld <> 'band') and (fld <> 'points') then
+        AddProblem(StrToIntDef(P2.Values[key], 0), 'unknown key Rule.' + IntToStr(n) + '.' + fld + ' (Code, Value, Mode, Band, Points)')
+      else
+        nums.Add(Format('%.4d', [n]));
+    end;
+    for j := 0 to nums.Count - 1 do
+    begin
+      n := StrToInt(nums[j]);
+      base := PFX + IntToStr(n) + '.';
+      ln := 0;
+      FillChar(R, SizeOf(R), 0);
+      hasCond := False;
+      if Field('points', val) then
+      begin
+        ln := LineOf('points');
+        if (val <> '') and (val[1] = '+') then begin R.IsAdd := True; Delete(val, 1, 1) end;
+        if StrToIntDef(val, MaxInt) = MaxInt then AddProblem(ln, 'Rule.' + IntToStr(n) + '.Points must be an integer (+n adds)')
+        else R.Pts := StrToInt(val);
+      end
+      else AddProblem(0, 'Rule.' + IntToStr(n) + '.Points is required');
+      if Field('code', val) and (val <> '') then begin R.Codes := MakeList(val, False); hasCond := True end;
+      if Field('mode', val) and (val <> '') then begin R.Modes := MakeList(val, True); hasCond := True end;
+      if Field('band', val) and (val <> '') then begin R.Bands := MakeList(val, True); hasCond := True end;
+      if Field('value', val) and (val <> '') then
+      begin
+        hasCond := True;
+        if not CRCheckRegex('(' + val + ')', err) then AddProblem(LineOf('value'), 'Rule.' + IntToStr(n) + '.Value: ' + err)
+        else
+        begin
+          R.ValueRe := TRegExpr.Create;
+          try
+            R.ValueRe.Expression := val;
+            R.ValueRe.Compile;
+          except
+            on E: Exception do begin AddProblem(LineOf('value'), 'Rule.' + IntToStr(n) + '.Value: ' + E.Message); FreeAndNil(R.ValueRe) end;
+          end;
+        end;
+      end;
+      if not hasCond then AddProblem(ln, 'Rule.' + IntToStr(n) + ' needs at least one of Code, Value, Mode, Band');
+      SetLength(PointRules, Length(PointRules) + 1);
+      PointRules[High(PointRules)] := R;
+    end;
+  finally
+    nums.Free;
+  end;
+end;
+
+function TContestRule.PointsForRow(const Band, Mode, Raw: String): Integer;
+var
+  q, p, addSum: Integer;
+  ub, um, code: String;
+  codeOk, setDone: Boolean;
+begin
+  ub := UpperCase(Band); um := UpperCase(Mode);
+  Result := PointsDefault;
+  p := BandPoints.IndexOfName(ub);
+  if p >= 0 then Result := StrToIntDef(BandPoints.ValueFromIndex[p], Result);
+  p := ModePoints.IndexOfName(um);
+  if p >= 0 then Result := StrToIntDef(ModePoints.ValueFromIndex[p], Result);
+  if Length(PointRules) = 0 then exit;
+  codeOk := ExtractCode(Raw, code);
+  addSum := 0;
+  setDone := False;
+  for q := 0 to High(PointRules) do
+    with PointRules[q] do
+    begin
+      if (not IsAdd) and setDone then Continue;
+      if (Modes <> nil) and (Modes.IndexOf(um) < 0) then Continue;
+      if (Bands <> nil) and (Bands.IndexOf(ub) < 0) then Continue;
+      if Codes <> nil then
+        if (not codeOk) or (Codes.IndexOf(code) < 0) then Continue;
+      if ValueRe <> nil then
+        if not ValueRe.Exec(NormValue(Raw)) then Continue;
+      if IsAdd then Inc(addSum, Pts) else begin Result := Pts; setDone := True end;
+    end;
+  Inc(Result, addSum);
 end;
 
 function TContestRule.BuildSql(const QuotedContest: String): String;
@@ -943,7 +1112,7 @@ begin
       b := BandIndex(Rows[i].Band);
       if b < 0 then Continue;
       Inc(Result.Bands[b].Qso, Rows[i].Cnt);
-      pts := PointsFor(Rows[i].Mode);
+      pts := PointsForRow(Rows[i].Band, Rows[i].Mode, Rows[i].Value);
       Inc(Result.Bands[b].Points, pts * Rows[i].Cnt);
       if ExtractCode(Rows[i].Value, code) then
       begin

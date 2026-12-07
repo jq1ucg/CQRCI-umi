@@ -509,5 +509,371 @@
    },
    "problems": 2
   }
+ ],
+ "points": [
+  {
+   "name": "band and mode points (mode wins over band)",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Default=1",
+    "Band.2M=2",
+    "Mode.CW=3"
+   ],
+   "rows": [
+    [
+     "40M",
+     "SSB",
+     "101",
+     2
+    ],
+    [
+     "2M",
+     "SSB",
+     "101",
+     1
+    ],
+    [
+     "40M",
+     "CW",
+     "101",
+     1
+    ],
+    [
+     "2M",
+     "CW",
+     "102",
+     2
+    ]
+   ],
+   "points": 13
+  },
+  {
+   "name": "set rules: first matching rule wins",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Default=1",
+    "Rule.1.Code=101,102",
+    "Rule.1.Points=5",
+    "Rule.2.Value=^\\d+$",
+    "Rule.2.Points=2"
+   ],
+   "rows": [
+    [
+     "40M",
+     "",
+     "101",
+     2
+    ],
+    [
+     "40M",
+     "",
+     "999",
+     1
+    ],
+    [
+     "40M",
+     "",
+     "ABC",
+     3
+    ]
+   ],
+   "points": 15
+  },
+  {
+   "name": "add rules (+n) accumulate",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Default=1",
+    "Rule.1.Code=X1",
+    "Rule.1.Points=+1",
+    "Rule.2.Mode=CW",
+    "Rule.2.Points=+2"
+   ],
+   "rows": [
+    [
+     "40M",
+     "CW",
+     "X1",
+     1
+    ],
+    [
+     "40M",
+     "SSB",
+     "X1",
+     1
+    ],
+    [
+     "40M",
+     "CW",
+     "Y",
+     2
+    ]
+   ],
+   "points": 12
+  },
+  {
+   "name": "band condition and rule order by number",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Default=1",
+    "Rule.10.Band=2M",
+    "Rule.10.Points=9",
+    "Rule.2.Band=2M",
+    "Rule.2.Mode=CW",
+    "Rule.2.Points=4"
+   ],
+   "rows": [
+    [
+     "2M",
+     "CW",
+     "a",
+     1
+    ],
+    [
+     "2M",
+     "SSB",
+     "a",
+     1
+    ],
+    [
+     "40M",
+     "CW",
+     "a",
+     1
+    ]
+   ],
+   "points": 14
+  },
+  {
+   "name": "Value uses the normalized value (nospace, upper)",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M",
+    "",
+    "[Mults]",
+    "Normalize=nospace,upper",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Default=1",
+    "Rule.1.Value=^AB1$",
+    "Rule.1.Points=7"
+   ],
+   "rows": [
+    [
+     "40M",
+     "",
+     "a b1",
+     1
+    ],
+    [
+     "40M",
+     "",
+     "AB1",
+     1
+    ],
+    [
+     "40M",
+     "",
+     "AB2",
+     1
+    ]
+   ],
+   "points": 15
+  },
+  {
+   "name": "Code needs the code list",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M",
+    "",
+    "[Mults]",
+    "Extract=^(\\d+)$",
+    "Codes=101,102",
+    "",
+    "[Points]",
+    "Default=1",
+    "Rule.1.Code=101",
+    "Rule.1.Points=3"
+   ],
+   "rows": [
+    [
+     "40M",
+     "",
+     "101",
+     1
+    ],
+    [
+     "40M",
+     "",
+     "103",
+     1
+    ]
+   ],
+   "points": 4
+  }
+ ],
+ "pointsProblems": [
+  {
+   "name": "Points missing",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Rule.1.Code=A"
+   ],
+   "problems": 1
+  },
+  {
+   "name": "no condition",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Rule.1.Points=2"
+   ],
+   "problems": 1
+  },
+  {
+   "name": "unknown key",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Rule.1.Colour=red",
+    "Rule.1.Code=A",
+    "Rule.1.Points=1"
+   ],
+   "problems": 1
+  },
+  {
+   "name": "bad regex",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Rule.1.Value=(?=a)",
+    "Rule.1.Points=1"
+   ],
+   "problems": 1
+  },
+  {
+   "name": "bad number and points",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Rule.0.Code=A",
+    "Rule.2.Code=A",
+    "Rule.2.Points=x"
+   ],
+   "problems": 2
+  },
+  {
+   "name": "band points not a number",
+   "ini": [
+    "[Contest]",
+    "Name=T",
+    "Match=T",
+    "",
+    "[Bands]",
+    "List=40M,2M",
+    "",
+    "[Mults]",
+    "Extract=^(.+)$",
+    "",
+    "[Points]",
+    "Band.40M=x"
+   ],
+   "problems": 1
+  }
  ]
 }

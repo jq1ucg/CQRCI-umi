@@ -12,6 +12,18 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2g</li><ul>
+    <li>Contest definitions, [Points]: points by band (<code>Band.2M=2</code>) and conditional points rules <code>Rule.N.Code / Value / Mode / Band / Points</code> (<code>5</code> sets, <code>+1</code> adds; first matching set rule wins, all add rules are summed). Old files are unchanged. Contest definition editor V0.3.0: "Points rules" field; "Import UDC" now converts SectIs_ / ExchIs_ / ExchIsNum / ExchIsNotNum, band points and BonusPoints into these rules. Checked on the 49 converted Japanese domestic UDCs: identical points in uContestRule and in the editor (crtests 144, editor self test 93).</li>
+    </ul>
+    <li>(143)2f</li><ul>
+    <li>Contest definition editor V0.2.0: "Import UDC…" converts N1MM+ user defined contests (<code>*.udc</code> + the <code>*.sec</code> section list) into CQRLOG definition files (INI + code list) and reports what could not be converted (section / bonus points, country multipliers, dupe rules ...). Checked with the 51 UDC / 50 SEC files of the Japanese domestic set (JI1FLB, MIT): all convert and load; self test 72 checks; Help tab and contests/README.md describe the mapping.</li>
+    </ul>
+    <li>(143)2e</li><ul>
+    <li>Contest definition editor V0.1.1 (<code>tools/contest-def-editor.html</code>): full Help tab (workflow, every tab and option, regex subset, troubleshooting).</li>
+    </ul>
+    <li>(143)2d</li><ul>
+    <li>Multiplier-table layout editor V0.1.1 (<code>tools/multi-layout-editor.html</code>): built-in Help screen (button "Help", inside the single HTML file: workflow, every option, validation messages, troubleshooting, minimal example).</li>
+    </ul>
     <li>(143)2c</li><ul>
     <li>Contest definition editor: band toggle buttons, notice bar when the browser cannot save into a folder, "*" for unsaved files, separate "ADIF bulk test" and "Single test" tabs, footer with the self-test result. Layout editor: the preview shows the new keys (blocks, row groups, header format, band width, code column, totals row).</li>
     </ul>

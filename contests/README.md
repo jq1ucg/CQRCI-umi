@@ -38,8 +38,33 @@ A code that is not in `Codes` is not counted as a multiplier (the QSO still coun
 (case sensitive, after `Normalize`).
 
 ## [Points]
-`Default=1` points per QSO. `Mode.CW=2`, `Mode.SSB=1` ... points of a QSO by mode (mode in upper case). QSOs saved with a
-`/Dupe` mark (Contest window "Mark dupe") are not counted at all; `DUPES` is their number.
+`Default=1` points per QSO. `Mode.CW=2`, `Mode.SSB=1` ... points of a QSO by mode (mode in upper case), `Band.2M=2` points by band (band name as in the log).
+QSOs saved with a `/Dupe` mark (Contest window "Mark dupe") are not counted at all; `DUPES` is their number.
+
+Points rules (since build 129 `2g`; additive, old files are unchanged): `Rule.N.*` with N = 1..999 (evaluated in the order of N).
+
+| Key | |
+|---|---|
+| `Rule.N.Code` | comma list of multiplier codes (the code found by `Extract` and accepted by `Codes`; exact, case sensitive) |
+| `Rule.N.Value` | regular expression (subset below, "found anywhere") on the value of `Source` after `Normalize` |
+| `Rule.N.Mode` | comma list of modes (`CW,SSB`, upper case) |
+| `Rule.N.Band` | comma list of bands (`40M,2M`) |
+| `Rule.N.Points` | integer (required). `5` **sets** the points of the QSO, `+1` **adds** to them |
+
+All conditions given in a rule must match; at least one condition is required. Evaluation for one QSO: `Default`, replaced by `Band.x`, replaced by `Mode.x`
+(the mode wins over the band); then the **first** matching rule with a plain number sets the points; then **every** matching `+n` rule is added.
+A rule that uses `Mode` makes the Status ask the database for the mode too (like `Mode.x`).
+Example (points 5 for the sections of the own area, 2 for any other number, +1 for exchange 77):
+```
+[Points]
+Default=1
+Rule.1.Code=101,102,103
+Rule.1.Points=5
+Rule.2.Value=^\d+$
+Rule.2.Points=2
+Rule.3.Value=^77$
+Rule.3.Points=+1
+```
 
 ## [Score]
 `Formula=QSOPOINTS*MULTS`. Only numbers (`12`, `1.5`), `+ - * /`, unary minus, parentheses and the variables
@@ -69,6 +94,28 @@ Matching is "found anywhere" (use `^` and `$` to anchor), leftmost, greedy with 
 ## Examples
 `jarl-allja.ini` (63 prefecture codes: `101`-`114` and `02`-`50`, `Extract=^(?:599|59)?(\d{2,3})[A-Za-z]?$` after `nospace`)
 and the other samples in this folder.
+
+## Importing N1MM+ user defined contests
+`tools/contest-def-editor.html` > **Import UDC…** converts N1MM+ `*.udc` files (and the `*.sec` section list named by `MultWindowType`, matched with the
+`Type=` of its first line) into an `*.ini` plus a code list `<Type>.txt`. UDC / SEC files are read as UTF-8 (Shift_JIS as a fallback).
+Sources: the Japanese domestic set https://github.com/JI1FLB/N1MM-Japanese-Domestic-UDC (MIT) and the N1MM+ download list
+https://n1mmwp.hamdocs.com/mmfiles/categories/userdefinedcontests/ (may need a login). Format reference: https://n1mmwp.hamdocs.com/appendices/udc-editor/
+
+| UDC | INI |
+|---|---|
+| `Name` / `DisplayName` | `Name` (DisplayName, else Name), `Match=^Name$` |
+| `Multiplier1Name` / `MultSqlString` = Sect / Section | `Source=srx_string`, `Extract=^(.+)$`, `Normalize=nospace,upper` (no `upper` if the list has lower case), `Codes=@<Type>.txt`, `Order=file` |
+| = Misc / Exchange | `srx_string`, no code list; Comment = `remarks`; Grid / SGrid = `loc` (4 / 6 characters); CQZONE / ZN = `srx_string`, `^(\d{1,2})$` |
+| other multipliers (country, WPX, continent ...) | not convertible: `Formula=QSOPOINTS`, warning |
+| `IsMultPer` / `IsMult1Per` | 1 = `band`, 3 = `bandmode`, 2 = `bandmode` (warning), 4 = `total`; empty / 0 = `band` (warning) |
+| `MultiplierBands` | 1 = 160-10 m (contest bands), 2 = + 30/17/12 m, 3 = 1 + 6 m, 2 m, 4 = 6 m ... 3 cm; bands named in `PointsPerContact` are added |
+| `PointsPerContact` / `BonusPoints` | plain number = `Default`; `SSB, 1, CW, 2` = `Mode.SSB`, `Mode.CW` (USB/LSB = SSB); `160m, 1, 2m, 2` = `Band.160M`, `Band.2M`; `SectIs_x, n` = `Rule.N.Code` (grouped by points); `ExchIs_x, n` / `+n` = `Rule.N.Value=^(?:x\|y)$`; `ExchIsNum` / `ExchIsNotNum` = `Value=^\d+$` / `\D`; `ExchIs_Empty` = `Value=^$`. Not converted (warning): continent, country, `/QRP`, callsign bonus, `SameContinent` ... (a condition that gives the default points is not reported) |
+| `NumMults=0`, `MultMult=0` | `Formula=QSOPOINTS`; otherwise `QSOPOINTS*MULTS` |
+| `BonusPoints*`, `PointsMultBy*`, `PowerMult`, `CountMultOnlyFor*`, second / third multiplier | not converted (warning) |
+| `DupeType`, `DupeSqlString`, Cabrillo, entry window, sessions, band change limits | ignored (not part of a tally) |
+
+Checked with the 51 UDC / 50 SEC files of the Japanese domestic set: all convert, all 49 resulting rule files load in CQRLOG's `uContestRule`, and the points of
+49 files x bands x 5 modes x ~47 values are identical in `uContestRule` and in the editor (JavaScript). Only 3 files keep something that is not converted (a callsign bonus, `/QRP`, ...).
 
 ## tests.json
 Test vectors for `Extract`, the regex subset, `Formula`, `{template}` formatting and a whole tally. CQRLOG's

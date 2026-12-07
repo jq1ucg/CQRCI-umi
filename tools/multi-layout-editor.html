@@ -31,13 +31,21 @@ table.pv{border-collapse:collapse;font-size:13px}table.pv td,table.pv th{border:
 .pill{display:inline-block;padding:1px 8px;border-radius:3px}
 small{color:var(--mut)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+dialog#help{width:min(860px,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+dialog#help::backdrop{background:rgba(0,0,0,.45)}
+#help .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+#help .bd{padding:4px 18px 16px;overflow:auto;max-height:calc(88vh - 52px)}
+#help h2{font-size:15px;margin:18px 0 6px}#help h4{margin:10px 0 2px;font-size:13px}
+#help table{border-collapse:collapse;font-size:13px;width:100%}#help td,#help th{border:1px solid var(--line);padding:3px 8px;vertical-align:top;text-align:left}
+#help code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);padding:0 4px;border-radius:3px}
+#help pre{background:var(--bg);padding:8px;border-radius:6px;overflow:auto;font-size:12.5px}
 </style>
 </head>
 <body>
 <header>
-  <h1>CQRLOG Multiplier Table Layout Editor</h1><span class="ver">V0.1.0 · layout format version 1</span>
+  <h1>CQRLOG Multiplier Table Layout Editor</h1><span class="ver">V0.1.1 · layout format version 1</span>
   <button id="btnDir" class="pri">Open contests folder</button><button id="btnFile">Open file…</button><button id="btnNew">New</button>
-  <button id="btnSave">Save</button><span id="status" class="msg"></span>
+  <button id="btnSave">Save</button><button id="btnHelp">Help</button><span id="status" class="msg"></span>
 </header>
 <input type="file" id="fileIn" hidden>
 <main>
@@ -93,6 +101,59 @@ small{color:var(--mut)}
     <div id="pv" style="margin-top:8px;overflow:auto"></div>
   </section>
 </main>
+<dialog id="help"><div class="hd"><strong>Help — Layout Editor V0.1.1</strong><button id="btnHelpX">Close</button></div><div class="bd">
+<h2>1. これは何か</h2>
+<p>CQRLOG の Contest 窓「Mult Table」（Area / Band / ACAG タブ）の見た目を決める <code>*.layout.json</code> を編集するツールです。このHTML1ファイルだけで動作し、通信はしません。コンテストの集計ルール（<code>*.ini</code>）は別ツール <code>contest-def-editor.html</code> で編集します。</p>
+<h2>2. 基本の流れ</h2>
+<ol>
+<li><b>Open contests folder</b>（Chromium系のみ）で <code>~/.config/cqrlog/contests/</code> を選ぶか、<b>Open file…</b> で <code>*.layout.json</code> を開く。新規は <b>New</b>。</li>
+<li>左のフォームを編集する。右のプレビューと下の JSON が即時に変わる。JSON を直接編集したときは <b>JSON → form</b> で反映する。</li>
+<li><b>Validate</b> で検査する（CQRLOG 本体と同じ規則）。緑のOKなら保存できる。</li>
+<li><b>Save</b> で保存する。フォルダを開いていればそこへ直接、そうでなければダウンロードされるので <code>contests/</code> に置く。</li>
+<li>INI の <code>[Display]</code> に <code>Layout=ファイル名</code> を書く。CQRLOG はファイルの更新を検知して再読込するので、再起動は不要。</li>
+</ol>
+<h2>3. 項目一覧</h2>
+<table><tr><th>項目</th><th>意味</th></tr>
+<tr><td>Type</td><td><code>flat</code>（Area/Bandタブ）、<code>hierarchy</code>、<code>matrix</code>。現在 Mult Table は flat のみ使用</td></tr>
+<tr><td>mark</td><td>獲得済みセルの印（4文字まで）</td></tr>
+<tr><td>done / not done</td><td>獲得済み・未獲得セルの背景色と文字色</td></tr>
+<tr><td>area blocks side by side</td><td>Areaタブで並べるブロック数（1〜6、既定4）</td></tr>
+<tr><td>row groups</td><td>1行1グループ <code>タイトル: 101-114,02</code>。数字・範囲・文字コードを指定。どのグループにも無いコードは CSV の地域列のまま</td></tr>
+<tr><td>band columns</td><td><code>auto</code>＝QSOのあるバンドのみ、<code>all</code>＝既知の全バンド</td></tr>
+<tr><td>mode split</td><td>保存のみ（未適用：CSVにモードが無いため）</td></tr>
+<tr><td>band column width</td><td>Bandタブのバンド列幅 24〜200（既定48）</td></tr>
+<tr><td>header format</td><td>Bandタブの見出し。<code>{band}</code> バンド名、<code>{mult}</code> そのバンドで獲得したコード数、<code>{multtotal}</code> 表のコード総数、<code>\n</code> 改行。例 <code>{band}\n{mult}/{multtotal}</code></td></tr>
+<tr><td>code column</td><td>コード列の色（チェックなし＝他セルと同じ）と左/右寄せ</td></tr>
+<tr><td>totals row</td><td>Bandタブの最下行にバンド別の獲得数を表示</td></tr>
+<tr><td>recent</td><td>保存のみ（未適用：CSVに時刻が無いため）</td></tr>
+<tr><td>header</td><td>見出しの背景/文字色、グループ行の背景色</td></tr>
+<tr><td>font size</td><td>0＝ウィンドウのフォント、それ以外は 1〜48</td></tr>
+<tr><td>acag</td><td>ACAG / ACAG-Band タブ：Worked / Missing の色、選択行、Worked only / Missing only の初期状態、初期の地域・県、ベンチマーク（<code>tools/acag-bench</code> 用）</td></tr>
+</table>
+<h2>4. 検査（Validate）の見方</h2>
+<ul><li>色は <code>#RRGGBB</code> のみ。数値は範囲外だとエラー。</li>
+<li><code>unknown key (ignored)</code>：知らないキー。本体は報告して無視するので動作には影響しない。</li>
+<li>壊れたファイルは本体で既定値になり、Rules ダイアログの問題一覧に表示される。</li></ul>
+<h2>5. プレビューについて</h2>
+<p>プレビューは CQRLOG のグリッド描画を真似た近似です（塗り・罫線・単一フォント）。最終確認は CQRLOG の実画面で行ってください。ACAG タブのプレビューは色と配置のみです。</p>
+<h2>6. 困ったとき</h2>
+<table><tr><th>症状</th><th>対処</th></tr>
+<tr><td>Open contests folder が無い・効かない</td><td>Firefox 等は非対応。Open file… と Save（ダウンロード）を使う</td></tr>
+<tr><td>保存したのに反映されない</td><td>INI の <code>[Display] Layout=</code> のファイル名とフォルダを確認。Rules ダイアログの Reload を押す</td></tr>
+<tr><td>グループに入れたコードが出ない</td><td>範囲は <code>101-114</code>、区切りは <code>,</code>。コードは CSV 側の表記（<code>02</code> と <code>2</code> は別）と一致させる</td></tr>
+<tr><td>mode split / recent が効かない</td><td>仕様です（未適用）。キーは将来のため保存されます</td></tr>
+</table>
+<h2>7. 最小の例</h2>
+<pre>{
+  "version": 1,
+  "type": "flat",
+  "cell": {"mark": "●", "bgGot": "#D9F2D9"},
+  "rows": {"blocks": 3, "groups": [{"title": "北海道", "codes": "101-114"}]},
+  "header": {"format": "{band}\n{mult}/{multtotal}"},
+  "totals": {"show": true}
+}</pre>
+<p>省略したキーは既定値になります。詳細仕様は <code>contests/README.md</code> の「Layout files」節を参照。</p>
+</div></dialog>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -228,6 +289,9 @@ $('btnSave').onclick=async()=>{
 };
 window.layoutEditor={validate,merge,DEF};
 toForm(DEF);refresh();doValidate();
+$('btnHelp').onclick=()=>{const d=$('help');if(d.showModal)d.showModal();else d.setAttribute('open','')};
+$('btnHelpX').onclick=()=>{const d=$('help');if(d.close)d.close();else d.removeAttribute('open')};
+$('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').close()});
 </script>
 </body>
 </html>
