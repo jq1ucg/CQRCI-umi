@@ -9,9 +9,12 @@
 @media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e5e9ef;--mut:#98a2b0;--line:#323944;--acc:#6ea0ff;--ok:#4ade80;--ng:#f87171;--card:#1d222a}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans JP",sans-serif}
-header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-header h1{font-size:16px;margin:0}
+header{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:15px;margin:0;white-space:nowrap}
 header .ver{color:var(--mut);font-size:12px}
+header select{width:auto;max-width:170px;padding:3px 4px}
+header button{padding:4px 8px}
+.tabs button{padding:4px 8px}
 button,select,input,textarea{font:inherit;color:var(--fg)}
 button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--acc)}
@@ -25,7 +28,7 @@ main{display:grid;grid-template-columns:210px 1fr;gap:12px;padding:12px 16px}
 #files li{padding:3px 6px;border-radius:5px;cursor:pointer;word-break:break-all}
 #files li.sel{background:color-mix(in srgb,var(--acc) 18%,transparent)}
 #files li.bad::after{content:" ⚠";color:var(--ng)}
-.tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
 .tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
 .pane{display:none}.pane.on{display:block}
 .grid{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}
@@ -43,17 +46,26 @@ small{color:var(--mut)}
 #chips button.on{background:var(--acc);color:#fff}
 #files li.dirty::before{content:"* ";color:var(--acc)}
 footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}
+dialog#help{width:min(860px,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}
+dialog#help::backdrop{background:rgba(0,0,0,.45)}
+#help .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}
+#help .bd{padding:4px 18px 16px;overflow:auto;max-height:calc(88vh - 52px)}
+#help h3{font-size:15px;margin:18px 0 6px;color:var(--fg)}
+#help table{border-collapse:collapse;font-size:13px;width:100%}#help td,#help th{border:1px solid var(--line);padding:3px 8px;vertical-align:top;text-align:left}
+#help code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);padding:0 4px;border-radius:3px}
+#help pre{background:var(--bg);padding:8px;border-radius:6px;overflow:auto;font-size:12.5px}
 </style>
 </head>
 <body>
 <header>
-  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.2 · format version 1</span>
+  <h1>CQRLOG Contest Definition Editor</h1><span class="ver" title="format version 1">V0.3.3</span>
   <button id="btnDir" class="pri">Open contests folder</button>
   <button id="btnFiles">Open files…</button>
   <button id="btnNew">New ▾</button>
   <select id="tplSel" aria-label="template"><option value="allja">Template: ALL JA (prefectures)</option><option value="fd">Template: Field Day</option><option value="6d">Template: 6m and Down</option><option value="acag">Template: ACAG (JARL master list)</option></select>
   <button id="btnImp">Import UDC…</button>
   <button id="btnSave">Save</button>
+  <span class="tabs" id="tabs"></span><button id="btnHelp">Help</button>
   <span id="status" class="msg"></span>
 </header>
 <div id="fxnote">This browser cannot save into a folder directly: "Save" downloads the file. Move it to <code>~/.config/cqrlog/contests/</code> afterwards.</div>
@@ -62,7 +74,6 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
 <main>
   <aside class="card"><b>Files</b><ul id="files"></ul><small id="fsmode"></small></aside>
   <section class="card">
-    <div class="tabs" id="tabs"></div>
 
     <div class="pane" id="p-edit">
       <details id="impbox" style="display:none" open><summary><b>UDC import report</b></summary><div id="imp" class="msg"></div></details>
@@ -116,7 +127,9 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
       <div id="s_out" class="msg"></div>
     </div>
 
-    <div class="pane" id="p-help">
+  </section>
+</main>
+<dialog id="help"><div class="hd"><strong>Help — Contest Definition Editor V0.3.3</strong><button id="btnHelpX">Close</button></div><div class="bd">
       <h3>1. これは何か</h3>
       <p>CQRLOG の Contest 窓の集計（Status / Mult Table）の定義ファイル <code>*.ini</code> を編集・検査するツールです。このHTML1ファイルだけで動作し、通信はしません。表の見た目（色・列など）は別ツール <code>multi-layout-editor.html</code> で編集します。</p>
       <h3>2. 基本の流れ</h3>
@@ -134,7 +147,7 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
         <tr><td>ADIF bulk test</td><td>ADIF ファイルを読み込み、Source に選んだ項目（SRX_STRING 等）とバンドからマルチを抽出して一覧にする。抽出できなかった行も出る</td></tr>
         <tr><td>Single test</td><td>コンテスト名・受信ナンバー・バンド・モードを1件入力して、マッチ・抽出・正規化の結果を確認する</td></tr>
         <tr><td>Self test</td><td><code>tests.json</code> のテスト群を実行する（CQRLOG の <code>crtests</code> と同じベクタ）。結果は下部のバーにも出る</td></tr>
-        <tr><td>Help</td><td>この画面</td></tr>
+        <tr><td>Help（ヘッダのボタン）</td><td>この画面（ポップアップ）</td></tr>
       </table>
       <h3>4. 各項目（Definition）</h3>
       <table>
@@ -212,9 +225,7 @@ Rule.3.Points=+1</pre>
       <p>→ コード 101 の QSO は 5 点（Rule.1 が最初に一致）、コード 205 は 2 点、交換が <code>77</code> でコード 101 なら 5+1=6 点。</p>
       <p>N1MM+ の UDC を取り込むと、<code>SectIs_x</code> は <code>Rule.N.Code</code>、<code>ExchIs_x</code> は <code>Rule.N.Value</code> に変換されます（7. 参照）。</p>
       <p>詳細仕様は <code>contests/README.md</code> を参照。保存形式は UTF-8・改行 LF。</p>
-    </div>
-  </section>
-</main>
+</div></dialog>
 <footer>Spec: contests/README.md · <span id="ftest">self test not run</span></footer>
 
 <script>
@@ -730,10 +741,13 @@ $('btnImp').onclick=()=>$('udcIn').click();
 $('udcIn').onchange=e=>{udcImport([...e.target.files]);e.target.value='';};
 
 /* tabs */
-const TABS=[['p-edit','Definition'],['p-adif','ADIF bulk test'],['p-extract','Single test'],['p-self','Self test'],['p-help','Help']];
+const TABS=[['p-edit','Definition'],['p-adif','ADIF bulk test'],['p-extract','Single test'],['p-self','Self test']];
 TABS.forEach(([id,t],i)=>{const b=document.createElement('button');b.textContent=t;b.dataset.p=id;b.onclick=()=>showTab(id);$('tabs').appendChild(b);});
 function showTab(id){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===id));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));}
 showTab('p-edit');
+$('btnHelp').onclick=()=>{const d=$('help');if(d.showModal)d.showModal();else d.setAttribute('open','')};
+$('btnHelpX').onclick=()=>{const d=$('help');if(d.close)d.close();else d.removeAttribute('open')};
+$('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').close()});
 
 /* extract test (one value) */
 function xRun(){

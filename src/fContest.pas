@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   StdCtrls, ExtCtrls, LCLType, Buttons, ComCtrls, ExtDlgs, Menus, Spin, Grids,
-  strutils, fscp, iniFiles, fMultiCsvTable, uContestRule;
+  strutils, fscp, iniFiles, db, fMultiCsvTable, uContestRule;
 
 type
 
@@ -201,6 +201,7 @@ type
     procedure tmrScoreTimer(Sender: TObject);
   private
     FStarKey : String;     // rule/name/date of the last Band map star refresh (RefreshBandMapStars)
+    FMultiSrcKey : String;   // NR/MSG/comment options of the last data fetch of the CSV multi table
     FRunLast60, FSpLast60 : Integer;   // RUN / S&P QSOs of the last hour (from Rates)
     FStatKey : String;     // contest name + data generation of the last full status run
     FStatTick: QWord;      // GetTickCount64 of the last full status run
@@ -2893,6 +2894,10 @@ begin
   cqrini.WriteBool('MultiCsv', 'UseCmt', frmMultiCsv.UseCmt);
   if MultiCsvIniKey <> '' then
     cqrini.WriteString('MultiCsv', MultiCsvIniKey + '_ACAG', frmMultiCsv.AcagState);
+  // the data holds only the columns of the options at the last fetch: a changed NR / MSG / comment option needs a new one
+  if FMultiSrcKey <> BoolToStr(frmMultiCsv.UseNR, '1', '0') + BoolToStr(frmMultiCsv.UseMSG, '1', '0') +
+                     BoolToStr(frmMultiCsv.UseCmt, '1', '0') then
+    RefreshMultiCsv;
 end;
 
 procedure TfrmContest.ApplyMultiLayout;
@@ -2939,6 +2944,9 @@ procedure TfrmContest.RefreshMultiCsv;
 var
   Raw: TStringList;
   Started: Boolean;
+  useNR, useMSG, useCmt: Boolean;
+  cols: String;
+  fBand, fSrx, fMsg, fRem: TField;
 begin
   if (frmMultiCsv = nil) or (not frmMultiCsv.Showing) or ((not frmMultiCsv.HasTable) and (not frmMultiCsv.AcagOn)) then
     exit;
@@ -2953,15 +2961,27 @@ begin
         Started := True;
       end;
       dmData.CQ.Close;
-      dmData.CQ.SQL.Text := 'SELECT DISTINCT band, srx, srx_string, remarks FROM cqrlog_main WHERE contestname = ' +
+      // only the columns the table reads (NR / MSG / comment options): a column that is not used is a constant, so
+      // DISTINCT does not keep one row per QSO because of a free-text remarks column nobody looks at
+      useNR  := frmMultiCsv.UseNR;
+      useMSG := frmMultiCsv.UseMSG;
+      useCmt := frmMultiCsv.UseCmt;
+      FMultiSrcKey := BoolToStr(useNR, '1', '0') + BoolToStr(useMSG, '1', '0') + BoolToStr(useCmt, '1', '0');
+      cols := 'band';
+      if useNR  then cols := cols + ', srx'        else cols := cols + ', '''' AS srx';
+      if useMSG then cols := cols + ', srx_string' else cols := cols + ', '''' AS srx_string';
+      if useCmt then cols := cols + ', remarks'    else cols := cols + ', '''' AS remarks';
+      dmData.CQ.SQL.Text := 'SELECT DISTINCT ' + cols + ' FROM cqrlog_main WHERE contestname = ' +
         QuotedSqlStr(cmbContestName.Text) + ' AND rst_s NOT LIKE "%/Dupe"';
       dmData.CQ.Open;
+      fBand := dmData.CQ.FieldByName('band');
+      fSrx  := dmData.CQ.FieldByName('srx');
+      fMsg  := dmData.CQ.FieldByName('srx_string');
+      fRem  := dmData.CQ.FieldByName('remarks');
       while not dmData.CQ.Eof do
       begin
-        Raw.Add(dmData.CQ.FieldByName('band').AsString + #9 +
-                dmData.CQ.FieldByName('srx').AsString + #9 +
-                dmData.CQ.FieldByName('srx_string').AsString + #9 +
-                StringReplace(dmData.CQ.FieldByName('remarks').AsString, #9, ' ', [rfReplaceAll]));
+        Raw.Add(fBand.AsString + #9 + fSrx.AsString + #9 + fMsg.AsString + #9 +
+                StringReplace(fRem.AsString, #9, ' ', [rfReplaceAll]));
         dmData.CQ.Next;
       end;
       dmData.CQ.Close;

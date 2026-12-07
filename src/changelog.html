@@ -12,6 +12,12 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2n</li><ul>
+    <li>Contest definition editor V0.3.3: all buttons (Open contests folder / Open files / New / template / Import UDC / Save / the Definition, ADIF bulk test, Single test and Self test tabs / Help) are in ONE header row like the layout editor; Help opens as a pop-up (dialog) instead of a tab.</li>
+    </ul>
+    <li>(143)2m</li><ul>
+    <li>Contest window / Mult Table speed-up: (M1) the Mult Table reads only the columns of the NR / MSG / Comment options that are ticked (the free-text remarks column is no longer part of the DISTINCT when Comment is off: 12,000 QSOs -&gt; 488 rows, 55 -&gt; 16 ms); a changed option fetches again. (M2) unchanged data (same rows / entries / layout / options / ACAG state as the last computation) is not recomputed or redrawn. (M3) groups are assigned once per entries / layout and shared by the Area and Band tabs, Band rows are placed without a per-row SetLength, band totals are counted once per rebuild instead of per paint. (C) the QSO count of the contest filter is a plain indexed count (3 ms instead of 29 ms on 21k QSOs) and a saved QSO adds 1 to a known unfiltered / contest-filter count.</li>
+    </ul>
     <li>(143)2l</li><ul>
     <li>Contest definition editor V0.3.2: Help section 8 "Points and conditional rules" (evaluation order Default / Band.x / Mode.x / first setting Rule.N / every +n rule, the Rule.N.* keys, error cases, worked example).</li>
     </ul>

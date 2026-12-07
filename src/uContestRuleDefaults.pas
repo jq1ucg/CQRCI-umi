@@ -284,9 +284,12 @@ begin
     '@media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e5e9ef;--mut:#98a2b0;--line:#323944;--acc:#6ea0ff;--ok:#4ade80;--ng:#f87171;--card:#1d222a}}'#10 +
     '*{box-sizing:border-box}'#10 +
     'body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans JP",sans-serif}'#10 +
-    'header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}'#10 +
-    'header h1{font-size:16px;margin:0}'#10 +
+    'header{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}'#10 +
+    'header h1{font-size:15px;margin:0;white-space:nowrap}'#10 +
     'header .ver{color:var(--mut);font-size:12px}'#10 +
+    'header select{width:auto;max-width:170px;padding:3px 4px}'#10 +
+    'header button{padding:4px 8px}'#10 +
+    '.tabs button{padding:4px 8px}'#10 +
     'button,select,input,textarea{font:inherit;color:var(--fg)}'#10 +
     'button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}'#10 +
     'button:hover{border-color:var(--acc)}'#10 +
@@ -300,7 +303,7 @@ begin
     '#files li{padding:3px 6px;border-radius:5px;cursor:pointer;word-break:break-all}'#10 +
     '#files li.sel{background:color-mix(in srgb,var(--acc) 18%,transparent)}'#10 +
     '#files li.bad::after{content:" '#$E2''#$9A''#$A0'";color:var(--ng)}'#10 +
-    '.tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}'#10 +
+    '.tabs{display:flex;gap:4px;flex-wrap:wrap}'#10 +
     '.tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}'#10 +
     '.pane{display:none}.pane.on{display:block}'#10 +
     '.grid{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}'#10 +
@@ -318,17 +321,26 @@ begin
     '#chips button.on{background:var(--acc);color:#fff}'#10 +
     '#files li.dirty::before{content:"* ";color:var(--acc)}'#10 +
     'footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:var(--mut)}'#10 +
+    'dialog#help{width:min(860px,94vw);max-height:88vh;padding:0;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--fg)}'#10 +
+    'dialog#help::backdrop{background:rgba(0,0,0,.45)}'#10 +
+    '#help .hd{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--card)}'#10 +
+    '#help .bd{padding:4px 18px 16px;overflow:auto;max-height:calc(88vh - 52px)}'#10 +
+    '#help h3{font-size:15px;margin:18px 0 6px;color:var(--fg)}'#10 +
+    '#help table{border-collapse:collapse;font-size:13px;width:100%}#help td,#help th{border:1px solid var(--line);padding:3px 8px;vertical-align:top;text-align:left}'#10 +
+    '#help code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;background:var(--bg);padding:0 4px;border-radius:3px}'#10 +
+    '#help pre{background:var(--bg);padding:8px;border-radius:6px;overflow:auto;font-size:12.5px}'#10 +
     '</style>'#10 +
     '</head>'#10 +
     '<body>'#10 +
     '<header>'#10 +
-    '  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.2 '#$C2''#$B7' format version 1</span>'#10 +
+    '  <h1>CQRLOG Contest Definition Editor</h1><span class="ver" title="format version 1">V0.3.3</span>'#10 +
     '  <button id="btnDir" class="pri">Open contests folder</button>'#10 +
     '  <button id="btnFiles">Open files'#$E2''#$80''#$A6'</button>'#10 +
     '  <button id="btnNew">New '#$E2''#$96''#$BE'</button>'#10 +
     '  <select id="tplSel" aria-label="template"><option value="allja">Template: ALL JA (prefectures)</option><option value="fd">Template: Field Day</option><option value="6d">Template: 6m and Down</option><option value="acag">Template: ACAG (JARL master list)</option></select>'#10 +
     '  <button id="btnImp">Import UDC'#$E2''#$80''#$A6'</button>'#10 +
     '  <button id="btnSave">Save</button>'#10 +
+    '  <span class="tabs" id="tabs"></span><button id="btnHelp">Help</button>'#10 +
     '  <span id="status" class="msg"></span>'#10 +
     '</header>'#10 +
     '<div id="fxnote">This browser cannot save into a folder directly: "Save" downloads the file. Move it to <code>~/.config/cqrlog/contests/</code> afterwards.</div>'#10 +
@@ -337,7 +349,6 @@ begin
     '<main>'#10 +
     '  <aside class="card"><b>Files</b><ul id="files"></ul><small id="fsmode"></small></aside>'#10 +
     '  <section class="card">'#10 +
-    '    <div class="tabs" id="tabs"></div>'#10 +
     ''#10 +
     '    <div class="pane" id="p-edit">'#10 +
     '      <details id="impbox" style="display:none" open><summary><b>UDC import report</b></summary><div id="imp" class="msg"></div></details>'#10 +
@@ -391,7 +402,9 @@ begin
     '      <div id="s_out" class="msg"></div>'#10 +
     '    </div>'#10 +
     ''#10 +
-    '    <div class="pane" id="p-help">'#10 +
+    '  </section>'#10 +
+    '</main>'#10 +
+    '<dialog id="help"><div class="hd"><strong>Help '#$E2''#$80''#$94' Contest Definition Editor V0.3.3</strong><button id="btnHelpX">Close</button></div><div class="bd">'#10 +
     '      <h3>1. '#$E3''#$81''#$93''#$E3''#$82''#$8C''#$E3''#$81''#$AF''#$E4''#$BD''#$95''#$E3''#$81''#$8B'</h3>'#10 +
     '      <p>CQRLOG '#$E3''#$81''#$AE' Contest '#$E7''#$AA''#$93''#$E3''#$81''#$AE''#$E9''#$9B''#$86''#$E8''#$A8''#$88''#$EF''#$BC''#$88'Status / Mult Table'#$EF''#$BC''#$89''#$E3''#$81''#$AE''#$E5''#$AE''#$9A''#$E7''#$BE''#$A9''#$E3''#$83''#$95''#$E3''#$82''#$A1''#$E3''#$82''#$A4''#$E3''#$83''#$AB' <code>*.ini</code> '#$E3''#$82''#$92''#$E7''#$B7''#$A8''#$E9''#$9B''#$86''#$E3''#$83''#$BB''#$E6''#$A4''#$9C''#$E6''#$9F''#$BB''#$E3''#$81''#$99''#$E3''#$82''#$8B''#$E3''#$83''#$84''#$E3''#$83''#$BC''#$E3''#$83''#$AB''#$E3''#$81''#$A7''#$E3''#$81''#$99''#$E3''#$80''#$82''#$E3''#$81''#$93''#$E3''#$81''#$AE'HTML1'#$E3''#$83''#$95''#$E3''#$82''#$A1''#$E3''#$82''#$A4''#$E3''#$83''#$AB''#$E3''#$81''#$A0''#$E3''#$81''#$91''#$E3''#$81''#$A7''#$E5''#$8B''#$95''#$E4''#$BD''#$9C''#$E3''#$81''#$97''#$E3''#$80''#$81''#$E9''#$80''#$9A''#$E4''#$BF''#$A1''#$E3''#$81''#$AF''#$E3''#$81''#$97''#$E3''#$81''#$BE''#$E3''#$81''#$9B''#$E3''#$82''#$93''#$E3''#$80''#$82''#$E8''#$A1''#$A8''#$E3''#$81''#$AE''#$E8''#$A6''#$8B''#$E3''#$81''#$9F''#$E7''#$9B''#$AE''#$EF''#$BC''#$88''#$E8''#$89''#$B2''#$E3''#$83''#$BB''#$E5''#$88''#$97''#$E3''#$81''#$AA''#$E3''#$81''#$A9''#$EF''#$BC''#$89''#$E3''#$81''#$AF''#$E5''#$88''#$A5''#$E3''#$83''#$84''#$E3''#$83''#$BC''#$E3''#$83''#$AB' <code>multi-layout-editor.html</code> '#$E3''#$81''#$A7''#$E7''#$B7''#$A8''#$E9''#$9B''#$86''#$E3''#$81''#$97''#$E3''#$81''#$BE''#$E3''#$81''#$99''#$E3''#$80''#$82'</p>'#10 +
     '      <h3>2. '#$E5''#$9F''#$BA''#$E6''#$9C''#$AC''#$E3''#$81''#$AE''#$E6''#$B5''#$81''#$E3''#$82''#$8C'</h3>'#10 +
@@ -409,7 +422,7 @@ begin
     '        <tr><td>ADIF bulk test</td><td>ADIF '#$E3''#$83''#$95''#$E3''#$82''#$A1''#$E3''#$82''#$A4''#$E3''#$83''#$AB''#$E3''#$82''#$92''#$E8''#$AA''#$AD''#$E3''#$81''#$BF''#$E8''#$BE''#$BC''#$E3''#$81''#$BF''#$E3''#$80''#$81'Source '#$E3''#$81''#$AB''#$E9''#$81''#$B8''#$E3''#$82''#$93''#$E3''#$81''#$A0''#$E9''#$A0''#$85''#$E7''#$9B''#$AE''#$EF''#$BC''#$88'SRX_STRING '#$E7''#$AD''#$89''#$EF''#$BC''#$89''#$E3''#$81''#$A8''#$E3''#$83''#$90''#$E3''#$83''#$B3''#$E3''#$83''#$89''#$E3''#$81''#$8B''#$E3''#$82''#$89''#$E3''#$83''#$9E''#$E3''#$83''#$AB''#$E3''#$83''#$81''#$E3''#$82''#$92''#$E6''#$8A''#$BD''#$E5''#$87''#$BA''#$E3''#$81''#$97''#$E3''#$81''#$A6''#$E4''#$B8''#$80''#$E8''#$A6''#$A7''#$E3''#$81''#$AB''#$E3''#$81''#$99''#$E3''#$82''#$8B''#$E3''#$80''#$82''#$E6''#$8A''#$BD''#$E5''#$87''#$BA''#$E3''#$81''#$A7''#$E3''#$81''#$8D''#$E3''#$81''#$AA''#$E3''#$81''#$8B''#$E3''#$81''#$A3''#$E3''#$81''#$9F''#$E8''#$A1''#$8C''#$E3''#$82''#$82''#$E5''#$87''#$BA''#$E3''#$82''#$8B'</td></tr>'#10 +
     '        <tr><td>Single test</td><td>'#$E3''#$82''#$B3''#$E3''#$83''#$B3''#$E3''#$83''#$86''#$E3''#$82''#$B9''#$E3''#$83''#$88''#$E5''#$90''#$8D''#$E3''#$83''#$BB''#$E5''#$8F''#$97''#$E4''#$BF''#$A1''#$E3''#$83''#$8A''#$E3''#$83''#$B3''#$E3''#$83''#$90''#$E3''#$83''#$BC''#$E3''#$83''#$BB''#$E3''#$83''#$90''#$E3''#$83''#$B3''#$E3''#$83''#$89''#$E3''#$83''#$BB''#$E3''#$83''#$A2''#$E3''#$83''#$BC''#$E3''#$83''#$89''#$E3''#$82''#$92'1'#$E4''#$BB''#$B6''#$E5''#$85''#$A5''#$E5''#$8A''#$9B''#$E3''#$81''#$97''#$E3''#$81''#$A6''#$E3''#$80''#$81''#$E3''#$83''#$9E''#$E3''#$83''#$83''#$E3''#$83''#$81''#$E3''#$83''#$BB''#$E6''#$8A''#$BD''#$E5''#$87''#$BA''#$E3''#$83''#$BB''#$E6''#$AD''#$A3''#$E8''#$A6''#$8F''#$E5''#$8C''#$96''#$E3''#$81''#$AE''#$E7''#$B5''#$90''#$E6''#$9E''#$9C''#$E3''#$82''#$92''#$E7''#$A2''#$BA''#$E8''#$AA''#$8D''#$E3''#$81''#$99''#$E3''#$82''#$8B'</td></tr>'#10 +
     '        <tr><td>Self test</td><td><code>tests.json</code> '#$E3''#$81''#$AE''#$E3''#$83''#$86''#$E3''#$82''#$B9''#$E3''#$83''#$88''#$E7''#$BE''#$A4''#$E3''#$82''#$92''#$E5''#$AE''#$9F''#$E8''#$A1''#$8C''#$E3''#$81''#$99''#$E3''#$82''#$8B''#$EF''#$BC''#$88'CQRLOG '#$E3''#$81''#$AE' <code>crtests</code> '#$E3''#$81''#$A8''#$E5''#$90''#$8C''#$E3''#$81''#$98''#$E3''#$83''#$99''#$E3''#$82''#$AF''#$E3''#$82''#$BF''#$EF''#$BC''#$89''#$E3''#$80''#$82''#$E7''#$B5''#$90''#$E6''#$9E''#$9C''#$E3''#$81''#$AF''#$E4''#$B8''#$8B''#$E9''#$83''#$A8''#$E3''#$81''#$AE''#$E3''#$83''#$90''#$E3''#$83''#$BC''#$E3''#$81''#$AB''#$E3''#$82''#$82''#$E5''#$87''#$BA''#$E3''#$82''#$8B'</td></tr>'#10 +
-    '        <tr><td>Help</td><td>'#$E3''#$81''#$93''#$E3''#$81''#$AE''#$E7''#$94''#$BB''#$E9''#$9D''#$A2'</td></tr>'#10 +
+    '        <tr><td>Help'#$EF''#$BC''#$88''#$E3''#$83''#$98''#$E3''#$83''#$83''#$E3''#$83''#$80''#$E3''#$81''#$AE''#$E3''#$83''#$9C''#$E3''#$82''#$BF''#$E3''#$83''#$B3''#$EF''#$BC''#$89'</td><td>'#$E3''#$81''#$93''#$E3''#$81''#$AE''#$E7''#$94''#$BB''#$E9''#$9D''#$A2''#$EF''#$BC''#$88''#$E3''#$83''#$9D''#$E3''#$83''#$83''#$E3''#$83''#$97''#$E3''#$82''#$A2''#$E3''#$83''#$83''#$E3''#$83''#$97''#$EF''#$BC''#$89'</td></tr>'#10 +
     '      </table>'#10 +
     '      <h3>4. '#$E5''#$90''#$84''#$E9''#$A0''#$85''#$E7''#$9B''#$AE''#$EF''#$BC''#$88'Definition'#$EF''#$BC''#$89'</h3>'#10 +
     '      <table>'#10 +
@@ -487,9 +500,7 @@ begin
     '      <p>'#$E2''#$86''#$92' '#$E3''#$82''#$B3''#$E3''#$83''#$BC''#$E3''#$83''#$89' 101 '#$E3''#$81''#$AE' QSO '#$E3''#$81''#$AF' 5 '#$E7''#$82''#$B9''#$EF''#$BC''#$88'Rule.1 '#$E3''#$81''#$8C''#$E6''#$9C''#$80''#$E5''#$88''#$9D''#$E3''#$81''#$AB''#$E4''#$B8''#$80''#$E8''#$87''#$B4''#$EF''#$BC''#$89''#$E3''#$80''#$81''#$E3''#$82''#$B3''#$E3''#$83''#$BC''#$E3''#$83''#$89' 205 '#$E3''#$81''#$AF' 2 '#$E7''#$82''#$B9''#$E3''#$80''#$81''#$E4''#$BA''#$A4''#$E6''#$8F''#$9B''#$E3''#$81''#$8C' <code>77</code> '#$E3''#$81''#$A7''#$E3''#$82''#$B3''#$E3''#$83''#$BC''#$E3''#$83''#$89' 101 '#$E3''#$81''#$AA''#$E3''#$82''#$89' 5+1=6 '#$E7''#$82''#$B9''#$E3''#$80''#$82'</p>'#10 +
     '      <p>N1MM+ '#$E3''#$81''#$AE' UDC '#$E3''#$82''#$92''#$E5''#$8F''#$96''#$E3''#$82''#$8A''#$E8''#$BE''#$BC''#$E3''#$82''#$80''#$E3''#$81''#$A8''#$E3''#$80''#$81'<code>SectIs_x</code> '#$E3''#$81''#$AF' <code>Rule.N.Code</code>'#$E3''#$80''#$81'<code>ExchIs_x</code> '#$E3''#$81''#$AF' <code>Rule.N.Value</code> '#$E3''#$81''#$AB''#$E5''#$A4''#$89''#$E6''#$8F''#$9B''#$E3''#$81''#$95''#$E3''#$82''#$8C''#$E3''#$81''#$BE''#$E3''#$81''#$99''#$EF''#$BC''#$88'7. '#$E5''#$8F''#$82''#$E7''#$85''#$A7''#$EF''#$BC''#$89''#$E3''#$80''#$82'</p>'#10 +
     '      <p>'#$E8''#$A9''#$B3''#$E7''#$B4''#$B0''#$E4''#$BB''#$95''#$E6''#$A7''#$98''#$E3''#$81''#$AF' <code>contests/README.md</code> '#$E3''#$82''#$92''#$E5''#$8F''#$82''#$E7''#$85''#$A7''#$E3''#$80''#$82''#$E4''#$BF''#$9D''#$E5''#$AD''#$98''#$E5''#$BD''#$A2''#$E5''#$BC''#$8F''#$E3''#$81''#$AF' UTF-8'#$E3''#$83''#$BB''#$E6''#$94''#$B9''#$E8''#$A1''#$8C' LF'#$E3''#$80''#$82'</p>'#10 +
-    '    </div>'#10 +
-    '  </section>'#10 +
-    '</main>'#10 +
+    '</div></dialog>'#10 +
     '<footer>Spec: contests/README.md '#$C2''#$B7' <span id="ftest">self test not run</span></footer>'#10 +
     ''#10 +
     '<script>'#10 +
@@ -1005,10 +1016,13 @@ begin
     '$(''udcIn'').onchange=e=>{udcImport([...e.target.files]);e.target.value='''';};'#10 +
     ''#10 +
     '/* tabs */'#10 +
-    'const TABS=[[''p-edit'',''Definition''],[''p-adif'',''ADIF bulk test''],[''p-extract'',''Single test''],[''p-self'',''Self test''],[''p-help'',''Help'']];'#10 +
+    'const TABS=[[''p-edit'',''Definition''],[''p-adif'',''ADIF bulk test''],[''p-extract'',''Single test''],[''p-self'',''Self test'']];'#10 +
     'TABS.forEach(([id,t],i)=>{const b=document.createElement(''button'');b.textContent=t;b.dataset.p=id;b.onclick=()=>showTab(id);$(''tabs'').appendChild(b);});'#10 +
     'function showTab(id){document.querySelectorAll(''.pane'').forEach(p=>p.classList.toggle(''on'',p.id===id));document.querySelectorAll(''#tabs button'').forEach(b=>b.classList.toggle(''on'',b.dataset.p===id));}'#10 +
     'showTab(''p-edit'');'#10 +
+    '$(''btnHelp'').onclick=()=>{const d=$(''help'');if(d.showModal)d.showModal();else d.setAttribute(''open'','''')};'#10 +
+    '$(''btnHelpX'').onclick=()=>{const d=$(''help'');if(d.close)d.close();else d.removeAttribute(''open'')};'#10 +
+    '$(''help'').addEventListener(''click'',e=>{if(e.target===$(''help''))$(''help'').close()});'#10 +
     ''#10 +
     '/* extract test (one value) */'#10 +
     'function xRun(){'#10 +

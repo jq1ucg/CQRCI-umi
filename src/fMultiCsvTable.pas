@@ -80,6 +80,12 @@ type
     FTsAcag, FTsAcagB: TTabSheet;
     FChkAcag: TCheckBox;
     FOnNeedData: TNotifyEvent;
+    FGrpOf: array of Integer;        // per entry: index of the own group (rows.groups) it belongs to, -1 = the CSV's area column
+    FGrpUsed: array of Boolean;      // per group: at least one entry belongs to it
+    FGrpValid: Boolean;              // FGrpOf / FGrpUsed match the current entries and layout
+    FBandTotals: array of Integer;   // worked entries per band column (footer row of the band tab), counted once per rebuild
+    FComputed: Boolean;              // the tables show the result of Recompute for the current FRaw / entries / layout / ACAG state
+    procedure PrepareGroups;
     procedure BuildAcagUi;
     procedure AcagToggle(Sender: TObject);
     procedure AcagViewChanged(Sender: TObject);
@@ -108,7 +114,7 @@ type
     destructor Destroy; override;
     function  LoadFromFile(const AFile: String): Boolean;
     procedure ClearTable;
-    procedure SetData(Raw: TStringList);
+    procedure SetData(Raw: TStringList);   // unchanged data (same rows as the last computation) is not recomputed
     procedure SetLayout(const L: TMultLayout);   // look of the tables from a layout file
     function  HasTable: Boolean;
     property  FileName: String read FFile;
@@ -304,6 +310,7 @@ begin
   end;
   FFile := AFile;
   Result := Length(FEntries) > 0;
+  FGrpValid := False;
   Recompute;
   if Assigned(FOnLoaded) then
     FOnLoaded(Self);
@@ -313,6 +320,7 @@ procedure TfrmMultiCsv.ClearTable;
 begin
   SetLength(FEntries, 0);
   FFile := '';
+  FGrpValid := False;
   Recompute;
 end;
 
@@ -324,6 +332,8 @@ end;
 procedure TfrmMultiCsv.SetLayout(const L: TMultLayout);
 begin
   FLay := L;
+  FGrpValid := False;
+  FComputed := False;
   if L.FontSize > 0 then
   begin
     dgMulti.Font.Size := L.FontSize;
@@ -338,6 +348,9 @@ end;
 
 procedure TfrmMultiCsv.SetData(Raw: TStringList);
 begin
+  // same rows, entries, layout, options and ACAG state as the last Recompute: the tables already show the result
+  if FComputed and FRaw.Equals(Raw) then
+    exit;
   FRaw.Assign(Raw);
   Recompute;
 end;
@@ -424,6 +437,7 @@ begin
   FBandNames.CustomSort(@CmpBands);
   RecomputeAcag;
   Rebuild;
+  FComputed := True;
 end;
 
 procedure TfrmMultiCsv.Rebuild;
@@ -481,43 +495,64 @@ begin
     C.TextRect(R, R.Left + 3, R.Top + 2, T);
 end;
 
+// Every entry is assigned to its own group (layout rows.groups) once per entries / layout, not per rebuild and tab.
+procedure TfrmMultiCsv.PrepareGroups;
+var
+  gm: array of TMultGroupSet;
+  g, i: Integer;
+  nn: String;
+begin
+  if FGrpValid and (Length(FGrpOf) = Length(FEntries)) and (Length(FGrpUsed) = Length(FLay.Groups)) then
+    exit;
+  SetLength(gm, Length(FLay.Groups));
+  for g := 0 to High(gm) do MultGroupCompile(FLay.Groups[g].Codes, gm[g]);
+  SetLength(FGrpUsed, Length(gm));
+  for g := 0 to High(FGrpUsed) do FGrpUsed[g] := False;
+  SetLength(FGrpOf, Length(FEntries));
+  for i := 0 to High(FEntries) do
+  begin
+    FGrpOf[i] := -1;
+    if Length(gm) = 0 then continue;
+    nn := NormNo(FEntries[i].No);
+    for g := 0 to High(gm) do
+      if MultGroupHit(gm[g], FEntries[i].No) or MultGroupHit(gm[g], nn) then
+      begin
+        FGrpOf[i] := g; FGrpUsed[g] := True; break;
+      end;
+  end;
+  FGrpValid := True;
+end;
+
 procedure TfrmMultiCsv.RebuildArea;
 var
   areas: TStringList;
   idx: array of TList;
-  gm: array of TMultGroupSet;
   areaIx, grpOf: array of Integer;      // per entry: position in areas, own group (-1 = the CSV's area column)
   usedGrp: array of Boolean;
   a, g, i, band, blk, r, maxr, baseRow, nb: Integer;
-  topRow: Integer;
-  nm, nn: String;
+  topRow, lastIx: Integer;
+  nm, lastNm: String;
 begin
   areas := TStringList.Create;
   try
-    // every entry is assigned to its area once (the groups' code lists are parsed once, not per entry and group)
-    SetLength(gm, Length(FLay.Groups));
-    for g := 0 to High(gm) do MultGroupCompile(FLay.Groups[g].Codes, gm[g]);
-    SetLength(usedGrp, Length(gm));
-    for g := 0 to High(usedGrp) do usedGrp[g] := False;
-    SetLength(grpOf, Length(FEntries));
-    for i := 0 to High(FEntries) do
-    begin
-      grpOf[i] := -1;
-      nn := NormNo(FEntries[i].No);
-      for g := 0 to High(gm) do
-        if MultGroupHit(gm[g], FEntries[i].No) or MultGroupHit(gm[g], nn) then
-        begin
-          grpOf[i] := g; usedGrp[g] := True; break;
-        end;
-    end;
-    for g := 0 to High(gm) do                          // own groups first, in file order, only when used
+    PrepareGroups;
+    grpOf := FGrpOf;
+    usedGrp := FGrpUsed;
+    for g := 0 to High(usedGrp) do                     // own groups first, in file order, only when used
       if usedGrp[g] and (areas.IndexOf(FLay.Groups[g].Title) < 0) then areas.Add(FLay.Groups[g].Title);
     SetLength(areaIx, Length(FEntries));
+    lastNm := ''; lastIx := -1;
     for i := 0 to High(FEntries) do
     begin
       if grpOf[i] >= 0 then nm := FLay.Groups[grpOf[i]].Title else nm := FEntries[i].Area;
-      areaIx[i] := areas.IndexOf(nm);
-      if areaIx[i] < 0 then areaIx[i] := areas.Add(nm);
+      if (lastIx >= 0) and (nm = lastNm) then      // consecutive entries of one area: no list search
+        areaIx[i] := lastIx
+      else
+      begin
+        areaIx[i] := areas.IndexOf(nm);
+        if areaIx[i] < 0 then areaIx[i] := areas.Add(nm);
+        lastNm := nm; lastIx := areaIx[i];
+      end;
     end;
     SetLength(FRows, 0);
     SetLength(idx, areas.Count);
@@ -587,59 +622,70 @@ end;
 
 procedure TfrmMultiCsv.RebuildBand;
 var
-  i, g, n, a, topRow: Integer;
-  gm: array of TMultGroupSet;
-  grpOf: array of Integer;
-  usedGrp: array of Boolean;
+  i, g, n, a, topRow, lastIx: Integer;
   areas: TStringList;
-  nn: String;
+  areaOf, cnt, fillAt: array of Integer;     // per entry: position in areas; per area: rows, next free row
+  skip: Boolean;
+  lastNm: String;
 begin
-  SetLength(FBandRows, 0);
+  PrepareGroups;
   SetLength(FBandArea, Length(FEntries));
-  SetLength(grpOf, Length(FEntries));
-  SetLength(gm, Length(FLay.Groups));
-  SetLength(usedGrp, Length(gm));
-  for g := 0 to High(gm) do
-  begin
-    MultGroupCompile(FLay.Groups[g].Codes, gm[g]);
-    usedGrp[g] := False;
-  end;
   for i := 0 to High(FEntries) do          // own groups (rows.groups) like the Area tab, else the CSV's area column
-  begin
-    grpOf[i] := -1;
-    FBandArea[i] := FEntries[i].Area;
-    if Length(gm) > 0 then
-    begin
-      nn := NormNo(FEntries[i].No);
-      for g := 0 to High(gm) do
-        if MultGroupHit(gm[g], FEntries[i].No) or MultGroupHit(gm[g], nn) then
-        begin
-          grpOf[i] := g; usedGrp[g] := True; FBandArea[i] := FLay.Groups[g].Title; break;
-        end;
-    end;
-  end;
-  n := 0;
+    if FGrpOf[i] >= 0 then FBandArea[i] := FLay.Groups[FGrpOf[i]].Title else FBandArea[i] := FEntries[i].Area;
   areas := TStringList.Create;
   try
-    if Length(gm) > 0 then               // same order as the Area tab: used groups first (file order), then the CSV areas
+    if Length(FLay.Groups) > 0 then        // same order as the Area tab: used groups first (file order), then the CSV areas
     begin
-      for g := 0 to High(gm) do
-        if usedGrp[g] and (areas.IndexOf(FLay.Groups[g].Title) < 0) then areas.Add(FLay.Groups[g].Title);
+      for g := 0 to High(FGrpUsed) do
+        if FGrpUsed[g] and (areas.IndexOf(FLay.Groups[g].Title) < 0) then areas.Add(FLay.Groups[g].Title);
       for i := 0 to High(FEntries) do
         if areas.IndexOf(FBandArea[i]) < 0 then areas.Add(FBandArea[i]);
     end
     else
       areas.Add('');
+    // rows of an area in entry order, areas in list order: counted per area, then placed (no per-row SetLength)
+    SetLength(areaOf, Length(FEntries));
+    SetLength(cnt, areas.Count);
+    SetLength(fillAt, areas.Count);
+    lastNm := ''; lastIx := -1;
+    for i := 0 to High(FEntries) do
+    begin
+      if Length(FLay.Groups) = 0 then a := 0
+      else if (lastIx >= 0) and (FBandArea[i] = lastNm) then a := lastIx
+      else
+      begin
+        a := areas.IndexOf(FBandArea[i]);
+        lastNm := FBandArea[i]; lastIx := a;
+      end;
+      areaOf[i] := a;
+      if not (chkMissing.Checked and FEntries[i].Worked) then Inc(cnt[a]);
+    end;
+    n := 0;
     for a := 0 to areas.Count - 1 do
-      for i := 0 to High(FEntries) do
-        if ((Length(gm) = 0) or (FBandArea[i] = areas[a])) and not (chkMissing.Checked and FEntries[i].Worked) then
-        begin
-          SetLength(FBandRows, n + 1);
-          FBandRows[n] := i;
-          Inc(n);
-        end;
+    begin
+      fillAt[a] := n;
+      Inc(n, cnt[a]);
+    end;
+    SetLength(FBandRows, n);
+    for i := 0 to High(FEntries) do
+    begin
+      skip := chkMissing.Checked and FEntries[i].Worked;
+      if not skip then
+      begin
+        FBandRows[fillAt[areaOf[i]]] := i;
+        Inc(fillAt[areaOf[i]]);
+      end;
+    end;
   finally
     areas.Free;
+  end;
+  SetLength(FBandTotals, FBandNames.Count);
+  for g := 0 to FBandNames.Count - 1 do
+  begin
+    n := 0;
+    for i := 0 to High(FEntries) do
+      if Pos(',' + FBandNames[g] + ',', FEntries[i].Bands) > 0 then Inc(n);
+    FBandTotals[g] := n;
   end;
   topRow := dgBand.TopRow;
   dgBand.ColCount := 3 + FBandNames.Count;
@@ -756,7 +802,6 @@ var
   C: TCanvas;
   e: Integer;
   bold, green: Boolean;
-  fi: Integer;
 begin
   C := dgBand.Canvas;
   txt := '';
@@ -783,9 +828,7 @@ begin
       2: txt := 'Total';
     else
       begin
-        e := 0;
-        for fi := 0 to High(FEntries) do
-          if Pos(',' + FBandNames[aCol - 3] + ',', FEntries[fi].Bands) > 0 then Inc(e);
+        if aCol - 3 < Length(FBandTotals) then e := FBandTotals[aCol - 3] else e := 0;
         txt := IntToStr(e) + '/' + IntToStr(Length(FEntries));
       end;
     end;
@@ -999,6 +1042,7 @@ end;
 
 procedure TfrmMultiCsv.SetAcagState(const S: String);
 begin
+  FComputed := False;
   FLoading := True;
   try
     FModel.StateFromStr(S);
@@ -1040,6 +1084,7 @@ procedure TfrmMultiCsv.AcagToggle(Sender: TObject);
 begin
   if FLoading then
     exit;
+  FComputed := False;
   FModel.AcagOn := FChkAcag.Checked;
   if FModel.AcagOn and not EnsureAcagItems then
   begin
