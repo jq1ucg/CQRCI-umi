@@ -7,7 +7,7 @@ interface
 uses
   Classes, SysUtils, FileUtil, LResources, Forms, Controls, Graphics, Dialogs,
   StdCtrls, ExtCtrls, LCLType, Buttons, ComCtrls, ExtDlgs, Menus, Spin, Grids,
-  strutils, fscp, iniFiles, fMultiCsvTable;
+  strutils, fscp, iniFiles, fMultiCsvTable, uContestRule;
 
 type
 
@@ -205,6 +205,7 @@ type
     FStatKey : String;     // contest name + data generation of the last full status run
     FStatTick: QWord;      // GetTickCount64 of the last full status run
     { private declarations }
+      btnRules : TButton;   // opens the contest definitions dialog
       btnALLJAMult : TButton; // 【新機能】マルチ表別ウィンドウ用トグルボタン(動的生成、.lfmは無変更)
       AllQsos,
       AllDx,
@@ -230,9 +231,10 @@ type
     procedure MWCStatus;
     procedure NACStatus;
     procedure SRALFt8Status;
-    procedure ALLJAStatus; // 20260428 nakajimak for JARL ALLJA
+    procedure RuleStatusByName;
+    procedure RuleStatus(R: TContestRule); // tally of a contest defined by a contests/*.ini file (was ALLJAStatus)
     procedure EnsureALLJAMultButton; // 【新機能】マルチ表別ウィンドウのトグルボタンを遅延生成(常時表示)
-    function  ContestSupportsMultTable(const AContestName: string): Boolean; // 【新機能】コンテストごとのマルチ表対応可否判定(未登録は既定で非対応)
+    procedure ApplyMultiLayout;
     procedure RefreshMultiCsv;    // worked multipliers of the CSV multi table
     procedure MultiCsvLoaded(Sender: TObject);
     procedure MultiCsvOptions(Sender: TObject);
@@ -240,6 +242,7 @@ type
     function  MultiCsvIniKey: String;
     procedure ShowMultiCsv;
     procedure UpdateALLJAMultButtonState; // 【新機能】選択中コンテストに応じてボタンの有効/グレーアウトを切替
+    procedure RulesButtonClick(Sender: TObject);
     procedure ALLJAMultButtonClick(Sender: TObject); // 【新機能】マルチ表別ウィンドウの開閉トグル
     procedure ShizuokaStatus; // 20260504 nakajimak for Shizuoka Contest
     procedure ALLMieStatus; // 20260505 nakajimak
@@ -305,7 +308,75 @@ implementation
 
 {$R *.lfm}
 
-uses dData, dUtils, dDXCC, fNewQSO, fMain, fWorkedGrids, fTRXControl, fCWKeys, fCWType, uMyIni, fBandMap, LazUTF8;
+uses dData, dUtils, dDXCC, fNewQSO, fMain, fWorkedGrids, fTRXControl, fCWKeys, fCWType, uMyIni, fBandMap, LazUTF8,
+  uAcagMult, uAcagDb, fContestDefs, uMultLayout;
+
+type
+  // supplies Codes=db:... (JARL master list) to the contest definition files
+  TCRHost = class
+    function DbCodes(const Kinds: String): TStringList;
+  end;
+
+var
+  GRuleMgr: TContestRuleManager = nil;
+  GRuleHost: TCRHost = nil;
+
+function TCRHost.DbCodes(const Kinds: String): TStringList;
+var
+  Items: TAcagItems;
+  Err: String;
+  i: Integer;
+begin
+  Result := TStringList.Create;
+  if not AcagLoadMaster(Items, Err) then exit;
+  for i := 0 to High(Items) do
+    if Pos(AcagKindName(Items[i].Kind), Kinds) > 0 then Result.Add(Items[i].Code);
+end;
+
+function ContestRules: TContestRuleManager; forward;
+
+var
+  GLayoutKey: String = '';
+
+// Layout file of the contest's definition -> Mult Table window (only when the file or the contest changed)
+procedure ApplyMultiLayoutFor(const ContestName: String);
+var
+  R: TContestRule;
+  fn, key: String;
+  L: TMultLayout;
+begin
+  if frmMultiCsv = nil then exit;
+  R := ContestRules.FindRule(ContestName);
+  fn := '';
+  if (R <> nil) and (R.Layout <> '') then fn := ContestRules.Dir + R.Layout;
+  if fn <> '' then key := fn + '|' + IntToStr(FileAge(fn)) else key := '';
+  if key = GLayoutKey then exit;
+  GLayoutKey := key;
+  if fn <> '' then MultLayoutLoad(fn, L) else MultLayoutDefault(L);
+  if L.Problems <> nil then
+  begin
+    if dmData.DebugLevel > 0 then Writeln('Layout ', fn, ': ', L.Problems.Text);
+    L.Problems.Free;
+    L.Problems := nil;
+  end;
+  frmMultiCsv.SetLayout(L);
+end;
+
+// the contest definitions of <config dir>/contests (sample files are written when they are missing)
+function ContestRules: TContestRuleManager;
+begin
+  if GRuleMgr = nil then
+  begin
+    CREnsureDefaultFiles(dmData.HomeDir + 'contests');
+    GRuleHost := TCRHost.Create;
+    GRuleMgr := TContestRuleManager.Create(dmData.HomeDir + 'contests');
+    GRuleMgr.OnDbCodes := @GRuleHost.DbCodes;
+    GRuleMgr.Reload;
+  end
+  else
+    GRuleMgr.CheckReload(3000);   // a changed / new / removed file is picked up within a few seconds
+  Result := GRuleMgr;
+end;
 
 procedure TfrmContest.FormKeyDown(Sender: TObject; var Key: word; Shift: TShiftState);
 var
@@ -1287,6 +1358,19 @@ begin
 
       tmrScore.Enabled := True;
       WasContestNameChange := cmbContestName.Text;
+      Exit;
+    end;
+
+    // any other contest with a definition file (contests/*.ini)
+    if ContestRules.FindRule(cmbContestName.Text) <> nil then
+    begin
+      if (WasContestNameChange <> cmbContestName.Text) then
+        frmTRXControl.DisableRitXit;
+      WasContestNameChange := cmbContestName.Text;
+      sgStatus.Visible := False;
+      UseStatus := 15;
+      RunContestStatus(cskMultTable);
+      tmrScore.Enabled := True;
       Exit;
     end;
 
@@ -2690,6 +2774,11 @@ end; //SRAL FT8 status end
 // "内部"上端に帯を確保し、そこに配置する方式へ変更。sgStatusの上端アンカーをこのボタンの下端へ
 // 一度だけ付け替えることでレイアウトを押し下げ、既存コントロール同士の重なりを避ける。
 // .lfm自体は無変更、すべて実行時の生成・付け替えのみ。
+procedure TfrmContest.RulesButtonClick(Sender: TObject);
+begin
+  ShowContestDefs(ContestRules);
+end;
+
 procedure TfrmContest.EnsureALLJAMultButton;
 begin
   if btnALLJAMult <> nil then
@@ -2709,29 +2798,25 @@ begin
   btnALLJAMult.Enabled := False; // 既定は非対応(グレーアウト)
   btnALLJAMult.OnClick := @ALLJAMultButtonClick;
 
+  // "Rules": the contest definitions dialog (left of Mult Table)
+  btnRules := TButton.Create(Self);
+  btnRules.Parent := gbStatus;
+  btnRules.Caption := 'Rules';
+  btnRules.Width := 50;
+  btnRules.Height := 20;
+  btnRules.AnchorSideTop.Control := gbStatus;
+  btnRules.AnchorSideRight.Control := btnALLJAMult;
+  btnRules.AnchorSideRight.Side := asrLeft;
+  btnRules.BorderSpacing.Top := 2;
+  btnRules.BorderSpacing.Right := 4;
+  btnRules.Anchors := [akTop, akRight];
+  btnRules.Hint := 'Contest definition files (contests/*.ini)';
+  btnRules.ShowHint := True;
+  btnRules.OnClick := @RulesButtonClick;
+
   // ボタン用に確保した帯の分、sgStatusを恒久的に押し下げる(ボタンは常時領域を占有するため)
   sgStatus.AnchorSideTop.Control := btnALLJAMult;
   sgStatus.AnchorSideTop.Side := asrBottom
-end;
-
-// 【新機能】マルチ表に対応するコンテストの識別子一覧。コンテスト名(cmbContestName.Text)に
-// この文字列が含まれていれば対応(ボタン有効)。ここに無いコンテストは既定で非対応(グレーアウト)。
-// 対応コンテストを増やす場合はこの配列に識別子を追加するだけでよい。
-function TfrmContest.ContestSupportsMultTable(const AContestName: string): Boolean;
-const
-  cMultTableContests: array[0..2] of string = ('ALLJA', 'JARL-FIELDDAY', 'JARL-6MANDDOWN');
-var
-  i: integer;
-  UpperName: string;
-begin
-  Result := False;
-  UpperName := UpperCase(AContestName);
-  for i := Low(cMultTableContests) to High(cMultTableContests) do
-    if Pos(cMultTableContests[i], UpperName) > 0 then
-    begin
-      Result := True;
-      Exit
-    end
 end;
 
 // The Status procedure that belongs to a contest name (same order of tests as cmbContestNameExit used; the
@@ -2750,7 +2835,7 @@ begin
   else if (Pos('ALLMIE', u) > 0) or (Pos('三重', AName) > 0) then Result := cskMie
   else if Pos('JAQRPSPRINT', u) > 0 then Result := cskQRP
   else if Pos('SHIZUOKA', u) > 0 then Result := cskShizuoka
-  else if ContestSupportsMultTable(AName) then Result := cskMultTable
+  else if ContestRules.FindRule(AName) <> nil then Result := cskMultTable   // any contest with a definition file
   else Result := cskCommon;
 end;
 
@@ -2758,9 +2843,9 @@ end;
 procedure TfrmContest.RunContestStatus(AKind: TContestStatusKind);
 begin
   case AKind of
-    cskFieldDay : begin UseStatus := 14; ALLJAStatus end;
-    cskAllJa    : begin UseStatus := 4;  ALLJAStatus end;
-    cskMultTable: ALLJAStatus;
+    cskFieldDay : begin UseStatus := 14; RuleStatusByName end;
+    cskAllJa    : begin UseStatus := 4;  RuleStatusByName end;
+    cskMultTable: RuleStatusByName;
     cskYamaguchi: begin UseStatus := 13; ALLYamaguchiStatus end;
     cskMie      : begin UseStatus := 11; ALLMieStatus end;
     cskQRP      : begin UseStatus := 12; JAQRPSPRINTStatus end;
@@ -2810,12 +2895,19 @@ begin
     cqrini.WriteString('MultiCsv', MultiCsvIniKey + '_ACAG', frmMultiCsv.AcagState);
 end;
 
+procedure TfrmContest.ApplyMultiLayout;
+begin
+  ApplyMultiLayoutFor(cmbContestName.Text);
+end;
+
 procedure TfrmContest.ShowMultiCsv;
 var
   f: String;
 begin
   if frmMultiCsv = nil then
     Application.CreateForm(TfrmMultiCsv, frmMultiCsv);
+  GLayoutKey := '';
+  ApplyMultiLayout;      // look from the layout file of the contest's definition (before the state is applied)
   frmMultiCsv.OnLoaded := nil;
   frmMultiCsv.ClearTable;
   frmMultiCsv.ContestKey := MultiCsvIniKey;
@@ -2850,6 +2942,7 @@ var
 begin
   if (frmMultiCsv = nil) or (not frmMultiCsv.Showing) or ((not frmMultiCsv.HasTable) and (not frmMultiCsv.AcagOn)) then
     exit;
+  ApplyMultiLayout;   // a changed layout file is applied here (no restart)
   Raw := TStringList.Create;
   Started := False;
   try
@@ -3003,135 +3096,97 @@ begin
   SetLength(Result, n);
 end;
 
-procedure TfrmContest.ALLJAStatus;
+function LoadRuleRows(R: TContestRule; const cName: String): TCRRows;
 var
-  i, TotalQSO, TotalMUL, qCount, mCount, TotalPossibleMult, activeBandCount, r, c, bandCol,
-  blockCount, rowsPerBlock, blk, codeIdx, colsPerBlock,
-  savedTopRow, savedLeftCol: integer;
-  // 【バグ修正】cqrlog_main.bandには周波数表記('7'等)ではなく、
-  // dUtils.pasのMyBandsで定義されるバンド名表記('40M'等)が格納されるため、
-  // 従来の '1.8','3.5','7'... という周波数表記では一件もマッチしていなかった。
-  // 実際の格納形式に合わせて修正する。
-  bands : array[0..11] of string = ('160M','80M','40M','20M','15M','10M','6M','2M','70CM','23CM','13CM','6CM');
-  bandLabels : array[0..11] of string = ('1.9M','3.5M','7M','14M','21M','28M','50M','144M','430M','1200M','2400M','5600M');
-  ValidCodes, sqlStr, cName, mList, code: string;
-  bandMultList : array[0..11] of string; // 【新機能】バンドごとの獲得コード一覧(マルチ表グリッド用)
-  bandMultCount : array[0..11] of integer; // 【新機能】バンドごとの獲得マルチ数(ヘッダ2行目表示用)
-  bandQCount : array[0..11] of integer; // 【最適化】バンドごとのQSO数(GROUP BYで一括取得)
-  bandHasQSO   : array[0..11] of Boolean;
-  Rows         : TBandSrxArr;
-  SL           : TStringList;
-  raw          : string;
-  CodesList    : TStringList; // 【新機能】63コードを公式順序(101〜114を先頭)で保持(マルチ表グリッドの行に使用)
+  n: Integer;
 begin
-  // 都道府県番号リスト（JARL公式 https://www.jarl.com/allst/m/0.html 準拠。
-  // 北海道は101-114の14地域(単独の「01」は用いない)、本州以南は02-47(埼玉県=13含む)、
-  // 48小笠原・49沖ノ鳥島・50南鳥島を加えた計63コード。末尾のカンマまで含めて正確に照合する）
-  ValidCodes := ',02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,' +
-                '21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,' +
-                '41,42,43,44,45,46,47,48,49,50,101,102,103,104,105,106,107,108,109,110,111,112,113,114,';
+  Result := nil; n := 0;
+  dmData.CQ.Close;
+  dmData.CQ.SQL.Text := R.BuildSql(cName);
+  dmData.CQ.Open;
+  while not dmData.CQ.Eof do
+  begin
+    if n >= Length(Result) then SetLength(Result, n * 2 + 64);
+    Result[n].Band := dmData.CQ.FieldByName('band').AsString;
+    if R.NeedMode then Result[n].Mode := dmData.CQ.FieldByName('mode').AsString else Result[n].Mode := '';
+    Result[n].Value := dmData.CQ.FieldByName('v').AsString;   // NULL = ''
+    Result[n].Cnt := dmData.CQ.FieldByName('c').AsInteger;
+    Inc(n);
+    dmData.CQ.Next;
+  end;
+  dmData.CQ.Close;
+  SetLength(Result, n);
+end;
 
-  // 【新機能】マルチ表(獲得/全マルチ)用: 101〜114(3桁)を先頭、続けて02〜50の順でリスト化
-  CodesList := TStringList.Create;
-  try
-    for i := 101 to 114 do
-      CodesList.Add(IntToStr(i));
-    for i := 2 to 50 do
-      CodesList.Add(Format('%.2d', [i]));
-    TotalPossibleMult := CodesList.Count;
-
-    cName := QuotedSqlStr(cmbContestName.Text); // 【修正】通算集計をやめ、コンテスト名の完全一致に変更
-
-    if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
+procedure TfrmContest.RuleStatusByName;
+var
+  R: TContestRule;
+begin
+  R := ContestRules.FindRule(cmbContestName.Text);
+  if R <> nil then RuleStatus(R)
+  else
+  begin
+    mStatus.Lines.BeginUpdate;
     try
-      mStatus.Lines.BeginUpdate;
       mStatus.Clear;
-      mStatus.Lines.Add('--- JARL ALL JA Contest Status ---');
-      TotalQSO := 0;
-      TotalMUL := 0;
-
-      for i := 0 to 11 do
-      begin
-        bandHasQSO[i] := False;
-        bandMultList[i] := '';
-        bandQCount[i] := 0
-      end;
-
-      // one query (band, exchange text, count) instead of two; the per-band QSO counts and the valid multiplier
-      // codes are derived from the distinct exchange texts with the rules of the former SQL
-      Rows := LoadBandSrx(cName, bands);
-      for i := 0 to 11 do
-      begin
-        SL := TStringList.Create;
-        try
-          SL.Sorted := True; SL.Duplicates := dupIgnore; SL.CaseSensitive := True;
-          for r := 0 to High(Rows) do
-            if Rows[r].Band = i then
-            begin
-              Inc(bandQCount[i], Rows[r].Cnt);
-              raw := SqlReplace(Rows[r].Srx, ' ', '');
-              if (raw <> '') and (raw[Length(raw)] in ['A'..'Z', 'a'..'z']) then Delete(raw, Length(raw), 1);
-              if Copy(raw, 1, 3) = '599' then code := Copy(raw, 4, MaxInt)
-              else if Copy(raw, 1, 2) = '59' then code := Copy(raw, 3, MaxInt)
-              else code := raw;
-              if (code <> '') and (Pos(',' + code + ',', ValidCodes) > 0) then SL.Add(code);
-            end;
-          for c := 0 to SL.Count - 1 do
-          begin
-            if bandMultList[i] <> '' then bandMultList[i] := bandMultList[i] + ',';
-            bandMultList[i] := bandMultList[i] + SL[c]
-          end;
-        finally
-          SL.Free
-        end;
-      end;
-
-      for i := 0 to 11 do
-      begin
-        mList  := bandMultList[i];
-        qCount := bandQCount[i];
-        mCount := 0;
-        if mList <> '' then
-        begin
-          mCount := 1;
-          for c := 1 to Length(mList) do
-            if mList[c] = ',' then Inc(mCount)
-        end;
-
-        if qCount > 0 then
-        begin
-          TotalQSO := TotalQSO + qCount;
-          TotalMUL := TotalMUL + mCount;
-          // 【新機能】マルチ表別ウィンドウの表示有無でStatus欄の書式を切り替える
-          // (非表示時=旧来のコード列挙付き書式、表示時=獲得/全マルチ数の簡潔書式)
-          mStatus.Lines.Add(Format('%-5s: %3d QSO / %2d Mult [%s]', [bandLabels[i], qCount, mCount, mList]));
-          // 【新機能】マルチ表別ウィンドウ用に、実際にQSOがあったバンドのみ記録(参加バンドが自動的に列として反映される)
-          bandHasQSO[i] := True;
-          bandMultList[i] := mList;
-          bandMultCount[i] := mCount
-        end
-        else
-          bandHasQSO[i] := False;
-      end;
-
-      mStatus.Lines.Add('----------------------------------');
-      mStatus.Lines.Add(Format('Total Score: %d QSO x %d Mult = %d', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
+      mStatus.Lines.Add('No definition file (contests/*.ini) for "' + cmbContestName.Text + '".');
+    finally
       mStatus.Lines.EndUpdate;
+    end;
+  end;
+end;
 
+// Status of a contest that is defined by a contests/*.ini file: one grouped query, the rest in uContestRule
+procedure TfrmContest.RuleStatus(R: TContestRule);
+var
+  i, dupes: Integer;
+  Rows: TCRRows;
+  Res: TCRResult;
+  cName: String;
+begin
+  cName := QuotedSqlStr(cmbContestName.Text);   // the selected contest only (exact name)
+  Res := nil;
+  if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
+  try
+    try
+      Rows := LoadRuleRows(R, cName);
+      dupes := 0;
+      if R.NeedDupes then
+      begin
+        dmData.CQ.Close;
+        dmData.CQ.SQL.Text := 'SELECT COUNT(*) AS c FROM cqrlog_main WHERE (contestname = ' + cName + ') AND rst_s LIKE "%/Dupe"';
+        dmData.CQ.Open;
+        dupes := dmData.CQ.FieldByName('c').AsInteger;
+        dmData.CQ.Close;
+      end;
+      Res := R.Compute(Rows, dupes);
+      mStatus.Lines.BeginUpdate;
+      try
+        mStatus.Clear;
+        if R.FmtHeader <> '' then mStatus.Lines.Add(R.FmtHeader);
+        for i := 0 to High(Res.Bands) do
+          if Res.Bands[i].Qso > 0 then
+            mStatus.Lines.Add(R.FormatBandLine(Res.Bands[i], Res.Bands[i].Codes.Count));
+        if R.FmtSeparator <> '' then mStatus.Lines.Add(R.FmtSeparator);
+        mStatus.Lines.Add(R.FormatTotal(Res, False));
+        if R.FmtTotal2 <> '' then mStatus.Lines.Add(R.FormatTotal(Res, True));
+      finally
+        mStatus.Lines.EndUpdate;
+      end;
       dmData.trCQ.Commit;
-      //RUN/S&P and rate labels (Rates was only called by the non-JA status procedures); the transaction is ended above
-      AllQsos := TotalQSO;
+      //RUN/S&P and rate labels; the transaction is ended above
+      AllQsos := Res.Qso;
       Rates;
     except
-      on E: Exception do begin
-        mStatus.Lines.EndUpdate;
+      on E: Exception do
+      begin
         if dmData.trCQ.Active then dmData.trCQ.Rollback;
         mStatus.Lines.Add('Error: ' + E.Message);
       end;
     end;
   finally
-    CodesList.Free
-  end
+    Res.Free;
+  end;
 end;
 
 procedure TfrmContest.ShizuokaStatus;

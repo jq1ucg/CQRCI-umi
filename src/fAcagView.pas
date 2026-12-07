@@ -13,7 +13,7 @@ unit fAcagView;
 interface
 
 uses
-  Classes, SysUtils, Controls, Grids, StdCtrls, ExtCtrls, Graphics, uAcagMult;
+  Classes, SysUtils, Controls, Grids, StdCtrls, ExtCtrls, Graphics, uAcagMult, uMultLayout;
 
 type
   TRRow = record
@@ -46,6 +46,7 @@ type
     FLRows: array of TLRow;
     FRRows: array of TRRow;
     FOnChanged: TNotifyEvent;
+    FLay: TMultLayout;
     FBusy: Boolean;
     procedure BuildLeft;
     procedure BuildRight;
@@ -66,19 +67,27 @@ type
   public
     constructor Create(AOwner: TComponent; AModel: TAcagModel; ABandMode: Boolean); reintroduce;
     procedure RefreshView;
+    procedure ApplyLayout(const L: TMultLayout);   // colours / pane width of a layout file (uMultLayout)
     property  OnChanged: TNotifyEvent read FOnChanged write FOnChanged;
   end;
 
-const
-  clWkdBg = TColor($5B9E2E);     // BGR of RGB(46,158,91)
-  clMisBg = TColor($40A0F0);     // BGR of RGB(240,160,64)
-  clSelBg = TColor($F7E0CF);
-
 implementation
+
+procedure TAcagView.ApplyLayout(const L: TMultLayout);
+begin
+  FLay := L;
+  FWkd.Color := FLay.WkdBg;
+  FWkd.Font.Color := FLay.WkdFg;
+  FMis.Color := FLay.MisBg;
+  FMis.Font.Color := FLay.MisFg;
+  FLeft.Invalidate;
+  FGrid.Invalidate;
+end;
 
 constructor TAcagView.Create(AOwner: TComponent; AModel: TAcagModel; ABandMode: Boolean);
 begin
   inherited Create(AOwner);
+  MultLayoutDefault(FLay);
   FModel := AModel;
   FBandMode := ABandMode;
   BevelOuter := bvNone;
@@ -141,14 +150,14 @@ begin
   FWkd.Parent := FHead;
   FWkd.Top := 7;
   FWkd.AutoSize := True;
-  FWkd.Color := clWkdBg;
+  FWkd.Color := FLay.WkdBg;
   FWkd.Transparent := False;
-  FWkd.Font.Color := clWhite;
+  FWkd.Font.Color := FLay.WkdFg;
   FMis := TLabel.Create(Self);
   FMis.Parent := FHead;
   FMis.Top := 7;
   FMis.AutoSize := True;
-  FMis.Color := clMisBg;
+  FMis.Color := FLay.MisBg;
   FMis.Transparent := False;
 
   if not FBandMode then
@@ -515,7 +524,7 @@ begin
     sel := FModel.BSelPref = p;
     txt := '      ' + #$E2#$96#$B6' ' + AcagPrefName(p);
   end;
-  if sel then C.Brush.Color := clSelBg else C.Brush.Color := clWindow;
+  if sel then C.Brush.Color := FLay.SelBg else C.Brush.Color := clWindow;
   C.FillRect(aRect);
   if (aCol = 0) then
   begin
@@ -581,9 +590,9 @@ begin
       else
       begin
         b := FModel.PrefBandWorked(r.Pref, AcagBandNames[aCol - 1]);
-        if b > 0 then C.Brush.Color := clWkdBg else C.Brush.Color := clMisBg;
+        if b > 0 then C.Brush.Color := FLay.WkdBg else C.Brush.Color := FLay.MisBg;
         C.FillRect(aRect);
-        if b > 0 then C.Font.Color := clWhite else C.Font.Color := TColor($001A2A);
+        if b > 0 then C.Font.Color := FLay.WkdFg else C.Font.Color := FLay.MisFg;
         PutText(aRect, IntToStr(b), taCenter);
       end;
       exit;
@@ -597,8 +606,8 @@ begin
     else
     begin
       if FModel.IsWorkedOn(r.I[0], AcagBandNames[aCol - 1]) then
-      begin C.Brush.Color := clWkdBg; C.Font.Color := clWhite; txt := 'W' end
-      else begin C.Brush.Color := clMisBg; C.Font.Color := TColor($001A2A); txt := 'M' end;
+      begin C.Brush.Color := FLay.WkdBg; C.Font.Color := FLay.WkdFg; txt := 'W' end
+      else begin C.Brush.Color := FLay.MisBg; C.Font.Color := FLay.MisFg; txt := 'M' end;
       C.FillRect(aRect);
       PutText(aRect, txt, taCenter);
     end;
@@ -610,7 +619,7 @@ begin
          FModel.PrefCounts(r.Pref, t, w);
          open := AcagInSet(FModel.OpenPrefs, r.Pref);
          C.Brush.Color := clWindow;
-         if open then C.Brush.Color := clSelBg;
+         if open then C.Brush.Color := FLay.SelBg;
          C.FillRect(aRect);
          case aCol of
            0: begin
@@ -652,8 +661,8 @@ begin
          begin C.Brush.Color := clWindow; C.FillRect(aRect) end
          else
          begin
-           if FModel.IsWorked(i) then begin C.Brush.Color := clWkdBg; C.Font.Color := clWhite end
-           else begin C.Brush.Color := clMisBg; C.Font.Color := TColor($001A2A) end;
+           if FModel.IsWorked(i) then begin C.Brush.Color := FLay.WkdBg; C.Font.Color := FLay.WkdFg end
+           else begin C.Brush.Color := FLay.MisBg; C.Font.Color := FLay.MisFg end;
            C.FillRect(aRect);
            PutText(aRect, ItemName(i), taLeftJustify);
          end;

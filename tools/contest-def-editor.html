@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CQRLOG Contest Definition Editor</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1f2933;--mut:#6b7684;--line:#d5dae1;--acc:#2563eb;--ok:#15803d;--ng:#b91c1c;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e5e9ef;--mut:#98a2b0;--line:#323944;--acc:#6ea0ff;--ok:#4ade80;--ng:#f87171;--card:#1d222a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans JP",sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0}
+header .ver{color:var(--mut);font-size:12px}
+button,select,input,textarea{font:inherit;color:var(--fg)}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+input[type=text],input[type=number],select,textarea{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:100%}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+main{display:grid;grid-template-columns:210px 1fr;gap:12px;padding:12px 16px}
+@media (max-width:760px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+#files{list-style:none;margin:6px 0 0;padding:0}
+#files li{padding:3px 6px;border-radius:5px;cursor:pointer;word-break:break-all}
+#files li.sel{background:color-mix(in srgb,var(--acc) 18%,transparent)}
+#files li.bad::after{content:" ⚠";color:var(--ng)}
+.tabs{display:flex;gap:4px;margin-bottom:8px;flex-wrap:wrap}
+.tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+.pane{display:none}.pane.on{display:block}
+.grid{display:grid;grid-template-columns:130px 1fr;gap:6px 10px;align-items:center}
+.grid label{color:var(--mut)}
+h3{margin:12px 0 4px;font-size:13px;color:var(--mut)}
+.msg{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.ok{color:var(--ok)}.ng{color:var(--ng)}
+table{border-collapse:collapse}td,th{border:1px solid var(--line);padding:2px 8px;text-align:left}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header>
+  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.1.0 · format version 1</span>
+  <button id="btnDir" class="pri">Open contests folder</button>
+  <button id="btnFiles">Open files…</button>
+  <button id="btnNew">New ▾</button>
+  <select id="tplSel" aria-label="template"><option value="allja">Template: ALL JA (prefectures)</option><option value="fd">Template: Field Day</option><option value="6d">Template: 6m and Down</option><option value="acag">Template: ACAG (JARL master list)</option></select>
+  <button id="btnSave">Save</button>
+  <span id="status" class="msg"></span>
+</header>
+<input type="file" id="fileIn" multiple hidden>
+<main>
+  <aside class="card"><b>Files</b><ul id="files"></ul><small id="fsmode"></small></aside>
+  <section class="card">
+    <div class="tabs" id="tabs"></div>
+
+    <div class="pane" id="p-edit">
+      <div class="grid">
+        <label>File name</label><input type="text" id="f_file" placeholder="my-contest.ini">
+        <label>Name</label><input type="text" id="f_name">
+        <label>Match (regex)</label><input type="text" id="f_match">
+        <label>Priority</label><input type="number" id="f_prio" value="0">
+        <label>Bands</label><input type="text" id="f_bands" placeholder="160M/1.9M,80M/3.5M,40M/7M">
+        <label>Source</label><select id="f_source"></select>
+        <label>Normalize</label><div class="row" style="margin:0"><label><input type="checkbox" id="f_nsp"> nospace</label><label><input type="checkbox" id="f_nup"> upper</label></div>
+        <label>Extract (regex)</label><input type="text" id="f_extract">
+        <label>Scope</label><select id="f_scope"><option>band</option><option>bandmode</option><option>total</option></select>
+        <label>Codes</label><input type="text" id="f_codes" placeholder="@jarl_pref.txt  |  a,b,c  |  db:JCC,JCG,AJA">
+        <label>Order</label><select id="f_order"><option>file</option><option>asc</option></select>
+        <label>Points default</label><input type="number" id="f_pdef" value="1">
+        <label>Points by mode</label><input type="text" id="f_pmode" placeholder="CW=2,SSB=1">
+        <label>Score formula</label><input type="text" id="f_formula" value="QSOPOINTS*MULTS">
+        <label>Display type</label><select id="f_dtype"><option>flat</option><option>hierarchy</option><option>matrix</option><option>none</option></select>
+        <label>Layout file</label><input type="text" id="f_layout" placeholder="name.layout.json">
+        <label>Header</label><input type="text" id="f_hdr">
+        <label>Line</label><input type="text" id="f_line">
+        <label>Separator</label><input type="text" id="f_sep">
+        <label>Total</label><input type="text" id="f_tot">
+        <label>Total2</label><input type="text" id="f_tot2">
+      </div>
+      <h3>INI preview (saved as UTF-8, LF)</h3>
+      <textarea id="ini" rows="16" spellcheck="false"></textarea>
+      <div class="row"><button id="btnParse">INI text → form</button><button id="btnCheck" class="pri">Validate</button></div>
+      <div id="val" class="msg"></div>
+    </div>
+
+    <div class="pane" id="p-extract">
+      <div class="row"><label>Contest name <input type="text" id="x_cn" style="width:200px"></label>
+      <label>Received number <input type="text" id="x_val" style="width:200px"></label>
+      <label>Band <input type="text" id="x_band" value="40M" style="width:70px"></label>
+      <label>Mode <input type="text" id="x_mode" value="CW" style="width:70px"></label></div>
+      <div id="x_out" class="msg"></div>
+      <h3>Bulk test with an ADIF file</h3>
+      <div class="row"><input type="file" id="adifIn" accept=".adi,.adif,.txt"> <small>Uses the field chosen as Source (SRX_STRING, STX_STRING, ...); the band is taken from BAND.</small></div>
+      <div id="a_out" class="msg"></div>
+    </div>
+
+    <div class="pane" id="p-self">
+      <p>Runs <code>tests.json</code> (open the contests folder, or add the file with “Open files…”). The same vectors run in CQRLOG's <code>crtests</code>.</p>
+      <button id="btnSelf" class="pri">Run self test</button>
+      <div id="s_out" class="msg"></div>
+    </div>
+
+    <div class="pane" id="p-help">
+      <h3>Format quick reference (details: contests/README.md)</h3>
+      <table>
+        <tr><th>Section</th><th>Keys</th></tr>
+        <tr><td>[Contest]</td><td>Name, Match (regex, partial, case-insensitive), Priority</td></tr>
+        <tr><td>[Bands]</td><td>List=40M/7M,... (name in the log / label)</td></tr>
+        <tr><td>[Mults]</td><td>Source, Normalize (nospace,upper), Extract (1st group = code), Scope (band/bandmode/total), Codes (@file | a,b,c | db:JCC,JCG,AJA), Order (file/asc)</td></tr>
+        <tr><td>[Points]</td><td>Default=n, Mode.CW=n</td></tr>
+        <tr><td>[Score]</td><td>Formula (numbers, + - * / ( ), QSO QSOPOINTS MULTS DUPES)</td></tr>
+        <tr><td>[Display]</td><td>Type, Layout, Header, Line, Separator, Total, Total2; {name} / {name:-5}</td></tr>
+      </table>
+      <p>Regex subset: <code>^ $ . \d \D \s \S \w \W [] [^] ( ) (?: ) | ? * + {n,m}</code>. No lookaround, named groups, flags, back references, lazy quantifiers.</p>
+      <p>Save: Chromium-based browsers write straight into the folder you opened; other browsers download the file — move it to <code>~/.config/cqrlog/contests/</code>. CQRLOG re-reads the folder by itself.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+'use strict';
+/* ===== engine: must give the same answers as uContestRule.pas (contests/README.md is the reference) ===== */
+const CR_SOURCES=['srx_string','srx','stx_string','stx','state','qth','remarks','loc','iota','county'];
+const CR_VARS=['QSO','QSOPOINTS','MULTS','DUPES'];
+
+function crCheckRegex(p){
+  if(!p) return 'empty pattern';
+  let i=0,depth=0,caps=0;const n=p.length;
+  const badEsc=c=>/[a-zA-Z0-9]/.test(c)&&!/[dDsSwW]/.test(c);
+  while(i<n){
+    const c=p[i];
+    if(c==='\\'){ if(i===n-1) return 'dangling backslash'; if(badEsc(p[i+1])) return 'unsupported escape \\'+p[i+1]; i+=2; continue; }
+    if(c==='['){
+      i++; if(p[i]==='^') i++;
+      if(p[i]===']') return 'empty character class';
+      while(i<n&&p[i]!==']'){
+        if(p[i]==='\\'){ if(i===n-1) return 'dangling backslash'; if(badEsc(p[i+1])) return 'unsupported escape \\'+p[i+1]; i+=2; continue; }
+        if(p[i]==='['&&p[i+1]===':') return 'POSIX class not supported';
+        i++;
+      }
+      if(i>=n) return 'unterminated character class';
+      i++; continue;
+    }
+    if(c==='('){
+      if(p[i+1]==='?'){ if(p[i+2]===':') i+=3; else return 'only (?: ) is supported (no lookaround / named groups / flags)'; }
+      else {caps++; i++;}
+      depth++; continue;
+    }
+    if(c===')'){ if(depth===0) return 'unbalanced )'; depth--; i++; continue; }
+    if(c==='{'){
+      i++; if(!(i<n&&/[0-9]/.test(p[i]))) return 'bad {n,m} quantifier';
+      while(i<n&&/[0-9]/.test(p[i])) i++;
+      if(p[i]===','){ i++; while(i<n&&/[0-9]/.test(p[i])) i++; }
+      if(p[i]!=='}') return 'bad {n,m} quantifier';
+      i++; if(p[i]==='?'||p[i]==='+') return 'lazy / possessive quantifiers are not supported';
+      continue;
+    }
+    if(c==='*'||c==='+'||c==='?'){ i++; if(p[i]==='?'||p[i]==='+') return 'lazy / possessive quantifiers are not supported'; continue; }
+    if(c==='}'||c===']') return 'unescaped '+c;
+    i++;
+  }
+  if(depth!==0) return 'unbalanced (';
+  if(caps<1) return 'the first capture group (the multiplier code) is missing';
+  return '';
+}
+
+function crCompileExpr(s){
+  const out=[],st=[];let i=0,expect=true;
+  const prec=o=>({'+':1,'-':1,'*':2,'/':2,'u':3}[o]||0);
+  const popWhile=o=>{while(st.length&&st[st.length-1]!=='('&&(prec(st[st.length-1])>prec(o)||(prec(st[st.length-1])===prec(o)&&o!=='u')))out.push({k:st.pop()});};
+  while(i<s.length){
+    const c=s[i];
+    if(c===' '||c==='\t'){i++;continue;}
+    if(/[0-9.]/.test(c)){
+      if(!expect) return {err:'operator expected at '+(i+1)};
+      let t='';while(i<s.length&&/[0-9.]/.test(s[i])) t+=s[i++];
+      if(t==='.'||(t.match(/\./g)||[]).length>1) return {err:'bad number '+t};
+      out.push({k:'n',v:parseFloat(t)});expect=false;continue;
+    }
+    if(/[A-Za-z_]/.test(c)){
+      if(!expect) return {err:'operator expected at '+(i+1)};
+      let t='';while(i<s.length&&/[A-Za-z_0-9]/.test(s[i])) t+=s[i++];
+      const k=CR_VARS.findIndex(v=>v.toLowerCase()===t.toLowerCase());
+      if(k<0) return {err:'unknown variable '+t};
+      out.push({k:'v',v:k});expect=false;continue;
+    }
+    if('+-*/'.includes(c)){
+      if(expect){ if(c==='-'){popWhile('u');st.push('u');} else return {err:'operand expected at '+(i+1)}; }
+      else {popWhile(c);st.push(c);expect=true;}
+    } else if(c==='('){ if(!expect) return {err:'operator expected at '+(i+1)}; st.push('('); }
+    else if(c===')'){
+      if(expect) return {err:'operand expected at '+(i+1)};
+      while(st.length&&st[st.length-1]!=='(') out.push({k:st.pop()});
+      if(!st.length) return {err:'unbalanced )'};
+      st.pop();
+    } else return {err:'character not allowed: '+c};
+    i++;
+  }
+  if(expect) return {err:'expression ends too early'};
+  while(st.length){ if(st[st.length-1]==='(') return {err:'unbalanced ('}; out.push({k:st.pop()}); }
+  return {tok:out};
+}
+function crEval(tok,vars){
+  const st=[];
+  for(const t of tok){
+    if(t.k==='n') st.push(t.v);
+    else if(t.k==='v') st.push(vars[t.v]||0);
+    else if(t.k==='u') st.push(-st.pop());
+    else { const b=st.pop(),a=st.pop(); st.push(t.k==='+'?a+b:t.k==='-'?a-b:t.k==='*'?a*b:(b===0?0:a/b)); }
+  }
+  return st.length===1?st[0]:0;
+}
+function crNum(d){ return Math.abs(d-Math.round(d))<1e-9?String(Math.round(d)):String(parseFloat(d.toFixed(2))); }
+function crFormat(tpl,vals){
+  return tpl.replace(/\{([^}]*)\}/g,(m,body)=>{
+    let nm=body,wd='';const p=body.indexOf(':');if(p>=0){nm=body.slice(0,p);wd=body.slice(p+1);}
+    const key=Object.keys(vals).find(k=>k.toLowerCase()===nm.toLowerCase());
+    if(key===undefined) return m;
+    let v=String(vals[key]);const w=parseInt(wd,10)||0;
+    if(w>0) v=v.padStart(w,' '); else if(w<0) v=v.padEnd(-w,' ');
+    return v;
+  });
+}
+
+// parses the .ini text; codesFiles = {name: text} for @file lists. Returns {rule, problems:[{line,msg}]}
+function crParseIni(text,codesFiles){
+  const pr=[],seen={},ln={};let sec='';
+  const add=(l,m)=>pr.push({line:l,msg:m});
+  text.replace(/^﻿/,'').split(/\r?\n/).forEach((raw,i)=>{
+    let line=raw.trim();if(!line||line[0]===';'||line[0]==='#')return;
+    if(line[0]==='['){const p=line.indexOf(']');if(p<0){add(i+1,'section header without ]');return;}sec=line.slice(1,p).trim().toLowerCase();return;}
+    const p=line.indexOf('=');if(p<0){add(i+1,'line without =');return;}
+    const key=line.slice(0,p).trim().toLowerCase();let val=line.slice(p+1).trim();
+    const q=val.indexOf(' ;');if(q>=0) val=val.slice(0,q).trim();
+    if(!sec){add(i+1,'key outside a section');return;}
+    seen[sec+'.'+key]=val;ln[sec+'.'+key]=i+1;
+  });
+  const g=k=>seen[k];const L=k=>ln[k]||0;
+  const r={name:g('contest.name')||'',match:g('contest.match')||'',prio:0,bands:[],source:'srx_string',nsp:false,nup:false,
+    extract:g('mults.extract')||'',scope:'band',order:'file',codes:[],codesDb:'',pdef:1,pmode:{},formula:'QSOPOINTS*MULTS',
+    dtype:'flat',layout:'',hdr:'',line:'{label:-5}: {qso:3} QSO / {mult:2} Mult [{codes}]',sep:'----------------------------------',
+    tot:'Total Score: {qso} QSO x {mult} Mult = {score}',tot2:''};
+  if(!r.name) add(L('contest.name'),'[Contest] Name is required');
+  if(!r.match) add(L('contest.match'),'[Contest] Match is required');
+  else { const e=crCheckRegex('('+r.match+')'); if(e) add(L('contest.match'),'Match: '+e); else { try{r.matchRe=new RegExp(r.match,'i');}catch(x){add(L('contest.match'),'Match: '+x.message);} } }
+  if(g('contest.priority')!==undefined){ if(!/^[+-]?\d+$/.test(g('contest.priority'))) add(L('contest.priority'),'Priority must be an integer'); else r.prio=parseInt(g('contest.priority'),10); }
+  const bl=g('bands.list');
+  if(!bl) add(L('bands.list'),'[Bands] List is required');
+  else { bl.split(',').map(s=>s.trim()).filter(Boolean).forEach(b=>{const p=b.indexOf('/');r.bands.push(p>=0?{n:b.slice(0,p).trim(),l:b.slice(p+1).trim()}:{n:b,l:b});}); if(!r.bands.length) add(L('bands.list'),'[Bands] List is empty'); }
+  if(g('mults.source')!==undefined) r.source=g('mults.source').toLowerCase();
+  if(!CR_SOURCES.includes(r.source)) add(L('mults.source'),'Source not allowed: '+r.source);
+  if(g('mults.normalize')!==undefined){ let s=g('mults.normalize').toLowerCase(); r.nsp=s.includes('nospace'); r.nup=s.includes('upper'); s=s.replace('nospace','').replace('upper','').replace(/,/g,''); if(s.trim()) add(L('mults.normalize'),'Normalize: only nospace and upper are allowed'); }
+  if(!r.extract) add(L('mults.extract'),'[Mults] Extract is required');
+  else { const e=crCheckRegex(r.extract); if(e) add(L('mults.extract'),'Extract: '+e); else { try{r.extractRe=new RegExp(r.extract);}catch(x){add(L('mults.extract'),'Extract: '+x.message);} } }
+  if(g('mults.scope')!==undefined){ const v=g('mults.scope').toLowerCase(); if(['band','bandmode','total'].includes(v)) r.scope=v; else add(L('mults.scope'),'Scope must be band, bandmode or total'); }
+  if(g('mults.order')!==undefined){ const v=g('mults.order').toLowerCase(); if(['file','asc'].includes(v)) r.order=v; else add(L('mults.order'),'Order must be file or asc'); }
+  const cv=g('mults.codes');
+  if(cv){
+    if(cv[0]==='@'){
+      const fn=cv.slice(1);
+      if(/[\/\\]|\.\./.test(fn)) add(L('mults.codes'),'Codes file must be in the same folder');
+      else if(codesFiles&&codesFiles[fn]!==undefined){
+        codesFiles[fn].replace(/^﻿/,'').split(/\r?\n/).forEach(t=>{ const h=t.indexOf('#'); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf(','); if(c>=0)t=t.slice(0,c).trim(); if(!r.codes.includes(t)) r.codes.push(t); });
+      } else if(codesFiles) add(L('mults.codes'),'cannot read codes file '+fn);
+    } else if(cv.toLowerCase().startsWith('db:')) r.codesDb=cv.slice(3).trim().toUpperCase();
+    else cv.split(',').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!r.codes.includes(c))r.codes.push(c);});
+  }
+  if(g('points.default')!==undefined){ if(!/^[+-]?\d+$/.test(g('points.default'))) add(L('points.default'),'Default must be an integer'); else r.pdef=parseInt(g('points.default'),10); }
+  for(const k of Object.keys(seen)) if(k.startsWith('points.mode.')){ if(!/^[+-]?\d+$/.test(seen[k])) add(L(k),'mode points must be an integer'); else r.pmode[k.slice(12).toUpperCase()]=parseInt(seen[k],10); }
+  if(g('score.formula')) r.formula=g('score.formula');
+  const ce=crCompileExpr(r.formula); if(ce.err) add(L('score.formula'),'Formula: '+ce.err); else r.tok=ce.tok;
+  if(g('display.type')!==undefined) r.dtype=g('display.type').toLowerCase();
+  if(!['flat','hierarchy','matrix','none'].includes(r.dtype)) add(L('display.type'),'Type must be flat, hierarchy, matrix or none');
+  if(g('display.layout')!==undefined){ r.layout=g('display.layout'); if(/[\/\\]|\.\./.test(r.layout)){add(L('display.layout'),'Layout file must be in the same folder');r.layout='';} }
+  for(const [k,f] of [['header','hdr'],['line','line'],['separator','sep'],['total','tot'],['total2','tot2']]) if(g('display.'+k)!==undefined) r[f]=g('display.'+k);
+  return {rule:r,problems:pr};
+}
+function crExtract(r,raw){
+  let v=raw;if(r.nsp)v=v.replace(/ /g,'');if(r.nup)v=v.replace(/[a-z]/g,c=>c.toUpperCase());
+  if(!v||!r.extractRe)return null;
+  const m=r.extractRe.exec(v);if(!m||!m[1])return null;
+  if(r.codes.length&&!r.codes.includes(m[1]))return null;
+  return m[1];
+}
+const cmpBytes=(a,b)=>a<b?-1:a>b?1:0;
+function crCompute(r,rows,dupes){
+  const bands=r.bands.map(b=>({band:b.n,lbl:b.l,qso:0,points:0,set:new Set(),codes:[]}));
+  const all=new Set(),bm=new Set();
+  for(const w of rows){
+    const b=bands.find(x=>x.band===w.band);if(!b)continue;
+    b.qso+=w.cnt;b.points+=w.cnt*(r.pmode[(w.mode||'').toUpperCase()]??r.pdef);
+    const c=crExtract(r,w.value);
+    if(c!==null){b.set.add(c);all.add(c);bm.add(bands.indexOf(b)+'|'+w.mode+'|'+c);}
+  }
+  let qso=0,points=0,mults=0;
+  for(const b of bands){
+    b.codes=[...b.set];
+    b.codes=(r.order==='file'&&r.codes.length)?r.codes.filter(c=>b.set.has(c)):b.codes.sort(cmpBytes);
+    if(b.qso>0){qso+=b.qso;points+=b.points;}
+  }
+  if(r.scope==='band') mults=bands.filter(b=>b.qso>0).reduce((s,b)=>s+b.codes.length,0);
+  else if(r.scope==='bandmode') mults=bm.size; else mults=all.size;
+  const multtotal=r.codes.length||all.size;
+  const score=crEval(r.tok,[qso,points,mults,dupes||0]);
+  return {bands,qso,points,mults,multtotal,dupes:dupes||0,score};
+}
+function crBandLine(r,b){return crFormat(r.line,{band:b.band,label:b.lbl,qso:b.qso,points:b.points,mult:b.codes.length,codes:b.codes.join(',')});}
+function crTotal(r,res,second){return crFormat(second?r.tot2:r.tot,{qso:res.qso,points:res.points,mult:res.mults,multtotal:res.multtotal,score:crNum(res.score),dupes:res.dupes});}
+function crStatusText(r,res){const o=[];if(r.hdr)o.push(r.hdr);res.bands.forEach(b=>{if(b.qso>0)o.push(crBandLine(r,b));});if(r.sep)o.push(r.sep);o.push(crTotal(r,res,false));if(r.tot2)o.push(crTotal(r,res,true));return o.join('\n');}
+
+/* ===== editor ===== */
+const $=id=>document.getElementById(id);
+const files={};          // name -> text
+let dirHandle=null,current='';
+const FIELDS={name:'f_name',match:'f_match',prio:'f_prio',source:'f_source',extract:'f_extract',scope:'f_scope',order:'f_order',pdef:'f_pdef',formula:'f_formula',dtype:'f_dtype',layout:'f_layout',hdr:'f_hdr',line:'f_line',sep:'f_sep',tot:'f_tot',tot2:'f_tot2'};
+CR_SOURCES.forEach(s=>{const o=document.createElement('option');o.textContent=s;$('f_source').appendChild(o);});
+
+const TPL={
+ allja:{name:'JARL ALL JA',match:'JARL-ALLJA',prio:10,bands:'160M/1.9M,80M/3.5M,40M/7M,20M/14M,15M/21M,10M/28M,6M/50M,2M/144M,70CM/430M,23CM/1200M,13CM/2400M,6CM/5600M',nsp:1,extract:'^(?:599|59)?(\\d{2,3})[A-Za-z]?$',codes:'@jarl_pref.txt',order:'asc',hdr:'--- JARL ALL JA Contest Status ---',dtype:'flat'},
+ fd:{name:'JARL Field Day',match:'JARL-FIELDDAY',hdr:'--- JARL Field Day Status ---'},
+ '6d':{name:'JARL 6m and Down',match:'JARL-6MANDDOWN',hdr:'--- JARL 6m and Down Status ---'},
+ acag:{name:'JARL ACAG',match:'JARL-ACAG',extract:'^(?:599|59)?(\\d{4,6})[A-Za-z]?$',codes:'db:JCC,JCG,AJA',dtype:'hierarchy',hdr:'--- JARL ACAG Contest Status ---'}
+};
+function setForm(d){
+  const t=Object.assign({prio:0,source:'srx_string',nsp:0,nup:0,scope:'band',order:'file',pdef:1,pmode:'',formula:'QSOPOINTS*MULTS',dtype:'flat',layout:'',hdr:'',
+    line:'{label:-5}: {qso:3} QSO / {mult:2} Mult [{codes}]',sep:'----------------------------------',tot:'Total Score: {qso} QSO x {mult} Mult = {score}',tot2:'',bands:'',codes:'',extract:'',name:'',match:''},d);
+  for(const k in FIELDS) $(FIELDS[k]).value=t[k];
+  $('f_bands').value=t.bands;$('f_codes').value=t.codes;$('f_pmode').value=t.pmode;$('f_nsp').checked=!!t.nsp;$('f_nup').checked=!!t.nup;
+  buildIni();
+}
+function buildIni(){
+  const v=id=>$(id).value.trim();
+  const pm=v('f_pmode').split(',').map(s=>s.trim()).filter(Boolean).map(s=>{const p=s.split('=');return 'Mode.'+p[0].trim().toUpperCase()+'='+(p[1]||'').trim();});
+  const nrm=[$('f_nsp').checked?'nospace':'',$('f_nup').checked?'upper':''].filter(Boolean).join(',');
+  const L=['[Contest]','Name='+v('f_name'),'Match='+v('f_match'),'Priority='+(v('f_prio')||0),'','[Bands]','List='+v('f_bands'),'',
+   '[Mults]','Source='+v('f_source')];
+  if(nrm)L.push('Normalize='+nrm);
+  L.push('Extract='+v('f_extract'),'Scope='+v('f_scope'));
+  if(v('f_codes'))L.push('Codes='+v('f_codes'));
+  L.push('Order='+v('f_order'),'','[Points]','Default='+(v('f_pdef')||1),...pm,'','[Score]','Formula='+v('f_formula'),'','[Display]','Type='+v('f_dtype'));
+  if(v('f_layout'))L.push('Layout='+v('f_layout'));
+  for(const [k,id] of [['Header','f_hdr'],['Line','f_line'],['Separator','f_sep'],['Total','f_tot'],['Total2','f_tot2']]) if(v(id)) L.push(k+'='+v(id));
+  $('ini').value=L.join('\n')+'\n';
+}
+function iniToForm(){
+  const {rule:r}=crParseIni($('ini').value,files);
+  setForm({name:r.name,match:r.match,prio:r.prio,bands:r.bands.map(b=>b.n===b.l?b.n:b.n+'/'+b.l).join(','),source:r.source,nsp:r.nsp,nup:r.nup,extract:r.extract,scope:r.scope,
+    codes:(/^\s*codes\s*=\s*(.*)$/im.exec($('ini').value)||[])[1]||'',order:r.order,pdef:r.pdef,pmode:Object.entries(r.pmode).map(([k,v])=>k+'='+v).join(','),formula:r.formula,dtype:r.dtype,layout:r.layout,hdr:r.hdr,line:r.line,sep:r.sep,tot:r.tot,tot2:r.tot2});
+  $('ini').value=$('ini').value; // keep the user's text
+}
+function validate(){
+  const {rule:r,problems:p}=crParseIni($('ini').value,files);
+  const fn=$('f_file').value.trim();
+  if(!fn) p.push({line:0,msg:'file name is empty'}); else if(!/^[A-Za-z0-9._-]+\.ini$/.test(fn)) p.push({line:0,msg:'file name: letters, digits . _ - and the extension .ini only'});
+  $('val').className='msg '+(p.length?'ng':'ok');
+  $('val').textContent=p.length?p.map(x=>(x.line?'line '+x.line+': ':'')+x.msg).join('\n'):'OK: '+r.name+' ('+r.bands.length+' bands, '+(r.codes.length||(r.codesDb?'db:'+r.codesDb:'any'))+' codes)';
+  return {ok:!p.length,rule:r};
+}
+function refreshList(){
+  const ul=$('files');ul.innerHTML='';
+  Object.keys(files).sort().forEach(n=>{
+    if(!/\.ini$/i.test(n))return;
+    const li=document.createElement('li');li.textContent=n;if(n===current)li.className='sel';
+    if(crParseIni(files[n],files).problems.length)li.classList.add('bad');
+    li.onclick=()=>{current=n;$('f_file').value=n;$('ini').value=files[n];iniToForm();$('ini').value=files[n];validate();refreshList();};
+    ul.appendChild(li);
+  });
+}
+async function readFiles(list){
+  for(const f of list){ if(/\.(ini|txt|json)$/i.test(f.name)){ files[f.name]=await f.text(); } }
+  refreshList();
+  $('status').textContent=Object.keys(files).length+' files loaded';
+}
+$('btnFiles').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=e=>readFiles([...e.target.files]);
+$('btnDir').onclick=async()=>{
+  if(!window.showDirectoryPicker){ $('status').textContent='This browser cannot open folders: use "Open files…" (select all files of contests/).'; return; }
+  try{ dirHandle=await showDirectoryPicker({mode:'readwrite'}); const arr=[]; for await(const [n,h] of dirHandle.entries()) if(h.kind==='file') arr.push(await h.getFile()); await readFiles(arr); $('fsmode').textContent='Folder: '+dirHandle.name+' (saves directly)'; }
+  catch(x){ $('status').textContent=String(x.message||x); }
+};
+$('btnNew').onclick=()=>{current='';$('f_file').value='new-contest.ini';setForm(TPL[$('tplSel').value]||{});if($('tplSel').value!=='allja'){const t=Object.assign({},TPL.allja,TPL[$('tplSel').value]);setForm(t);}refreshList();validate();};
+$('btnParse').onclick=()=>{iniToForm();validate();};
+$('btnCheck').onclick=validate;
+for(const id of [...Object.values(FIELDS),'f_bands','f_codes','f_pmode','f_nsp','f_nup']) $(id).addEventListener('input',buildIni);
+$('btnSave').onclick=async()=>{
+  const v=validate();if(!v.ok){$('status').textContent='Not saved: fix the errors first';return;}
+  const fn=$('f_file').value.trim(),text=$('ini').value.replace(/\r\n/g,'\n');
+  files[fn]=text;current=fn;refreshList();
+  if(dirHandle){ try{ const h=await dirHandle.getFileHandle(fn,{create:true}); const w=await h.createWritable(); await w.write(new Blob([text],{type:'text/plain;charset=utf-8'})); await w.close(); $('status').textContent='Saved '+fn+' (CQRLOG reloads it by itself)'; return; }catch(x){ $('status').textContent='Write failed: '+x.message; } }
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));a.download=fn;a.click();
+  $('status').textContent='Downloaded '+fn+' - move it to ~/.config/cqrlog/contests/';
+};
+
+/* tabs */
+const TABS=[['p-edit','Definition'],['p-extract','Extract test'],['p-self','Self test'],['p-help','Help']];
+TABS.forEach(([id,t],i)=>{const b=document.createElement('button');b.textContent=t;b.dataset.p=id;b.onclick=()=>showTab(id);$('tabs').appendChild(b);});
+function showTab(id){document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('on',p.id===id));document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.p===id));}
+showTab('p-edit');
+
+/* extract test (one value) */
+function xRun(){
+  const {rule:r,problems:p}=crParseIni($('ini').value,files);
+  if(p.length){$('x_out').className='msg ng';$('x_out').textContent='Fix the definition first:\n'+p.map(x=>x.msg).join('\n');return;}
+  const c=crExtract(r,$('x_val').value);
+  const matchTxt=$('x_cn').value?(r.matchRe&&r.matchRe.test($('x_cn').value)?'contest name matches this definition':'contest name does NOT match'):'';
+  let t=matchTxt?matchTxt+'\n':'';
+  t+=c===null?'no multiplier (not extracted, or not in Codes)':'multiplier code: '+c;
+  const res=crCompute(r,[{band:$('x_band').value.toUpperCase(),mode:$('x_mode').value.toUpperCase(),value:$('x_val').value,cnt:1}],0);
+  t+='\n\n'+crStatusText(r,res);
+  $('x_out').className='msg';$('x_out').textContent=t;
+}
+['x_cn','x_val','x_band','x_mode'].forEach(id=>$(id).addEventListener('input',xRun));
+
+/* ADIF bulk test */
+function parseAdif(text){
+  const recs=[];const body=text.replace(/^[\s\S]*?<eoh>/i,'');
+  body.split(/<eor>/i).forEach(rec=>{
+    const o={};const re=/<([A-Za-z0-9_]+):(\d+)(?::[A-Za-z])?>/g;let m;
+    while((m=re.exec(rec))){const len=parseInt(m[2],10);o[m[1].toUpperCase()]=rec.substr(re.lastIndex,len);re.lastIndex+=len;}
+    if(Object.keys(o).length)recs.push(o);
+  });
+  return recs;
+}
+const ADIF_FIELD={srx_string:'SRX_STRING',srx:'SRX',stx_string:'STX_STRING',stx:'STX',state:'STATE',qth:'QTH',remarks:'COMMENT',loc:'GRIDSQUARE',iota:'IOTA',county:'CNTY'};
+$('adifIn').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const {rule:r,problems:p}=crParseIni($('ini').value,files);
+  if(p.length){$('a_out').className='msg ng';$('a_out').textContent='Fix the definition first.';return;}
+  const recs=parseAdif(await f.text());const fld=ADIF_FIELD[r.source];
+  const rows=new Map();let failed=0,outside=0,empty=0;const bad=new Map();
+  for(const q of recs){
+    const v=q[fld]||'';const band=(q.BAND||'').toUpperCase();const mode=(q.MODE||'').toUpperCase();
+    const key=band+'|'+mode+'|'+v;rows.set(key,{band,mode,value:v,cnt:(rows.get(key)?.cnt||0)+1});
+    if(!v){empty++;continue;}
+    const c=crExtract(r,v);
+    if(c===null){ const nodef=Object.assign({},r,{codes:[]}); if(crExtract(nodef,v)!==null) outside++; else {failed++;bad.set(v,(bad.get(v)||0)+1);} }
+  }
+  const res=crCompute(r,[...rows.values()],0);
+  $('a_out').className='msg';
+  $('a_out').textContent=recs.length+' QSOs, source '+fld+'\nempty value: '+empty+'   extraction failed: '+failed+'   code outside the valid list: '+outside+'\n'+
+    [...bad.entries()].slice(0,15).map(([k,n])=>'  "'+k+'" ×'+n).join('\n')+'\n\n'+crStatusText(r,res);
+};
+
+/* self test (tests.json) */
+function selfTest(){
+  const out=[];let pass=0,fail=0;const ck=(c,w)=>{if(c)pass++;else{fail++;out.push('FAIL: '+w);}};
+  if(!files['tests.json']){$('s_out').className='msg ng';$('s_out').textContent='tests.json is not loaded.';return;}
+  const T=JSON.parse(files['tests.json']);
+  for(const t of T.regex) ck((crCheckRegex(t.pattern)==='')===t.ok,'regex '+t.pattern);
+  for(const t of T.formula){ const c=crCompileExpr(t.expr); if(t.error){ck(!!c.err,'formula must fail: '+t.expr);continue;} ck(!c.err,'formula compile '+t.expr); if(c.err)continue; const v=CR_VARS.map(n=>(t.vars||{})[n]||0); ck(Math.abs(crEval(c.tok,v)-t.expect)<1e-9,'formula value '+t.expr); }
+  for(const t of T.format) ck(crFormat(t.tpl,t.values)===t.expect,'format '+t.tpl);
+  const rules={};const R=n=>rules[n]||(rules[n]=crParseIni(files[n]||'',files).rule);
+  for(const t of T.extract){ if(!files[t.ini]){ck(false,'missing '+t.ini);continue;} const c=crExtract(R(t.ini),t.value); ck(c===t.code,'extract "'+t.value+'" -> '+c); }
+  for(const t of T.score){ const r=R(t.ini); const res=crCompute(r,t.rows.map(a=>({band:a[0],mode:a[1],value:a[2],cnt:a[3]})),0); ck(res.qso===t.qso&&res.mults===t.mults&&Math.abs(res.score-t.score)<1e-9,'score '+t.ini); }
+  $('s_out').className='msg '+(fail?'ng':'ok');
+  $('s_out').textContent=out.join('\n')+(out.length?'\n':'')+'self test: '+pass+' passed, '+fail+' failed';
+  return {pass,fail};
+}
+$('btnSelf').onclick=selfTest;
+window.crEditor={crParseIni,crCheckRegex,crCompute,crExtract,crStatusText,selfTest,files};
+setForm(Object.assign({},TPL.allja,{}));$('f_file').value='new-contest.ini';
+</script>
+</body>
+</html>

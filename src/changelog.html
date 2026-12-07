@@ -12,6 +12,12 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2b</li><ul>
+    <li>Multiplier-table layout files (<code>*.layout.json</code>) got more options for the Mult Table window: number of area blocks, own row groups (title + code ranges), band columns auto / all, band column width, column header text with {band} {mult} {multtotal} on several lines, code column colour / right alignment, totals row. The layout editor (<code>tools/multi-layout-editor.html</code>) has the new fields. Mode split and recent-QSO highlight are accepted but not applied yet.</li>
+    </ul>
+    <li>(143)2a</li><ul>
+    <li>Phase 2: contest tally definitions are external files. <code>~/.config/cqrlog/contests/*.ini</code> (samples JARL ALL JA, Field Day, 6m and Down, ACAG are created on first start; format: contests/README.md) define bands, multiplier source / extraction (regular expression), valid codes (list file or the JCC/JCG/AJA master), points, score formula and the Status text; a new contest needs only a file (reloaded when it changes, a broken file is skipped and listed). Window "Rules" button = definitions dialog (folder, counts, problems, reload, open folder, editors). Multiplier-table colours / mark / font and the ACAG screen colours / start filters come from <code>*.layout.json</code>. Editors for both file types are written to <code>~/.config/cqrlog/tools/</code> (single HTML files). ALL JA and Field Day Status output is identical to the former code (regression tests); Shizuoka / Yamaguchi / Mie / QRP / MWC / NAC / SRAL stay as before.</li>
+    </ul>
     <li>(143)zzzzt</li><ul>
     <li>Contest "Mult Table" window: new check box "ACAG" (default OFF, remembered per contest) adds the tabs "ACAG" and "ACAG-Band". ACAG: area table (Total / Worked / Missing); click an area to see its prefectures, click a prefecture to expand its cities (JCC), districts (JCG) and wards (AJA) as a table, Worked green / Missing orange, with "Worked only" / "Missing only" check boxes. ACAG-Band: area / prefecture tree on the left, municipalities x bands (W / M) on the right. The JCC / JCG / AJA master list is downloaded from the JARL site once (table cqrlog_common.jarl_mult_master); the existing Area / Band tabs are unchanged.</li>
     </ul>

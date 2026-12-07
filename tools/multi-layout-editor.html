@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CQRLOG Multiplier Table Layout Editor</title>
+<style>
+:root{--bg:#f6f7f9;--fg:#1f2933;--mut:#6b7684;--line:#d5dae1;--acc:#2563eb;--ok:#15803d;--ng:#b91c1c;--card:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14171c;--fg:#e5e9ef;--mut:#98a2b0;--line:#323944;--acc:#6ea0ff;--ok:#4ade80;--ng:#f87171;--card:#1d222a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,"Noto Sans JP",sans-serif}
+header{display:flex;gap:12px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:16px;margin:0}.ver{color:var(--mut);font-size:12px}
+button,input,select,textarea{font:inherit;color:var(--fg)}
+button{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+input[type=text],input[type=number],select,textarea{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:3px 6px;width:100%}
+input[type=color]{width:42px;height:26px;padding:0;border:1px solid var(--line);border-radius:4px;background:none}
+textarea{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+main{display:grid;grid-template-columns:minmax(300px,380px) 1fr;gap:12px;padding:12px 16px}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px}
+.grid{display:grid;grid-template-columns:120px 1fr;gap:6px 10px;align-items:center}
+.grid label{color:var(--mut)}
+.cc{display:flex;gap:6px;align-items:center}.cc input[type=text]{width:90px;font-family:ui-monospace,monospace}
+h3{margin:12px 0 4px;font-size:13px;color:var(--mut)}
+.msg{white-space:pre-wrap;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px}
+.ok{color:var(--ok)}.ng{color:var(--ng)}
+.tabs{display:flex;gap:4px;margin-bottom:8px}.tabs button.on{border-color:var(--acc);color:var(--acc);font-weight:600}
+table.pv{border-collapse:collapse;font-size:13px}table.pv td,table.pv th{border:1px solid #bbb;padding:2px 8px;color:#000}
+.pill{display:inline-block;padding:1px 8px;border-radius:3px}
+small{color:var(--mut)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>CQRLOG Multiplier Table Layout Editor</h1><span class="ver">V0.1.0 · layout format version 1</span>
+  <button id="btnDir" class="pri">Open contests folder</button><button id="btnFile">Open file…</button><button id="btnNew">New</button>
+  <button id="btnSave">Save</button><span id="status" class="msg"></span>
+</header>
+<input type="file" id="fileIn" hidden>
+<main>
+  <section class="card">
+    <div class="grid">
+      <label>File name</label><input type="text" id="file" value="my-contest.layout.json">
+      <label>Type</label><select id="type"><option>flat</option><option>hierarchy</option><option>matrix</option></select>
+    </div>
+    <h3>cell (flat table: Area / Band tabs)</h3>
+    <div class="grid">
+      <label>mark</label><input type="text" id="mark" maxlength="4" value="*">
+      <label>done: bg / text</label><div class="cc"><input type="color" id="bgGot"><input type="color" id="colorGot"></div>
+      <label>not done: bg / text</label><div class="cc"><input type="color" id="bgNone"><input type="color" id="colorNone"></div>
+    </div>
+    <h3>rows / columns / totals (flat table)</h3>
+    <div class="grid">
+      <label>area blocks side by side</label><input type="number" id="blocks" min="1" max="6" value="4">
+      <label>row groups<br><small>one per line: title: 101-114,02</small></label><textarea id="groups" rows="3" placeholder="北海道: 101-114"></textarea>
+      <label>band columns</label><select id="bands"><option>auto</option><option>all</option></select>
+      <label>mode split</label><select id="split"><option>none</option><option>mode</option></select>
+      <label>band column width</label><input type="number" id="bwidth" min="24" max="200" value="48">
+      <label>header format<br><small>{band} {mult} {multtotal}; \n = new line</small></label><input type="text" id="hfmt" placeholder="{band}\n{mult}/{multtotal}">
+      <label>code column</label><div class="cc"><label style="color:var(--fg)"><input type="checkbox" id="cbon"> colour</label><input type="color" id="cbg" value="#DCFCE7"><select id="calign"><option>left</option><option>right</option></select></div>
+      <label>totals row</label><label style="color:var(--fg)"><input type="checkbox" id="tot"> show</label>
+      <label>recent (min / bg)</label><div class="cc"><input type="number" id="rmin" min="0" max="1440" value="10" style="width:70px"><input type="color" id="rbg" value="#FEF3C7"></div>
+    </div>
+    <small>mode split and recent are stored but not applied yet (the CSV table has no mode / time).</small>
+    <h3>header</h3>
+    <div class="grid">
+      <label>bg / text</label><div class="cc"><input type="color" id="hbg"><input type="color" id="hfg"></div>
+      <label>group row bg</label><div class="cc"><input type="color" id="groupBg"></div>
+      <label>font size (0 = window)</label><input type="number" id="fsize" min="0" max="48" value="0">
+    </div>
+    <h3>acag (ACAG / ACAG-Band tabs)</h3>
+    <div class="grid">
+      <label>Worked: bg / text</label><div class="cc"><input type="color" id="wbg"><input type="color" id="wfg"></div>
+      <label>Missing: bg / text</label><div class="cc"><input type="color" id="mbg"><input type="color" id="mfg"></div>
+      <label>selected row</label><div class="cc"><input type="color" id="selBg"></div>
+      <label>Worked only</label><label style="color:var(--fg)"><input type="checkbox" id="wo"> on at start</label>
+      <label>Missing only</label><label style="color:var(--fg)"><input type="checkbox" id="mo"> on at start</label>
+      <label>initial area / pref</label><div class="cc"><input type="number" id="iarea" min="0" max="9" value="1" style="width:60px"><input type="number" id="ipref" min="0" max="99" value="11" style="width:60px"></div>
+      <label>benchmark</label><div class="cc"><input type="number" id="bscale" min="1" max="100" value="1" style="width:60px" title="scale"><input type="number" id="bpct" min="0" max="100" value="30" style="width:60px" title="worked %"><input type="number" id="bit" min="1" max="100000" value="50" style="width:70px" title="iterations"></div>
+    </div>
+    <small>benchmark = scale / worked % / iterations (tools/acag-bench)</small>
+    <h3>JSON (saved as UTF-8, LF)</h3>
+    <textarea id="json" rows="16" spellcheck="false"></textarea>
+    <div class="row"><button id="btnParse">JSON → form</button><button id="btnVal" class="pri">Validate</button></div>
+    <div id="val" class="msg"></div>
+  </section>
+  <section class="card">
+    <div class="tabs"><button data-t="flat" class="on">Mult Table (Area)</button><button data-t="acag">ACAG</button></div>
+    <small>The preview imitates the grid drawing of CQRLOG (fills, rules, one font). The real window is the reference: check it in CQRLOG.</small>
+    <div id="pv" style="margin-top:8px;overflow:auto"></div>
+  </section>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const DEF={version:1,type:'flat',cell:{mark:'*',bgGot:'#D9F2D9',colorGot:'#000000',bgNone:'#FFFFFF',colorNone:'#000000',recentMinutes:10,bgRecent:'#FEF3C7'},
+ rows:{blocks:4,groups:[]},columns:{bands:'auto',split:'none',width:48},codeColumn:{bg:'#FFFFFF',align:'left'},totals:{show:false},
+ header:{bg:'#F0F0F0',fg:'#000000',groupBg:'#C0D8E8'},font:{size:0},
+ acag:{worked:{bg:'#2E9E5B',fg:'#FFFFFF'},missing:{bg:'#F0A040',fg:'#2A1A00'},selected:'#CFE0F7',workedOnly:false,missingOnly:false,initial:{area:1,pref:11},benchmark:{scale:1,workedPercent:30,iterations:50}}};
+const KEYS={'':['version','type','cell','header','font','acag','comment','rows','columns','codeColumn','totals'],cell:['mark','bgGot','colorGot','bgNone','colorNone','recentMinutes','bgRecent'],header:['bg','fg','groupBg','format','lines'],rows:['blocks','groups','order'],columns:['bands','split','width'],codeColumn:['bg','align'],totals:['show'],font:['size'],
+ acag:['worked','missing','selected','workedOnly','missingOnly','initial','benchmark'],'acag.worked':['bg','fg'],'acag.missing':['bg','fg'],'acag.initial':['area','pref'],'acag.benchmark':['scale','workedPercent','iterations']};
+const isCol=s=>typeof s==='string'&&/^#[0-9A-Fa-f]{6}$/.test(s);
+// same rules as uMultLayout.pas (README: Layout files)
+function validate(o){
+  const p=[];const bad=(k,m)=>p.push(k+': '+m);
+  if(!o||typeof o!=='object'||Array.isArray(o)){return ['file: the top level must be an object'];}
+  const unk=(obj,path)=>{for(const k of Object.keys(obj)) if(!(KEYS[path]||[]).includes(k)) bad((path?path+'.':'')+k,'unknown key (ignored)');};
+  const col=(obj,k,path)=>{if(k in obj&&!isCol(obj[k]))bad((path?path+'.':'')+k,'colour must be "#RRGGBB"');};
+  const int=(obj,k,path,lo,hi)=>{if(!(k in obj))return;const v=obj[k];if(typeof v!=='number')bad(path+k,'must be a number');else if(Math.trunc(v)<lo||Math.trunc(v)>hi)bad(path+k,'must be '+lo+'..'+hi);};
+  const sub=(obj,k)=>{if(!(k in obj))return null;if(typeof obj[k]==='object'&&obj[k]&&!Array.isArray(obj[k]))return obj[k];bad(k,'must be an object');return null;};
+  if(!('version' in o))bad('version','missing (1)');else if(o.version!==1)bad('version','must be 1');
+  if('type' in o&&!['flat','hierarchy','matrix'].includes(o.type))bad('type','must be flat, hierarchy or matrix');
+  let s=sub(o,'cell');if(s){if('mark' in s&&!(typeof s.mark==='string'&&s.mark.length<=4))bad('cell.mark','text of at most 4 characters');['bgGot','colorGot','bgNone','colorNone','bgRecent'].forEach(k=>col(s,k,'cell'));int(s,'recentMinutes','cell.',0,1440);unk(s,'cell');}
+  s=sub(o,'rows');if(s){int(s,'blocks','rows.',1,6);if('groups' in s){if(!Array.isArray(s.groups))bad('rows.groups','must be an array');else s.groups.forEach((g,i)=>{if(!(g&&typeof g.title==='string'&&typeof g.codes==='string'))bad('rows.groups['+i+']','needs string "title" and "codes"');});}unk(s,'rows');}
+  s=sub(o,'columns');if(s){if('bands' in s&&!['auto','all'].includes(s.bands))bad('columns.bands','must be auto or all');if('split' in s&&!['none','mode'].includes(s.split))bad('columns.split','must be none or mode');int(s,'width','columns.',24,200);unk(s,'columns');}
+  s=sub(o,'codeColumn');if(s){col(s,'bg','codeColumn');if('align' in s&&!['left','right'].includes(s.align))bad('codeColumn.align','must be left or right');unk(s,'codeColumn');}
+  s=sub(o,'totals');if(s){if('show' in s&&typeof s.show!=='boolean')bad('totals.show','must be true or false');unk(s,'totals');}
+  s=sub(o,'header');if(s){['bg','fg','groupBg'].forEach(k=>col(s,k,'header'));if('format' in s&&!(typeof s.format==='string'&&s.format.length<=80))bad('header.format','text of at most 80 characters');unk(s,'header');}
+  s=sub(o,'font');if(s){int(s,'size','font.',0,48);unk(s,'font');}
+  s=sub(o,'acag');if(s){
+    for(const k of ['worked','missing']){const q=sub(s,k);if(q){col(q,'bg','acag.'+k);col(q,'fg','acag.'+k);unk(q,'acag.'+k);}}
+    col(s,'selected','acag');
+    for(const k of ['workedOnly','missingOnly']) if(k in s&&typeof s[k]!=='boolean')bad('acag.'+k,'must be true or false');
+    let q=sub(s,'initial');if(q){int(q,'area','acag.initial.',0,9);int(q,'pref','acag.initial.',0,99);unk(q,'acag.initial');}
+    q=sub(s,'benchmark');if(q){int(q,'scale','acag.benchmark.',1,100);int(q,'workedPercent','acag.benchmark.',0,100);int(q,'iterations','acag.benchmark.',1,100000);unk(q,'acag.benchmark');}
+    unk(s,'acag');}
+  unk(o,'');
+  return p;
+}
+const merge=(a,b)=>{const r=Array.isArray(a)?[...a]:{...a};for(const k in b){r[k]=(b[k]&&typeof b[k]==='object'&&!Array.isArray(b[k])&&a[k]&&typeof a[k]==='object')?merge(a[k],b[k]):b[k];}return r;};
+let model=JSON.parse(JSON.stringify(DEF));
+function toForm(o){
+  const m=merge(DEF,o||{});
+  $('type').value=m.type;$('mark').value=m.cell.mark;$('bgGot').value=m.cell.bgGot;$('colorGot').value=m.cell.colorGot;$('bgNone').value=m.cell.bgNone;$('colorNone').value=m.cell.colorNone;
+  $('blocks').value=m.rows.blocks;$('groups').value=(m.rows.groups||[]).map(g=>g.title+': '+g.codes).join('\n');
+  $('bands').value=m.columns.bands;$('split').value=m.columns.split;$('bwidth').value=m.columns.width;$('hfmt').value=(m.header.format||'').replace(/\n/g,'\\n');
+  $('cbon').checked=!!(o&&o.codeColumn&&o.codeColumn.bg);$('cbg').value=(o&&o.codeColumn&&o.codeColumn.bg)||'#DCFCE7';$('calign').value=m.codeColumn.align;$('tot').checked=!!m.totals.show;
+  $('rmin').value=m.cell.recentMinutes;$('rbg').value=m.cell.bgRecent;
+  $('hbg').value=m.header.bg;$('hfg').value=m.header.fg;$('groupBg').value=m.header.groupBg;$('fsize').value=m.font.size;
+  $('wbg').value=m.acag.worked.bg;$('wfg').value=m.acag.worked.fg;$('mbg').value=m.acag.missing.bg;$('mfg').value=m.acag.missing.fg;$('selBg').value=m.acag.selected;
+  $('wo').checked=m.acag.workedOnly;$('mo').checked=m.acag.missingOnly;$('iarea').value=m.acag.initial.area;$('ipref').value=m.acag.initial.pref;
+  $('bscale').value=m.acag.benchmark.scale;$('bpct').value=m.acag.benchmark.workedPercent;$('bit').value=m.acag.benchmark.iterations;
+}
+function fromForm(){
+  const n=id=>parseInt($(id).value,10)||0;
+  const groups=$('groups').value.split('\n').map(l=>l.trim()).filter(l=>l.includes(':')).map(l=>{const i=l.indexOf(':');return {title:l.slice(0,i).trim(),codes:l.slice(i+1).trim()};});
+  const hf=$('hfmt').value.replace(/\\n/g,'\n');
+  const o={version:1,type:$('type').value,rows:Object.assign({blocks:n('blocks')||4},groups.length?{groups}:{}),
+    columns:{bands:$('bands').value,split:$('split').value,width:n('bwidth')||48},
+    cell:{recentMinutes:n('rmin'),bgRecent:$('rbg').value.toUpperCase(),mark:$('mark').value,bgGot:$('bgGot').value.toUpperCase(),colorGot:$('colorGot').value.toUpperCase(),bgNone:$('bgNone').value.toUpperCase(),colorNone:$('colorNone').value.toUpperCase()},
+    codeColumn:Object.assign({align:$('calign').value},$('cbon').checked?{bg:$('cbg').value.toUpperCase()}:{}),totals:{show:$('tot').checked},
+    header:Object.assign({bg:$('hbg').value.toUpperCase(),fg:$('hfg').value.toUpperCase(),groupBg:$('groupBg').value.toUpperCase()},hf?{format:hf}:{}),font:{size:n('fsize')},
+    acag:{worked:{bg:$('wbg').value.toUpperCase(),fg:$('wfg').value.toUpperCase()},missing:{bg:$('mbg').value.toUpperCase(),fg:$('mfg').value.toUpperCase()},selected:$('selBg').value.toUpperCase(),
+      workedOnly:$('wo').checked,missingOnly:$('mo').checked,initial:{area:n('iarea'),pref:n('ipref')},benchmark:{scale:n('bscale')||1,workedPercent:n('bpct'),iterations:n('bit')||1}}};
+  return o;
+}
+function refresh(){ model=fromForm(); $('json').value=JSON.stringify(model,null,1).replace(/\n\s+/g,m=>m)+'\n'; preview(); }
+function preview(){
+  const m=merge(DEF,model),c=m.cell,h=m.header,a=m.acag,fs=m.font.size?m.font.size+'px':'13px';
+  if(tab==='flat'){
+    const rows=[['1','関東',['10','東京',1],['11','神奈川',1],['12','千葉',0],['13','埼玉',1]]];
+    let t='<table class="pv" style="font-size:'+fs+'"><tr>'+['No.','Name','Done'].map(x=>`<th style="background:${h.bg};color:${h.fg}">${x}</th>`).join('')+'</tr>';
+    t+=`<tr><td colspan="3" style="background:${h.groupBg};font-weight:bold">Area 1</td></tr>`;
+    for(const r of [['10','東京',1],['11','神奈川',1],['12','千葉',0],['13','埼玉',1],['14','茨城',0]])
+      t+=`<tr style="background:${r[2]?c.bgGot:c.bgNone};color:${r[2]?c.colorGot:c.colorNone}"><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]?c.mark:''}</td></tr>`;
+    $('pv').innerHTML=t+'</table>';
+  } else {
+    const L=[['1 関東',309,2,307],['2 東海',146,0,146],['3 近畿',197,0,197]];
+    let t=`<div style="display:flex;gap:16px;flex-wrap:wrap"><table class="pv" style="font-size:${fs}"><tr><th style="background:${h.bg};color:${h.fg}">Area</th><th style="background:${h.bg};color:${h.fg}">Total</th><th style="background:${h.bg};color:${h.fg}">Worked</th><th style="background:${h.bg};color:${h.fg}">Missing</th></tr>`;
+    L.forEach((r,i)=>t+=`<tr style="background:${i===1?a.selected:'#fff'}"><td>${r[0]}</td><td style="text-align:right">${r[1]}</td><td style="text-align:right;color:#15803d">${r[2]}</td><td style="text-align:right;color:#c2410c">${r[3]}</td></tr>`);
+    t+=`</table><div><b>2 東海 area</b> <span class="pill" style="background:${a.worked.bg};color:${a.worked.fg}">Worked 0</span> <span class="pill" style="background:${a.missing.bg};color:${a.missing.fg}">Missing 146</span><br><small>[${a.workedOnly?'x':' '}] Worked only  [${a.missingOnly?'x':' '}] Missing only</small>`;
+    t+=`<table class="pv" style="font-size:${fs};margin-top:6px"><tr><th>市 (JCC)</th><th>郡 (JCG)</th><th>区 (AJA)</th></tr><tr><td style="background:${a.worked.bg};color:${a.worked.fg}">静岡市</td><td style="background:${a.missing.bg};color:${a.missing.fg}">榛原郡</td><td style="background:${a.worked.bg};color:${a.worked.fg}">葵区</td></tr></table>`;
+    t+=`<small>initial ACAG-Band selection: area ${a.initial.area}, prefecture ${a.initial.pref}</small></div></div>`;
+    $('pv').innerHTML=t;
+  }
+}
+let tab='flat';
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.t;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));preview();});
+document.querySelectorAll('input,select,textarea').forEach(e=>{if(e.id&&!['file','json'].includes(e.id)&&e.type!=='file')e.addEventListener('input',refresh);});
+function doValidate(){
+  let o;try{o=JSON.parse($('json').value);}catch(x){$('val').className='msg ng';$('val').textContent='file: '+x.message;return false;}
+  const p=validate(o);const fn=$('file').value.trim();
+  if(!/^[A-Za-z0-9._-]+\.layout\.json$/.test(fn))p.push('file name: letters, digits . _ - and the ending .layout.json only');
+  $('val').className='msg '+(p.length?'ng':'ok');$('val').textContent=p.length?p.join('\n'):'OK';return p.length===0;
+}
+$('btnVal').onclick=doValidate;
+$('btnParse').onclick=()=>{try{const o=JSON.parse($('json').value);toForm(o);model=merge(DEF,o);preview();doValidate();}catch(x){$('val').className='msg ng';$('val').textContent='file: '+x.message;}};
+let dirHandle=null;
+$('btnFile').onclick=()=>$('fileIn').click();
+$('fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('file').value=f.name;$('json').value=await f.text();$('btnParse').click();};
+$('btnDir').onclick=async()=>{
+  if(!window.showDirectoryPicker){$('status').textContent='This browser cannot open folders: use "Open file…".';return;}
+  try{dirHandle=await showDirectoryPicker({mode:'readwrite'});const names=[];for await(const [n] of dirHandle.entries())if(/\.layout\.json$/.test(n))names.push(n);
+    $('status').textContent=names.length?'Layout files: '+names.join(', ')+' (open one with "Open file…"; Save writes here)':'No layout file in the folder; Save writes here';}catch(x){$('status').textContent=String(x.message||x);}
+};
+$('btnNew').onclick=()=>{$('file').value='my-contest.layout.json';toForm(DEF);refresh();doValidate();};
+$('btnSave').onclick=async()=>{
+  if(!doValidate()){$('status').textContent='Not saved: fix the errors first';return;}
+  const fn=$('file').value.trim(),text=$('json').value.replace(/\r\n/g,'\n');
+  if(dirHandle){try{const h=await dirHandle.getFileHandle(fn,{create:true});const w=await h.createWritable();await w.write(new Blob([text],{type:'application/json;charset=utf-8'}));await w.close();$('status').textContent='Saved '+fn+' (CQRLOG applies it by itself)';return;}catch(x){$('status').textContent='Write failed: '+x.message;}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json;charset=utf-8'}));a.download=fn;a.click();
+  $('status').textContent='Downloaded '+fn+' - move it to ~/.config/cqrlog/contests/';
+};
+window.layoutEditor={validate,merge,DEF};
+toForm(DEF);refresh();doValidate();
+</script>
+</body>
+</html>

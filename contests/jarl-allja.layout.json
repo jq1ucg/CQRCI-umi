@@ -1,0 +1,8 @@
+{
+ "version": 1,
+ "type": "flat",
+ "comment": "Mult Table window (Area / Band tabs) of ALL JA / Field Day / 6m and Down. These values are the built-in look.",
+ "cell":   { "mark": "*", "bgGot": "#D9F2D9", "colorGot": "#000000", "bgNone": "#FFFFFF", "colorNone": "#000000" },
+ "header": { "bg": "#F0F0F0", "fg": "#000000", "groupBg": "#C0D8E8" },
+ "font":   { "size": 0 }
+}

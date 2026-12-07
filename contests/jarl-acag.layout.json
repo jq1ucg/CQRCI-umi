@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "type": "hierarchy",
+ "comment": "ACAG / ACAG-Band tabs of the Mult Table window. These values are the built-in look. benchmark = scenario of tools/acag-bench.",
+ "cell":   { "mark": "*", "bgGot": "#D9F2D9", "colorGot": "#000000", "bgNone": "#FFFFFF", "colorNone": "#000000" },
+ "header": { "bg": "#F0F0F0", "fg": "#000000", "groupBg": "#C0D8E8" },
+ "font":   { "size": 0 },
+ "acag": {
+  "worked":   { "bg": "#2E9E5B", "fg": "#FFFFFF" },
+  "missing":  { "bg": "#F0A040", "fg": "#2A1A00" },
+  "selected": "#CFE0F7",
+  "workedOnly": false,
+  "missingOnly": false,
+  "initial": { "area": 1, "pref": 11 },
+  "benchmark": { "scale": 10, "workedPercent": 30, "iterations": 100 }
+ }
+}

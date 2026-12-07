@@ -13,10 +13,10 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Grids, Graphics, StdCtrls, ExtCtrls,
-  ComCtrls, Dialogs, LConvEncoding, LazUTF8, uAcagMult, fAcagView;
+  ComCtrls, Dialogs, Math, LConvEncoding, LazUTF8, uAcagMult, fAcagView, uMultLayout;
 
 const
-  BLOCKS_PER_BAND = 4;
+  BLOCKS_PER_BAND = 6;   // array size = maximum of the layout's rows.blocks
   COLS_PER_BLOCK  = 3;
 
 type
@@ -73,6 +73,7 @@ type
     FOnLoaded, FOnOptions: TNotifyEvent;
     FLoading: Boolean;
     FModel: TAcagModel;
+    FLay: TMultLayout;
     FAcagItemsOk: Boolean;
     FViewA, FViewB: TAcagView;
     FTsAcag, FTsAcagB: TTabSheet;
@@ -93,6 +94,9 @@ type
     procedure Rebuild;
     procedure RebuildArea;
     procedure RebuildBand;
+    function  AreaOf(I: Integer): String;
+    function  BandHeader(const Band: String): String;
+    procedure DrawText(C: TCanvas; const R: TRect; const T: String; Right: Boolean);
     procedure UpdateInfo;
     procedure AddToken(const Tok, Band: String; Idx: TStringList);
     function  GetUseNR: Boolean;  procedure SetUseNR(V: Boolean);
@@ -105,6 +109,7 @@ type
     function  LoadFromFile(const AFile: String): Boolean;
     procedure ClearTable;
     procedure SetData(Raw: TStringList);
+    procedure SetLayout(const L: TMultLayout);   // look of the tables from a layout file
     function  HasTable: Boolean;
     property  FileName: String read FFile;
     property  OnLoaded: TNotifyEvent read FOnLoaded write FOnLoaded;
@@ -150,6 +155,7 @@ end;
 
 constructor TfrmMultiCsv.Create(AOwner: TComponent);
 begin
+  MultLayoutDefault(FLay);
   inherited Create(AOwner);
   FBandNames := TStringList.Create;
   FRaw := TStringList.Create;
@@ -315,6 +321,21 @@ begin
   Result := Length(FEntries) > 0;
 end;
 
+procedure TfrmMultiCsv.SetLayout(const L: TMultLayout);
+begin
+  FLay := L;
+  if L.FontSize > 0 then
+  begin
+    dgMulti.Font.Size := L.FontSize;
+    dgBand.Font.Size := L.FontSize;
+  end;
+  if FViewA <> nil then FViewA.ApplyLayout(L);
+  if FViewB <> nil then FViewB.ApplyLayout(L);
+  dgBand.DefaultColWidth := L.BandWidth;
+  if Length(FEntries) > 0 then Recompute
+  else begin dgMulti.Invalidate; dgBand.Invalidate; end;
+end;
+
 procedure TfrmMultiCsv.SetData(Raw: TStringList);
 begin
   FRaw.Assign(Raw);
@@ -397,6 +418,9 @@ begin
     Idx.Free;
     F.Free;
   end;
+  if FLay.BandsAll and (Length(FEntries) > 0) then
+    for i := 0 to High(BandOrder) do
+      if FBandNames.IndexOf(BandOrder[i]) < 0 then FBandNames.Add(BandOrder[i]);
   FBandNames.CustomSort(@CmpBands);
   RecomputeAcag;
   Rebuild;
@@ -409,6 +433,64 @@ begin
   UpdateInfo;
 end;
 
+function TfrmMultiCsv.AreaOf(I: Integer): String;
+var
+  g: Integer;
+begin
+  for g := 0 to Length(FLay.Groups) - 1 do
+    if MultGroupHas(FLay.Groups[g].Codes, FEntries[I].No) or MultGroupHas(FLay.Groups[g].Codes, NormNo(FEntries[I].No)) then
+      exit(FLay.Groups[g].Title);
+  Result := FEntries[I].Area;
+end;
+
+function TfrmMultiCsv.BandHeader(const Band: String): String;
+var
+  i, n: Integer;
+begin
+  if FLay.HeadFormat = '' then exit(Band);
+  n := 0;
+  for i := 0 to High(FEntries) do
+    if Pos(',' + Band + ',', FEntries[i].Bands) > 0 then Inc(n);
+  Result := StringReplace(FLay.HeadFormat, '{band}', Band, [rfReplaceAll]);
+  Result := StringReplace(Result, '{mult}', IntToStr(n), [rfReplaceAll]);
+  Result := StringReplace(Result, '{multtotal}', IntToStr(Length(FEntries)), [rfReplaceAll]);
+end;
+
+procedure TfrmMultiCsv.DrawText(C: TCanvas; const R: TRect; const T: String; Right: Boolean);
+var
+  st: TTextStyle;
+  parts: TStringList;
+  i, h: Integer;
+  rr: TRect;
+begin
+  if T = '' then exit;
+  if Pos(#10, T) > 0 then
+  begin
+    parts := TStringList.Create;
+    try
+      parts.Text := T;
+      h := (R.Bottom - R.Top) div parts.Count;
+      for i := 0 to parts.Count - 1 do
+      begin
+        rr := Rect(R.Left, R.Top + i * h, R.Right, R.Top + (i + 1) * h);
+        st := C.TextStyle; st.Alignment := taCenter; st.Layout := tlCenter; st.Clipping := True;
+        C.TextRect(rr, rr.Left, rr.Top, parts[i], st);
+      end;
+    finally
+      parts.Free;
+    end;
+    exit;
+  end;
+  if Right then
+  begin
+    st := C.TextStyle; st.Alignment := taRightJustify; st.Clipping := True;
+    rr := R; Dec(rr.Right, 3);
+    C.TextRect(rr, rr.Left, rr.Top + 2, T, st);
+  end
+  else
+    C.TextRect(R, R.Left + 3, R.Top + 2, T);
+end;
+
 procedure TfrmMultiCsv.RebuildArea;
 var
   areas: TStringList;
@@ -418,9 +500,16 @@ var
 begin
   areas := TStringList.Create;
   try
+    for a := 0 to Length(FLay.Groups) - 1 do          // own groups first, in file order, only when used
+      for i := 0 to High(FEntries) do
+        if AreaOf(i) = FLay.Groups[a].Title then
+        begin
+          if areas.IndexOf(FLay.Groups[a].Title) < 0 then areas.Add(FLay.Groups[a].Title);
+          break;
+        end;
     for i := 0 to High(FEntries) do
-      if areas.IndexOf(FEntries[i].Area) < 0 then
-        areas.Add(FEntries[i].Area);
+      if areas.IndexOf(AreaOf(i)) < 0 then
+        areas.Add(AreaOf(i));
     SetLength(FRows, 0);
     SetLength(idx, areas.Count);
     for a := 0 to areas.Count - 1 do
@@ -428,14 +517,14 @@ begin
     try
       for i := 0 to High(FEntries) do
         if not (chkMissing.Checked and FEntries[i].Worked) then
-          idx[areas.IndexOf(FEntries[i].Area)].Add(Pointer(PtrInt(i)));
-      nb := (areas.Count + BLOCKS_PER_BAND - 1) div BLOCKS_PER_BAND;
+          idx[areas.IndexOf(AreaOf(i))].Add(Pointer(PtrInt(i)));
+      nb := (areas.Count + FLay.Blocks - 1) div FLay.Blocks;
       for band := 0 to nb - 1 do
       begin
         maxr := 0;
-        for blk := 0 to BLOCKS_PER_BAND - 1 do
+        for blk := 0 to FLay.Blocks - 1 do
         begin
-          a := band * BLOCKS_PER_BAND + blk;
+          a := band * FLay.Blocks + blk;
           if (a < areas.Count) and (idx[a].Count > maxr) then
             maxr := idx[a].Count;
         end;
@@ -443,18 +532,21 @@ begin
         SetLength(FRows, baseRow + 1 + maxr);
         FillChar(FRows[baseRow], SizeOf(TGridRow), 0);
         FRows[baseRow].IsHeader := True;
-        for blk := 0 to BLOCKS_PER_BAND - 1 do
+        for blk := 0 to FLay.Blocks - 1 do
         begin
-          a := band * BLOCKS_PER_BAND + blk;
+          a := band * FLay.Blocks + blk;
           if a < areas.Count then
-            FRows[baseRow].Areas[blk] := 'Area ' + areas[a];
+            if Length(FLay.Groups) > 0 then
+              FRows[baseRow].Areas[blk] := areas[a]
+            else
+              FRows[baseRow].Areas[blk] := 'Area ' + areas[a];
         end;
         for r := 0 to maxr - 1 do
         begin
           FillChar(FRows[baseRow + 1 + r], SizeOf(TGridRow), 0);
-          for blk := 0 to BLOCKS_PER_BAND - 1 do
+          for blk := 0 to FLay.Blocks - 1 do
           begin
-            a := band * BLOCKS_PER_BAND + blk;
+            a := band * FLay.Blocks + blk;
             if (a < areas.Count) and (r < idx[a].Count) then
             begin
               FRows[baseRow + 1 + r].Cells[blk].Valid := True;
@@ -471,7 +563,7 @@ begin
     areas.Free;
   end;
   topRow := dgMulti.TopRow;
-  dgMulti.ColCount := BLOCKS_PER_BAND * COLS_PER_BLOCK;
+  dgMulti.ColCount := FLay.Blocks * COLS_PER_BLOCK;
   dgMulti.RowCount := 1 + Length(FRows);
   for i := 0 to dgMulti.ColCount - 1 do
     case i mod COLS_PER_BLOCK of
@@ -500,11 +592,15 @@ begin
   topRow := dgBand.TopRow;
   dgBand.ColCount := 3 + FBandNames.Count;
   dgBand.RowCount := 1 + n;
+  if FLay.TotalsShow then dgBand.RowCount := dgBand.RowCount + 1;
+  dgBand.RowHeights[0] := dgBand.DefaultRowHeight;
+  if FLay.HeadFormat <> '' then
+    dgBand.RowHeights[0] := dgBand.DefaultRowHeight * Max(1, 1 + Length(FLay.HeadFormat) - Length(StringReplace(FLay.HeadFormat, #10, '', [rfReplaceAll])));
   dgBand.ColWidths[0] := 70;
   dgBand.ColWidths[1] := 55;
   dgBand.ColWidths[2] := 130;
   for i := 3 to dgBand.ColCount - 1 do
-    dgBand.ColWidths[i] := 48;
+    dgBand.ColWidths[i] := FLay.BandWidth;
   if (topRow >= 1) and (topRow < dgBand.RowCount) then
     dgBand.TopRow := topRow;
   dgBand.Invalidate;
@@ -549,7 +645,7 @@ begin
   bold := False;
   if aRow = 0 then
   begin
-    C.Brush.Color := clBtnFace;
+    C.Brush.Color := FLay.HeadBg;
     case sub of
       0: txt := 'No.';
       1: txt := 'Name';
@@ -562,37 +658,43 @@ begin
     R := FRows[aRow - 1];
     if R.IsHeader then
     begin
-      C.Brush.Color := $E8D8C0;
+      C.Brush.Color := FLay.GroupBg;
       if sub = 0 then
         txt := R.Areas[blk];
       bold := True;
       if R.Areas[blk] = '' then
-        C.Brush.Color := clBtnFace;
+        C.Brush.Color := FLay.HeadBg;
     end
     else if R.Cells[blk].Valid then
     begin
       e := R.Cells[blk].E;
       if FEntries[e].Worked then
-        C.Brush.Color := $D9F2D9
+        C.Brush.Color := FLay.GotBg
+      else if (sub = 0) and (FLay.CodeBg >= 0) then
+        C.Brush.Color := FLay.CodeBg
       else
-        C.Brush.Color := clWindow;
+        C.Brush.Color := FLay.NoneBg;
       case sub of
         0: txt := FEntries[e].No;
         1: txt := FEntries[e].Name;
-        2: if FEntries[e].Worked then txt := '*';
+        2: if FEntries[e].Worked then txt := FLay.Mark;
       end;
     end
     else
-      C.Brush.Color := clWindow;
+      C.Brush.Color := FLay.NoneBg;
   end;
   C.FillRect(aRect);
   if bold then
     C.Font.Style := [fsBold]
   else
     C.Font.Style := [];
-  C.Font.Color := clWindowText;
-  if txt <> '' then
-    C.TextRect(aRect, aRect.Left + 3, aRect.Top + 2, txt);
+  if (aRow > 0) and (not FRows[aRow - 1].IsHeader) and FRows[aRow - 1].Cells[blk].Valid and FEntries[FRows[aRow - 1].Cells[blk].E].Worked then
+    C.Font.Color := FLay.GotFg
+  else if aRow = 0 then
+    C.Font.Color := FLay.HeadFg
+  else
+    C.Font.Color := FLay.NoneFg;
+  DrawText(C, aRect, txt, FLay.CodeRight and (sub = 0) and (aRow > 0) and not FRows[aRow - 1].IsHeader);
 end;
 
 procedure TfrmMultiCsv.dgBandDrawCell(Sender: TObject; aCol, aRow: Integer;
@@ -602,6 +704,7 @@ var
   C: TCanvas;
   e: Integer;
   bold, green: Boolean;
+  fi: Integer;
 begin
   C := dgBand.Canvas;
   txt := '';
@@ -609,20 +712,36 @@ begin
   green := False;
   if aRow = 0 then
   begin
-    C.Brush.Color := clBtnFace;
+    C.Brush.Color := FLay.HeadBg;
     bold := True;
     case aCol of
       0: txt := 'Area';
       1: txt := 'No.';
       2: txt := 'Name';
     else
-      txt := FBandNames[aCol - 3];
+      txt := BandHeader(FBandNames[aCol - 3]);
+    end;
+  end
+  else if FLay.TotalsShow and (aRow = dgBand.RowCount - 1) then
+  begin
+    C.Brush.Color := FLay.HeadBg;
+    bold := True;
+    case aCol of
+      0, 1: ;
+      2: txt := 'Total';
+    else
+      begin
+        e := 0;
+        for fi := 0 to High(FEntries) do
+          if Pos(',' + FBandNames[aCol - 3] + ',', FEntries[fi].Bands) > 0 then Inc(e);
+        txt := IntToStr(e) + '/' + IntToStr(Length(FEntries));
+      end;
     end;
   end
   else
   begin
     e := FBandRows[aRow - 1];
-    C.Brush.Color := clWindow;
+    C.Brush.Color := FLay.NoneBg;
     case aCol of
       0: if (aRow = 1) or (FEntries[FBandRows[aRow - 2]].Area <> FEntries[e].Area) then
          begin
@@ -634,21 +753,24 @@ begin
     else
       if Pos(',' + FBandNames[aCol - 3] + ',', FEntries[e].Bands) > 0 then
       begin
-        txt := '*';
+        txt := FLay.Mark;
         green := True;
       end;
     end;
     if green then
-      C.Brush.Color := $D9F2D9;
+      C.Brush.Color := FLay.GotBg
+    else if (aCol = 1) and (FLay.CodeBg >= 0) then
+      C.Brush.Color := FLay.CodeBg;
   end;
   C.FillRect(aRect);
   if bold then
     C.Font.Style := [fsBold]
   else
     C.Font.Style := [];
-  C.Font.Color := clWindowText;
-  if txt <> '' then
-    C.TextRect(aRect, aRect.Left + 3, aRect.Top + 2, txt);
+  if green then C.Font.Color := FLay.GotFg
+  else if aRow = 0 then C.Font.Color := FLay.HeadFg
+  else C.Font.Color := FLay.NoneFg;
+  DrawText(C, aRect, txt, FLay.CodeRight and (aCol = 1) and (aRow > 0) and not (FLay.TotalsShow and (aRow = dgBand.RowCount - 1)));
 end;
 
 procedure TfrmMultiCsv.btnLoadClick(Sender: TObject);
@@ -826,6 +948,14 @@ begin
   FLoading := True;
   try
     FModel.StateFromStr(S);
+    if Trim(S) = '' then   // no saved state of this contest: initial selection / filters from the layout file
+    begin
+      FModel.BSelArea := FLay.InitArea;
+      FModel.BSelPref := FLay.InitPref;
+      FModel.BOpenAreas := ',' + IntToStr(FLay.InitArea) + ',';
+      FModel.WorkedOnly := FLay.WorkedOnly;
+      FModel.MissingOnly := FLay.MissingOnly;
+    end;
     FChkAcag.Checked := FModel.AcagOn;
     if FModel.AcagOn and not EnsureAcagItems then
     begin
