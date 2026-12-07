@@ -47,7 +47,7 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
 </head>
 <body>
 <header>
-  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.1 · format version 1</span>
+  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.2 · format version 1</span>
   <button id="btnDir" class="pri">Open contests folder</button>
   <button id="btnFiles">Open files…</button>
   <button id="btnNew">New ▾</button>
@@ -150,7 +150,7 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
         <tr><td>Scope</td><td><code>band</code>＝バンドごと、<code>bandmode</code>＝バンド×モードごと、<code>total</code>＝全体で1回</td></tr>
         <tr><td>Codes</td><td>有効なコード表。<code>@ファイル</code>（同フォルダのテキスト）、<code>a,b,c</code>、<code>db:JCC,JCG,AJA</code>（JARL マスタ）</td></tr>
         <tr><td>Order</td><td><code>file</code>＝Codes の並び、<code>asc</code>＝バイト順（<code>10 &lt; 101 &lt; 11</code>）</td></tr>
-        <tr><td>Points</td><td>既定の得点と、モード別（<code>CW=2,SSB=1</code>）。バンド別（<code>Band.2M=2</code>）と、条件付きの得点ルール <code>Rule.N.Code / Value / Mode / Band / Points</code> は INI を直接編集して書く（<code>5</code>＝置き換え、<code>+1</code>＝加算。最初に一致した置き換えルールが有効で、加算は全て足される。詳細は README の [Points]）</td></tr>
+        <tr><td>Points</td><td>既定の得点と、モード別（<code>CW=2,SSB=1</code>）。バンド別（<code>Band.2M=2</code>）と、条件付きの得点ルール <code>Rule.N.Code / Value / Mode / Band / Points</code> は INI を直接編集して書く（<code>5</code>＝置き換え、<code>+1</code>＝加算。最初に一致した置き換えルールが有効で、加算は全て足される。詳細は下の「8. 得点の指定」と README の [Points]）</td></tr>
         <tr><td>Score formula</td><td>数値、<code>+ - * / ( )</code>、変数 <code>QSO QSOPOINTS MULTS DUPES</code>。0 での除算は 0</td></tr>
         <tr><td>Display type</td><td><code>flat</code> / <code>hierarchy</code> / <code>matrix</code> / <code>none</code></td></tr>
         <tr><td>Layout file</td><td>見た目の定義 <code>*.layout.json</code>（同フォルダ）</td></tr>
@@ -177,6 +177,40 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
         <li>変換されない（報告のみ）: 国・大陸・<code>/QRP</code> 別の得点、コールサイン別のボーナス、時間帯・大陸・国・出力の倍率、2つ目以降のマルチ、国 / WPX / ゾーンなど DXCC 判定が要るマルチ、DupeType、Cabrillo、入力窓の設定。</li>
         <li>Match は <code>^Name$</code>（UDC の Name と完全一致）で生成されます。Contest 窓に入力するコンテスト名が違う場合は Match を直してください。受信ナンバーの欄（srx_string）に RST を含めて入力する運用なら Extract を調整します。</li>
       </ul>
+      <h3>8. 得点の指定（[Points]）と条件付きルール</h3>
+      <p>1 QSO の得点は次の順で決まります（同じ値の QSO は Cnt 件分まとめて計算されます）。</p>
+      <ol>
+        <li><code>Default=</code>（既定。未指定は 1）</li>
+        <li><code>Band.2M=2</code> があれば、そのバンドの QSO は置き換え（バンド名はログのとおり。<code>40M</code> など）</li>
+        <li><code>Mode.CW=2</code> があれば置き換え（モードは大文字。<b>モードがバンドより優先</b>）。Definition タブの「Points by mode」欄にも書けます</li>
+        <li><code>Rule.N.*</code> のうち、<b>最初に一致した「数値のみ」のルール</b>が得点を置き換える（N の小さい順）</li>
+        <li><code>+1</code> のように <b>+ 付きのルールは、一致したもの全部</b>が加算される</li>
+      </ol>
+      <table>
+        <tr><th>キー</th><th>意味</th></tr>
+        <tr><td><code>Rule.N.Code</code></td><td>マルチコードのカンマ区切り。Extract で取れて、かつ Codes に合格したコードと完全一致（大文字小文字を区別）</td></tr>
+        <tr><td><code>Rule.N.Value</code></td><td>Normalize 後の Source の値に対する正規表現（上の 5. のサブセット）。値のどこかに見つかれば一致（先頭・末尾に限定するなら <code>^…$</code>）</td></tr>
+        <tr><td><code>Rule.N.Mode</code> / <code>Rule.N.Band</code></td><td>モード / バンドのカンマ区切り（大文字）</td></tr>
+        <tr><td><code>Rule.N.Points</code></td><td>必須の整数。<code>5</code> = 置き換え、<code>+1</code> = 加算</td></tr>
+      </table>
+      <ul>
+        <li>1 つのルールに複数の条件を書いたら、<b>全部</b>に一致したときだけ有効です。条件が 1 つも無いルールはエラーです。</li>
+        <li>N は 1〜999。欠番があっても構いません。<code>Rule.N.Points</code> が無い、数値でない、未知のキーはエラーとして表示されます。</li>
+        <li>Definition タブの「Points rules」欄に 1 行 1 項目で書きます（<code>Band.…</code> と <code>Rule.…</code> の行。保存時に <code>[Points]</code> に入ります）。</li>
+        <li>確認は <b>Single test</b>（値・バンド・モードを入れて得点を見る）か <b>ADIF bulk test</b>。</li>
+        <li>Mode 条件があるとき、CQRLOG はモードもデータベースから取得します（Mode.x と同じ）。</li>
+      </ul>
+      <p>例: 自分のエリアのセクションは 5 点、それ以外の数字は 2 点、交換が 77 なら +1 点。</p>
+      <pre style="background:#f4f4f4;padding:6px 10px;overflow:auto">[Points]
+Default=1
+Rule.1.Code=101,102,103
+Rule.1.Points=5
+Rule.2.Value=^\d+$
+Rule.2.Points=2
+Rule.3.Value=^77$
+Rule.3.Points=+1</pre>
+      <p>→ コード 101 の QSO は 5 点（Rule.1 が最初に一致）、コード 205 は 2 点、交換が <code>77</code> でコード 101 なら 5+1=6 点。</p>
+      <p>N1MM+ の UDC を取り込むと、<code>SectIs_x</code> は <code>Rule.N.Code</code>、<code>ExchIs_x</code> は <code>Rule.N.Value</code> に変換されます（7. 参照）。</p>
       <p>詳細仕様は <code>contests/README.md</code> を参照。保存形式は UTF-8・改行 LF。</p>
     </div>
   </section>
