@@ -322,7 +322,7 @@ begin
     '</head>'#10 +
     '<body>'#10 +
     '<header>'#10 +
-    '  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.0 '#$C2''#$B7' format version 1</span>'#10 +
+    '  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.1 '#$C2''#$B7' format version 1</span>'#10 +
     '  <button id="btnDir" class="pri">Open contests folder</button>'#10 +
     '  <button id="btnFiles">Open files'#$E2''#$80''#$A6'</button>'#10 +
     '  <button id="btnNew">New '#$E2''#$96''#$BE'</button>'#10 +
@@ -564,6 +564,7 @@ begin
     '}'#10 +
     ''#10 +
     '// parses the .ini text; codesFiles = {name: text} for @file lists. Returns {rule, problems:[{line,msg}]}'#10 +
+    'const CR_CF=new Map();'#10 +
     'function crParseIni(text,codesFiles){'#10 +
     '  const pr=[],seen={},ln={};let sec='''';'#10 +
     '  const add=(l,m)=>pr.push({line:l,msg:m});'#10 +
@@ -602,7 +603,13 @@ begin
     '      const fn=cv.slice(1);'#10 +
     '      if(/[\/\\]|\.\./.test(fn)) add(L(''mults.codes''),''Codes file must be in the same folder'');'#10 +
     '      else if(codesFiles&&codesFiles[fn]!==undefined){'#10 +
-    '        codesFiles[fn].replace(/^'#$EF''#$BB''#$BF'/,'''').split(/\r?\n/).forEach(t=>{ const h=t.indexOf(''#''); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf('',''); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);r.codes.push(t);} });'#10 +
+    '        const src=codesFiles[fn];let ce=CR_CF.get(fn);'#10 +
+    '        if(!ce||ce.src!==src){   // parse a code file once per content (every keystroke re-validates; was.txt has 32k codes)'#10 +
+    '          const list=[];'#10 +
+    '          src.replace(/^'#$EF''#$BB''#$BF'/,'''').split(/\r?\n/).forEach(t=>{ const h=t.indexOf(''#''); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf('',''); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);list.push(t);} });'#10 +
+    '          ce={src,list};CR_CF.set(fn,ce);'#10 +
+    '        }'#10 +
+    '        r.codes=ce.list;'#10 +
     '      } else if(codesFiles) add(L(''mults.codes''),''cannot read codes file ''+fn);'#10 +
     '    } else if(cv.toLowerCase().startsWith(''db:'')) r.codesDb=cv.slice(3).trim().toUpperCase();'#10 +
     '    else cv.split('','').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!cs.has(c)){cs.add(c);r.codes.push(c);}});'#10 +
@@ -661,7 +668,7 @@ begin
     '  let v=crNorm(r,raw);'#10 +
     '  if(!v||!r.extractRe)return null;'#10 +
     '  const m=r.extractRe.exec(v);if(!m||!m[1])return null;'#10 +
-    '  if(r.codes.length&&!(r.codeSet||(r.codeSet=new Set(r.codes))).has(m[1]))return null;'#10 +
+    '  if(r.codes.length&&!(r.codes.set||(r.codes.set=new Set(r.codes))).has(m[1]))return null;'#10 +
     '  return m[1];'#10 +
     '}'#10 +
     'const cmpBytes=(a,b)=>a<b?-1:a>b?1:0;'#10 +

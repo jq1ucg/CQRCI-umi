@@ -12,6 +12,9 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2i</li><ul>
+    <li>Contest definition editor V0.3.1: a code file (e.g. 32k codes) is parsed once per content instead of on every keystroke / file-list refresh (validate 2.87 ms -> 0.04 ms, keystroke 5.3 ms -> 1.5 ms on the 48 JI1FLB-converted rules); code set cached for extraction. Self test 93/93.</li>
+    </ul>
     <li>(143)2h</li><ul>
     <li>Contest definitions, speed-up: loading big code lists (e.g. 30,000 codes) was quadratic (8 s, now ~35 ms for all 48 sample rules); <code>Order=file</code> sorting by index; value-to-code extraction memoized per tally (Compute 20,000 rows: 41 ms -> 21 ms, 143 ms for a 32k-code list instead of a hang); Mult Table Area tab compiles group code lists once instead of re-parsing text per entry and group; a rule file that raises an unexpected error is now reported in the Rules dialog instead of being silently dropped. Definition editor: Set-based de-duplication.</li>
     </ul>

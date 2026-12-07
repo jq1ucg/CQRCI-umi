@@ -47,7 +47,7 @@ footer{padding:8px 16px;border-top:1px solid var(--line);font-size:11px;color:va
 </head>
 <body>
 <header>
-  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.0 · format version 1</span>
+  <h1>CQRLOG Contest Definition Editor</h1><span class="ver">V0.3.1 · format version 1</span>
   <button id="btnDir" class="pri">Open contests folder</button>
   <button id="btnFiles">Open files…</button>
   <button id="btnNew">New ▾</button>
@@ -289,6 +289,7 @@ function crFormat(tpl,vals){
 }
 
 // parses the .ini text; codesFiles = {name: text} for @file lists. Returns {rule, problems:[{line,msg}]}
+const CR_CF=new Map();
 function crParseIni(text,codesFiles){
   const pr=[],seen={},ln={};let sec='';
   const add=(l,m)=>pr.push({line:l,msg:m});
@@ -327,7 +328,13 @@ function crParseIni(text,codesFiles){
       const fn=cv.slice(1);
       if(/[\/\\]|\.\./.test(fn)) add(L('mults.codes'),'Codes file must be in the same folder');
       else if(codesFiles&&codesFiles[fn]!==undefined){
-        codesFiles[fn].replace(/^﻿/,'').split(/\r?\n/).forEach(t=>{ const h=t.indexOf('#'); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf(','); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);r.codes.push(t);} });
+        const src=codesFiles[fn];let ce=CR_CF.get(fn);
+        if(!ce||ce.src!==src){   // parse a code file once per content (every keystroke re-validates; was.txt has 32k codes)
+          const list=[];
+          src.replace(/^﻿/,'').split(/\r?\n/).forEach(t=>{ const h=t.indexOf('#'); if(h>=0)t=t.slice(0,h); t=t.trim(); if(!t)return; const c=t.indexOf(','); if(c>=0)t=t.slice(0,c).trim(); if(!cs.has(t)){cs.add(t);list.push(t);} });
+          ce={src,list};CR_CF.set(fn,ce);
+        }
+        r.codes=ce.list;
       } else if(codesFiles) add(L('mults.codes'),'cannot read codes file '+fn);
     } else if(cv.toLowerCase().startsWith('db:')) r.codesDb=cv.slice(3).trim().toUpperCase();
     else cv.split(',').map(s=>s.trim()).filter(Boolean).forEach(c=>{if(!cs.has(c)){cs.add(c);r.codes.push(c);}});
@@ -386,7 +393,7 @@ function crExtract(r,raw){
   let v=crNorm(r,raw);
   if(!v||!r.extractRe)return null;
   const m=r.extractRe.exec(v);if(!m||!m[1])return null;
-  if(r.codes.length&&!(r.codeSet||(r.codeSet=new Set(r.codes))).has(m[1]))return null;
+  if(r.codes.length&&!(r.codes.set||(r.codes.set=new Set(r.codes))).has(m[1]))return null;
   return m[1];
 }
 const cmpBytes=(a,b)=>a<b?-1:a>b?1:0;
