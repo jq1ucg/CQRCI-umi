@@ -101,7 +101,7 @@
         <MinVersion Major="1" Minor="2" Release="1" Valid="True"/>
       </Item10>
     </RequiredPackages>
-    <Units Count="134">
+    <Units Count="137">
       <Unit0>
         <Filename Value="cqrlog.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -973,6 +973,18 @@
         <Filename Value="uSunPosition.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit133>
+      <Unit134>
+        <Filename Value="uAcagMult.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit134>
+      <Unit135>
+        <Filename Value="uAcagDb.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit135>
+      <Unit136>
+        <Filename Value="fAcagView.pas"/>
+        <IsPartOfProject Value="True"/>
+      </Unit136>
     </Units>
   </ProjectOptions>
   <CompilerOptions>

@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Grids, Graphics, StdCtrls, ExtCtrls,
-  ComCtrls, Dialogs, LConvEncoding, LazUTF8;
+  ComCtrls, Dialogs, LConvEncoding, LazUTF8, uAcagMult, fAcagView;
 
 const
   BLOCKS_PER_BAND = 4;
@@ -72,6 +72,23 @@ type
     FFile: String;
     FOnLoaded, FOnOptions: TNotifyEvent;
     FLoading: Boolean;
+    FModel: TAcagModel;
+    FAcagItemsOk: Boolean;
+    FViewA, FViewB: TAcagView;
+    FTsAcag, FTsAcagB: TTabSheet;
+    FChkAcag: TCheckBox;
+    FOnNeedData: TNotifyEvent;
+    procedure BuildAcagUi;
+    procedure AcagToggle(Sender: TObject);
+    procedure AcagViewChanged(Sender: TObject);
+    procedure PageChanged(Sender: TObject);
+    function  EnsureAcagItems: Boolean;
+    procedure ApplyAcagVisibility;
+    procedure RecomputeAcag;
+    procedure RefreshAcagViews;
+    function  GetAcagState: String;
+    procedure SetAcagState(const S: String);
+    function  GetAcagOn: Boolean;
     procedure Recompute;
     procedure Rebuild;
     procedure RebuildArea;
@@ -92,6 +109,9 @@ type
     property  FileName: String read FFile;
     property  OnLoaded: TNotifyEvent read FOnLoaded write FOnLoaded;
     property  OnOptions: TNotifyEvent read FOnOptions write FOnOptions;
+    property  OnNeedData: TNotifyEvent read FOnNeedData write FOnNeedData;
+    property  AcagState: String read GetAcagState write SetAcagState;
+    property  AcagOn: Boolean read GetAcagOn;
     property  UseNR: Boolean read GetUseNR write SetUseNR;
     property  UseMSG: Boolean read GetUseMSG write SetUseMSG;
     property  UseCmt: Boolean read GetUseCmt write SetUseCmt;
@@ -102,6 +122,8 @@ var
   frmMultiCsv: TfrmMultiCsv;
 
 implementation
+
+uses uAcagDb;
 
 {$R *.lfm}
 
@@ -131,12 +153,15 @@ begin
   inherited Create(AOwner);
   FBandNames := TStringList.Create;
   FRaw := TStringList.Create;
+  FModel := TAcagModel.Create;
+  BuildAcagUi;
 end;
 
 destructor TfrmMultiCsv.Destroy;
 begin
   FBandNames.Free;
   FRaw.Free;
+  FModel.Free;
   inherited Destroy;
 end;
 
@@ -373,6 +398,7 @@ begin
     F.Free;
   end;
   FBandNames.CustomSort(@CmpBands);
+  RecomputeAcag;
   Rebuild;
 end;
 
@@ -489,6 +515,13 @@ var
   i, w: Integer;
 begin
   w := 0;
+  if FModel.AcagOn and FAcagItemsOk and ((pcMode.ActivePage = FTsAcag) or (pcMode.ActivePage = FTsAcagB) or
+     (Length(FEntries) = 0)) then
+  begin
+    FModel.AllCounts(i, w);
+    lblInfo.Caption := Format('ACAG   Total %d   Worked %d   Missing %d', [i, w, i - w]);
+    exit;
+  end;
   for i := 0 to High(FEntries) do
     if FEntries[i].Worked then
       Inc(w);
@@ -656,6 +689,201 @@ begin
   Recompute;
   if Assigned(FOnOptions) then
     FOnOptions(Self);
+end;
+
+procedure TfrmMultiCsv.BuildAcagUi;
+begin
+  FChkAcag := TCheckBox.Create(Self);
+  FChkAcag.Parent := pnlTop;
+  FChkAcag.Caption := 'ACAG';
+  FChkAcag.Left := 280;
+  FChkAcag.Top := 7;
+  FChkAcag.Width := 64;
+  FChkAcag.OnChange := @AcagToggle;
+  lblInfo.Left := 360;
+  FTsAcag := TTabSheet.Create(pcMode);
+  FTsAcag.PageControl := pcMode;
+  FTsAcag.Caption := 'ACAG';
+  FTsAcagB := TTabSheet.Create(pcMode);
+  FTsAcagB.PageControl := pcMode;
+  FTsAcagB.Caption := 'ACAG-Band';
+  FViewA := TAcagView.Create(FTsAcag, FModel, False);
+  FViewA.Parent := FTsAcag;
+  FViewA.OnChanged := @AcagViewChanged;
+  FViewB := TAcagView.Create(FTsAcagB, FModel, True);
+  FViewB.Parent := FTsAcagB;
+  FViewB.OnChanged := @AcagViewChanged;
+  FTsAcag.TabVisible := False;
+  FTsAcagB.TabVisible := False;
+  pcMode.OnChange := @PageChanged;
+end;
+
+function TfrmMultiCsv.GetAcagOn: Boolean;
+begin
+  Result := FModel.AcagOn;
+end;
+
+function TfrmMultiCsv.EnsureAcagItems: Boolean;
+var
+  A: TAcagItems;
+  Err: String;
+begin
+  if FAcagItemsOk then
+    exit(True);
+  Screen.Cursor := crHourGlass;
+  try
+    Result := AcagLoadMaster(A, Err);
+  finally
+    Screen.Cursor := crDefault;
+  end;
+  if not Result then
+  begin
+    MessageDlg('ACAG list: ' + Err, mtError, [mbOK], 0);
+    exit;
+  end;
+  FModel.SetItems(A);
+  FAcagItemsOk := True;
+end;
+
+procedure TfrmMultiCsv.ApplyAcagVisibility;
+var
+  on, wasAcag: Boolean;
+begin
+  on := FModel.AcagOn and FAcagItemsOk;
+  wasAcag := (pcMode.ActivePage = FTsAcag) or (pcMode.ActivePage = FTsAcagB);
+  if (not on) and wasAcag then
+    pcMode.ActivePage := tsArea;    // before the tab disappears (LCL would pick the previous tab)
+  FTsAcag.TabVisible := on;
+  FTsAcagB.TabVisible := on;
+  if on and (Width < 980) then
+    Width := 980;                 // room for the 6 name columns of the ACAG tab
+  if (not on) and ((pcMode.ActivePage = FTsAcag) or (pcMode.ActivePage = FTsAcagB)) then
+    pcMode.ActivePage := tsArea;
+end;
+
+procedure TfrmMultiCsv.RefreshAcagViews;
+begin
+  if FModel.AcagOn and FAcagItemsOk then
+  begin
+    FViewA.RefreshView;
+    FViewB.RefreshView;
+  end;
+end;
+
+procedure TfrmMultiCsv.RecomputeAcag;
+var
+  i, j: Integer;
+  F: TStringList;
+  band, cmt, tok: String;
+begin
+  if not (FModel.AcagOn and FAcagItemsOk) then
+    exit;
+  FModel.ClearWorked;
+  F := TStringList.Create;
+  try
+    F.Delimiter := #9;
+    F.StrictDelimiter := True;
+    for i := 0 to FRaw.Count - 1 do
+    begin
+      F.DelimitedText := FRaw[i];
+      while F.Count < 4 do F.Add('');
+      band := UpperCase(Trim(F[0]));
+      if band = '' then band := '?';
+      if chkNR.Checked then FModel.MarkToken(F[1], band);
+      if chkMSG.Checked then FModel.MarkToken(F[2], band);
+      if chkCmt.Checked then
+      begin
+        cmt := F[3];
+        tok := '';
+        for j := 1 to Length(cmt) + 1 do
+          if (j <= Length(cmt)) and (cmt[j] in ['0'..'9','A'..'Z','a'..'z']) then
+            tok := tok + cmt[j]
+          else
+          begin
+            if (tok <> '') and (tok = UpperCase(tok)) then
+              FModel.MarkToken(tok, band);
+            tok := '';
+          end;
+      end;
+    end;
+  finally
+    F.Free;
+  end;
+  RefreshAcagViews;
+end;
+
+function TfrmMultiCsv.GetAcagState: String;
+begin
+  if pcMode.ActivePage = tsBand then FModel.PageIndex := 1
+  else if pcMode.ActivePage = FTsAcag then FModel.PageIndex := 2
+  else if pcMode.ActivePage = FTsAcagB then FModel.PageIndex := 3
+  else FModel.PageIndex := 0;
+  Result := FModel.StateToStr;
+end;
+
+procedure TfrmMultiCsv.SetAcagState(const S: String);
+begin
+  FLoading := True;
+  try
+    FModel.StateFromStr(S);
+    FChkAcag.Checked := FModel.AcagOn;
+    if FModel.AcagOn and not EnsureAcagItems then
+    begin
+      FModel.AcagOn := False;
+      FChkAcag.Checked := False;
+    end;
+    ApplyAcagVisibility;
+    if FModel.AcagOn then
+    begin
+      case FModel.PageIndex of
+        1: pcMode.ActivePage := tsBand;
+        2: pcMode.ActivePage := FTsAcag;
+        3: pcMode.ActivePage := FTsAcagB;
+      else
+        pcMode.ActivePage := tsArea;
+      end;
+      RecomputeAcag;
+    end
+    else
+      pcMode.ActivePage := tsArea;
+    UpdateInfo;
+  finally
+    FLoading := False;
+  end;
+end;
+
+procedure TfrmMultiCsv.AcagToggle(Sender: TObject);
+begin
+  if FLoading then
+    exit;
+  FModel.AcagOn := FChkAcag.Checked;
+  if FModel.AcagOn and not EnsureAcagItems then
+  begin
+    FModel.AcagOn := False;
+    FLoading := True;
+    try FChkAcag.Checked := False; finally FLoading := False; end;
+  end;
+  ApplyAcagVisibility;
+  if FModel.AcagOn then
+  begin
+    pcMode.ActivePage := FTsAcag;
+    if Assigned(FOnNeedData) then FOnNeedData(Self) else RecomputeAcag;
+  end;
+  UpdateInfo;
+  AcagViewChanged(Self);
+end;
+
+procedure TfrmMultiCsv.AcagViewChanged(Sender: TObject);
+begin
+  UpdateInfo;
+  if Assigned(FOnOptions) then FOnOptions(Self);
+end;
+
+procedure TfrmMultiCsv.PageChanged(Sender: TObject);
+begin
+  if FLoading then exit;
+  UpdateInfo;
+  if FModel.AcagOn and Assigned(FOnOptions) then FOnOptions(Self);
 end;
 
 procedure TfrmMultiCsv.FormClose(Sender: TObject; var CloseAction: TCloseAction);

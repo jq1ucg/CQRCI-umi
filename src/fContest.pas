@@ -236,6 +236,7 @@ type
     procedure RefreshMultiCsv;    // worked multipliers of the CSV multi table
     procedure MultiCsvLoaded(Sender: TObject);
     procedure MultiCsvOptions(Sender: TObject);
+    procedure MultiCsvNeedData(Sender: TObject);
     function  MultiCsvIniKey: String;
     procedure ShowMultiCsv;
     procedure UpdateALLJAMultButtonState; // 【新機能】選択中コンテストに応じてボタンの有効/グレーアウトを切替
@@ -2795,11 +2796,18 @@ begin
   RefreshMultiCsv;
 end;
 
+procedure TfrmContest.MultiCsvNeedData(Sender: TObject);
+begin
+  RefreshMultiCsv;
+end;
+
 procedure TfrmContest.MultiCsvOptions(Sender: TObject);
 begin
   cqrini.WriteBool('MultiCsv', 'UseNR',  frmMultiCsv.UseNR);
   cqrini.WriteBool('MultiCsv', 'UseMSG', frmMultiCsv.UseMSG);
   cqrini.WriteBool('MultiCsv', 'UseCmt', frmMultiCsv.UseCmt);
+  if MultiCsvIniKey <> '' then
+    cqrini.WriteString('MultiCsv', MultiCsvIniKey + '_ACAG', frmMultiCsv.AcagState);
 end;
 
 procedure TfrmContest.ShowMultiCsv;
@@ -2821,8 +2829,15 @@ begin
   frmMultiCsv.UseNR  := cqrini.ReadBool('MultiCsv', 'UseNR', True);
   frmMultiCsv.UseMSG := cqrini.ReadBool('MultiCsv', 'UseMSG', True);
   frmMultiCsv.UseCmt := cqrini.ReadBool('MultiCsv', 'UseCmt', False);
+  frmMultiCsv.OnOptions := nil;
+  frmMultiCsv.OnNeedData := nil;
+  if MultiCsvIniKey <> '' then
+    frmMultiCsv.AcagState := cqrini.ReadString('MultiCsv', MultiCsvIniKey + '_ACAG', '')
+  else
+    frmMultiCsv.AcagState := '';
   frmMultiCsv.OnLoaded := @MultiCsvLoaded;
   frmMultiCsv.OnOptions := @MultiCsvOptions;
+  frmMultiCsv.OnNeedData := @MultiCsvNeedData;
   if not frmMultiCsv.Showing then
     frmMultiCsv.Show;
   RefreshMultiCsv;
@@ -2833,7 +2848,7 @@ var
   Raw: TStringList;
   Started: Boolean;
 begin
-  if (frmMultiCsv = nil) or (not frmMultiCsv.Showing) or (not frmMultiCsv.HasTable) then
+  if (frmMultiCsv = nil) or (not frmMultiCsv.Showing) or ((not frmMultiCsv.HasTable) and (not frmMultiCsv.AcagOn)) then
     exit;
   Raw := TStringList.Create;
   Started := False;
