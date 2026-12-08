@@ -502,6 +502,9 @@ type
     WhatUpNext : TWhereToUpload;
     DistColumnIndex :integer;
     FCheckAttachmentPending : Boolean;
+    FAttachForce   : Boolean;    //a pending AsyncCheckAttachment must run in full (not only from a grid repaint)
+    FAttachKey     : String;     //record + display state of the last full AsyncCheckAttachment run
+    FAttachTick    : QWord;      //GetTickCount64 of that run
     FPostShowPending : Boolean;
     FCountDeferred   : Boolean;  //a counter refresh is pending in FCountTimer: the post-show run must not count again
     FCountTimer      : TTimer;   //one-shot: QSO/DXCC counters after a saved QSO
@@ -523,7 +526,7 @@ type
     procedure ShowFields;
     procedure ReloadGrid;
     procedure RefreshAfterEdit(EditedId : Integer);
-    procedure CheckAttachment;
+    procedure CheckAttachment(Force : Boolean = True);
     function  CalcQrb(Myloc,loc:string;showUnits:boolean):string;
     procedure eQSLView(QSODate,QSOTime,CallsignFrom,QSOBand,QSOMode:String);
     { public declarations }
@@ -790,7 +793,9 @@ begin
   tmp   := '';
   sDate := '';
   dmUtils.DateInRightFormat(now , tmp, sDate);
-  sbMain.Panels[0].Text :=uVersion.cBUILD_DATE;
+  //constant text: assigning it every tick repainted the status bar for nothing
+  if sbMain.Panels[0].Text <> uVersion.cBUILD_DATE then
+    sbMain.Panels[0].Text := uVersion.cBUILD_DATE;
 end;
 
 procedure TfrmMain.acNewQSOExecute(Sender: TObject);
@@ -1806,6 +1811,9 @@ begin
   WhatUpNext    := upHamQTH;
   // 【最適化】CheckAttachmentデバウンス用・DrawColumnCell行キャッシュ用の初期化
   FCheckAttachmentPending := False;
+  FAttachForce  := False;
+  FAttachKey    := '';
+  FAttachTick   := 0;
   FLastColorRow := -1
 end;
 
@@ -2147,7 +2155,9 @@ begin
       dbgrdMain.Canvas.Font.Color := dmData.QSOColor
   end;
 
-  CheckAttachment;
+  //every painted cell lands here: only a check of the current record, the full run is done when the record
+  //(or what is shown about it) changed, see AsyncCheckAttachment
+  CheckAttachment(False);
   dbgrdMain.DefaultDrawColumnCell(Rect,DataCol,Column,State)
 end;
 
@@ -2310,7 +2320,9 @@ begin
     dmData.QueryLocate(dmData.qCQRLOG,'id_cqrlog_main',id,False)
   end;
 
-  CheckAttachment
+  //every key-up in the grid (also keys that do not move to another QSO): the full check only when the current
+  //record or what is shown about it changed (AsyncCheckAttachment compares)
+  CheckAttachment(False)
 end;
 
 procedure TfrmMain.FormClose(Sender: TObject; var CloseAction: TCloseAction);
@@ -3147,10 +3159,14 @@ begin
    end;
 end;
 
-procedure TfrmMain.CheckAttachment;
+procedure TfrmMain.CheckAttachment(Force : Boolean = True);
 begin
   // 【最適化】矢印キー連打等での高頻度呼び出しをデバウンス。
   // 既に非同期実行待ちの場合は再キューせず、直近1回分の実行に集約する。
+  //Force=False (grid cell paint): AsyncCheckAttachment skips the checks when the current record and the shown
+  //panels are the same as at the last full run (a grid repaint does not change them)
+  if Force then
+    FAttachForce := True;
   if FCheckAttachmentPending then
     exit;
   FCheckAttachmentPending := True;
@@ -3158,15 +3174,44 @@ begin
 end;
 
 procedure TfrmMain.AsyncCheckAttachment(Data: PtrInt);
+const
+  C_ATTACH_RECHECK_MS = 10000;  //a repaint after this time checks again (attachment dir / QSL image made outside)
 var
    qrb:String;
-   f :integer;
-
+   prof:String;
+   key:String;
+   Force:Boolean;
 begin
   FCheckAttachmentPending := False;
+  Force := FAttachForce;
+  FAttachForce := False;
 
   if not dmData.qCQRLOG.Active then
     exit;
+
+  //what the checks below depend on: the current record (id, callsign, profile, locators) and the shown panels.
+  //Fields[0] is id_cqrlog_main (indexed access, cheap)
+  if dmData.qCQRLOG.RecordCount = 0 then
+    key := '#empty'
+  else
+    key := dmData.qCQRLOG.Fields[0].AsString;
+  key := key + '|' + dmData.qCQRLOG.Fields[4].AsString + '|' + dmData.qCQRLOG.Fields[26].AsString + '|' +
+         dmData.qCQRLOG.Fields[18].AsString + '|' + dmData.qCQRLOG.Fields[19].AsString + '|' +
+         BoolToStr(pnlProfile.Visible, '1', '0') + BoolToStr(pnlDistance.Visible, '1', '0') + '|' +
+         sbMain.Panels[3].Text;
+  //before: every painted grid cell queued the full run (directory + QSL image lookup and up to two profile
+  //queries). Now a repaint of the same record does nothing, except once after C_ATTACH_RECHECK_MS
+  if (not Force) and (key = FAttachKey) and (GetTickCount64 - FAttachTick < C_ATTACH_RECHECK_MS) then
+    exit;
+  FAttachKey  := key;
+  FAttachTick := GetTickCount64;
+
+  //profile text: asked once (it was asked twice for the same record when the profile panel is shown)
+  prof := '';
+  if ((dmData.qCQRLOG.RecordCount > 0) or pnlProfile.Visible) and
+     (dmData.qCQRLOG.Fields[26].AsInteger > -1) then
+    prof := dmData.GetCompleteProfileText(dmData.qCQRLOG.Fields[26].AsInteger);
+
   if dmData.qCQRLOG.RecordCount = 0 then
   begin
     acAttach.Enabled   := False;
@@ -3180,16 +3225,10 @@ begin
     if dmUtils.QSLFrontImageExists(dmUtils.GetCallForAttach(dmData.qCQRLOG.Fields[4].AsString)) <> '' then
       acQSLImage.Enabled := True
     else
-      acQSLImage.Enabled := False;                                                                  
-    if dmData.qCQRLOG.Fields[26].AsInteger > -1 then
-      qrb:=dmData.GetCompleteProfileText(dmData.qCQRLOG.Fields[26].AsInteger);        // dmData.GetCompleteProfileText(
-      lblProf.Caption:=qrb;
+      acQSLImage.Enabled := False
     end;
-
-  if pnlProfile.Visible then
-    if dmData.qCQRLOG.Fields[26].AsInteger > -1 then
-      qrb:=dmData.GetCompleteProfileText(dmData.qCQRLOG.Fields[26].AsInteger);        // dmData.GetCompleteProfileText(
-      lblProf.Caption:=qrb;
+  //as before: the old code assigned the caption outside its if's (indentation hid it), '' when no profile was asked
+  lblProf.Caption:=prof;
 
   if pnlDistance.Visible then
    begin

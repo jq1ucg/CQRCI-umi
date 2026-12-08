@@ -65,6 +65,8 @@ type
       procedure GC_Lline_part(x1,y1,x2,y2:double);  //add LongPath point
       procedure GC_Bline_part(x1,y1,x2,y2:double);  //add Beam point
       procedure GC_line_clear(what:integer=-1);      //clear S&L and Beam Path points
+    public
+      chg:longint; //bumped by every change of the drawn lines/points: callers can tell "nothing changed" and skip a repaint
 
     private
       nrd:boolean; //needs to redraw (a new calculation has been made)
@@ -227,6 +229,7 @@ var e,z:longint;
 
   poslednicas:=now-1000000;
   nrd:=false;
+  chg:=0;
 end;
 
 destructor Tgrayline.done;
@@ -510,6 +513,8 @@ begin
 
   if ((r.left-r.right<>rold.left-rold.right) or (r.top-r.bottom<>rold.top-rold.bottom))
      and (r.right-r.left+1>obsi) then nrd:=true;
+  //rold was never stored: with a window wider than the map image every paint re-shaded the whole bitmap
+  rold:=r;
 
   if nrd then
     begin
@@ -623,6 +628,7 @@ var r:Trect;
 procedure Tgrayline.jachcucaru(en:boolean;x1,y1,x2,y2:extended);     //jachcucaru = ?????
   begin
   if chcipni then exit;    //chcipni = "die"
+    inc(chg);
     caraen:=en;           //cara = "line"
     if  (abs(y1)>90) or (abs(y2)>90) then
       begin
@@ -652,6 +658,7 @@ procedure Tgrayline.jachcucaru(en:boolean;x1,y1,x2,y2:extended);     //jachcucar
 procedure Tgrayline.body_add(typ:byte;x1,y1,x2,y2:extended;popis:string;barva:tcolor;vel_bodu:longint);  //barva = color
   begin
     if chcipni then exit;
+    inc(chg);
     if body_poc<body_max-1 then
       begin
         body[body_poc].typ:=typ;
@@ -668,6 +675,7 @@ procedure Tgrayline.body_add(typ:byte;x1,y1,x2,y2:extended;popis:string;barva:tc
 
 procedure Tgrayline.body_smaz;   //smaz = delete
   begin
+    inc(chg);
     body_poc:=0;
   end;
 
@@ -675,6 +683,7 @@ procedure Tgrayline.GC_line_part(x1,y1,x2,y2:double);
 
 Begin
     if chcipni then exit;    //chcipni = "die"
+    inc(chg);
     if GCpointer < GC_Points_max then
      begin
       GC_point[GCpointer].La1:=x1;
@@ -688,6 +697,7 @@ procedure Tgrayline.GC_Lline_part(x1,y1,x2,y2:double);
 
 Begin
     if chcipni then exit;    //chcipni = "die"
+    inc(chg);
     if GCLpointer < GC_Points_max then
      begin
       GC_Lpoint[GCLpointer].La1:=x1;
@@ -701,6 +711,7 @@ procedure Tgrayline.GC_Bline_part(x1,y1,x2,y2:double);
 
 Begin
     if chcipni then exit;    //chcipni = "die"
+    inc(chg);
     if GCBpointer < GC_Points_max then
      begin
       GC_Bpoint[GCBpointer].La1:=x1;
@@ -714,6 +725,7 @@ end;
 procedure Tgrayline.GC_line_clear(what:integer=-1);
 
 begin
+  inc(chg);
   case what of
        -1: Begin            //all
             GCpointer:=0;

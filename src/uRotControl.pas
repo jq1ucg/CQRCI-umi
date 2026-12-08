@@ -307,9 +307,11 @@ var
   tmp  : String;
   Resp : TStringList=nil;
   Az   : Double;
+  OldColor : TColor;
 begin
   if aSocket.GetMessage(msg) > 0 then
   begin
+    OldColor := frmRotControl.pnlBtns.Color;
     msg:=StringReplace(msg,#09,#32,[rfReplaceAll]); //convert TAB to SPACE
     msg:=StringReplace(DelSpace(msg),':','=',[rfReplaceAll]); //remove SPACES, convert : to =
 
@@ -328,7 +330,10 @@ begin
           if fDebugMode then writeln(copy(msg,pos('RPRT',msg),7));
          end;
 
-    frmRotControl.pnlBtns.Repaint;
+    //an answer arrives every poll: force the synchronous repaint of the panel (and its buttons) only when
+    //the status colour really changed
+    if frmRotControl.pnlBtns.Color <> OldColor then
+      frmRotControl.pnlBtns.Repaint;
     Resp := TStringList.create;
     Resp.Delimiter := LineEnding;
     Resp.DelimitedText:=msg;

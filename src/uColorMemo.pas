@@ -137,6 +137,7 @@ type
        bls:boolean;     {is something selected?}
        
        refr_en:longint; {pif 0, painting is allowed, else painting disabled}
+       FDirty:boolean;  {something visible changed (or a paint was skipped) while painting was disabled}
 
        mx,my:longint; {last mouse position}
        mx1,my1:longint; {mouse position when mouse up}
@@ -150,6 +151,8 @@ type
        vyska_radku:longint;
 
        procedure jmonpaint(sender:Tobject);
+       procedure RequestPaint;
+       function LineVisible(LineNumber:longint):boolean;
 
        procedure aktualizujpozici(sender:Tobject);
        property OnResize;
@@ -195,6 +198,7 @@ constructor TcolorMemo.Create(TheOwner: TComponent);
 
     AutoScroll:=false;
     refr_en:=0;
+    FDirty:=false;
 
     DoubleBuffered:=true;
     caption:='';
@@ -371,15 +375,15 @@ var z,x,c,v:longint;
   begin
     z:=Tmenuitem(sender).tag;
     case z of
-      1: begin bls:=true;bl1:=0;bl2:=vetp;if refr_en=0 then pab.Refresh;end;
-      2: begin bls:=false;if refr_en=0 then pab.Refresh;end;
-      3: begin bls:=true;x:=my_2_index(my);bl1:=x;bl2:=x;if refr_en=0 then pab.Refresh; end;
+      1: begin bls:=true;bl1:=0;bl2:=vetp;RequestPaint;end;
+      2: begin bls:=false;RequestPaint;end;
+      3: begin bls:=true;x:=my_2_index(my);bl1:=x;bl2:=x;RequestPaint; end;
       4: begin
            if bls then
              begin x:=my_2_index(my);bl2:=x; end
            else
              begin bls:=true;x:=my_2_index(my);bl1:=x;bl2:=x; end;
-           if refr_en=0 then pab.Refresh;
+           RequestPaint;
          end;
       5: begin
            Clipboard.Clear;
@@ -405,7 +409,7 @@ procedure TcolorMemo.nactiblok(var b1,b2:longint);
   end;
 
 function TcolorMemo.AddLine(LineText:string;StringColor,BackgroundColor:Tcolor;pom:longint):boolean;
-var z:longint;
+var z,OldPos:longint;
   begin
     result:=true;
     if vetp>=MAX_LINES then begin Result:=false; exit end; {!!!}
@@ -416,13 +420,17 @@ var z:longint;
     vety[vetp]^.bpo:=BackgroundColor;
     vety[vetp]^.pom:=pom;
 
+    OldPos:=sbs.Position;
     aktualizujpozici(self);
     if AutoScroll then
       begin
         z:=sbs.Max;
         sbs.Position:=z;
       end;
-    if refr_en=0 then pab.Refresh;
+    // a line appended below the visible rows (no auto scroll) changes nothing on screen: the scroll bar
+    // repaints itself, so do not repaint the text area for it
+    if (sbs.Position<>OldPos) or LineVisible(vetp) then
+      RequestPaint;
   end;
 
 
@@ -438,7 +446,7 @@ var z:longint;
     if bl1>=Position then dec(bl1);if bl1<0 then bl1:=0;
     if bl2>=Position then dec(bl2);if bl2<0 then bl2:=0;
     aktualizujpozici(self);
-    if refr_en=0 then pab.Refresh;
+    RequestPaint;
    end;
 
 procedure TcolorMemo.RemoveAllLines;
@@ -448,7 +456,7 @@ var z:longint;
     for z:=0 to vetp do begin dispose(vety[z]);vety[z]:=nil; end;
     vetp:=-1;
     aktualizujpozici(self);
-    if refr_en=0 then pab.Refresh;
+    RequestPaint;
   end;
 
 function  TcolorMemo.InsertLine(LineText:string;StringColor,BackgroundColor:Tcolor;pom:longint;Position:longint):boolean;
@@ -472,30 +480,36 @@ var z:longint;
       begin
         Scroll(Position);
       end;
-    if refr_en=0 then pab.Refresh;
+    RequestPaint;
   end;
 
 
 function  TcolorMemo.ReplaceLine(LineText:string;StringColor,BackgroundColor:Tcolor;pom:longint;Position:longint;msk:longint):boolean;
-var z:longint;
+var z,OldPos:longint;
+    LineChanged:boolean;
   begin
     result:=true;
     if Position<0 then begin result:=false;exit;end;
     if Position>vetp then begin result:=false;exit;end;
 
-    if msk=0 then vety[Position]^.te:=LineText;
-    if msk=1 then vety[Position]^.bpi:=StringColor;
-    if msk=2 then vety[Position]^.bpo:=BackgroundColor;
+    // repaint only when something drawn really changed (the band map rewrites every line on each aging pass,
+    // mostly with the same text and color); pom is not drawn
+    LineChanged:=false;
+    if (msk=0) and (vety[Position]^.te<>LineText) then begin vety[Position]^.te:=LineText; LineChanged:=true end;
+    if (msk=1) and (vety[Position]^.bpi<>StringColor) then begin vety[Position]^.bpi:=StringColor; LineChanged:=true end;
+    if (msk=2) and (vety[Position]^.bpo<>BackgroundColor) then begin vety[Position]^.bpo:=BackgroundColor; LineChanged:=true end;
     if msk=3 then vety[Position]^.pom:=pom;
 
 //    aktualizujpozici(self);
+    OldPos:=sbs.Position;
     if AutoScroll then
       begin
         z:=Position;
         if z>sbs.Max then z:=sbs.Max else z:=Position;
         sbs.Position:=z;
       end;
-    if refr_en=0 then pab.Refresh;
+    if (sbs.Position<>OldPos) or (LineChanged and LineVisible(Position)) then
+      RequestPaint;
   end;
 
 
@@ -546,11 +560,28 @@ var z:longint;
   end;
 
 
+function TcolorMemo.LineVisible(LineNumber:longint):boolean;
+  begin
+    // same row range as jmonpaint draws (the last, partly visible row included)
+    result:=(LineNumber>=sbs.Position) and (LineNumber<=sbs.Position+pab.height div vyska_radku);
+  end;
+
+procedure TcolorMemo.RequestPaint;
+  begin
+    // Invalidate instead of Refresh: Refresh (Repaint) also calls Parent.Update, which on qt6 marks the whole
+    // panel (scroll bars included) dirty on every added line; Invalidate dirties only the text area and Qt
+    // merges all requests of one event loop pass into one paint. While painting is disabled only remember it.
+    if refr_en=0 then
+      pab.Invalidate
+    else
+      FDirty:=true;
+  end;
+
 procedure TcolorMemo.jmonpaint(sender:Tobject);
 var z,x:longint;
     b1,b2:TColor;
   begin
-   if refr_en<>0 then exit;
+   if refr_en<>0 then begin FDirty:=true; exit; end; // skipped paint: redo it when painting is enabled again
     x:=sbs.Position;
     for z:=0 to pab.height div vyska_radku do
       begin
@@ -574,7 +605,7 @@ var z,x:longint;
 procedure TcolorMemo.sbscrll(Sender: TObject; ScrollCode: TScrollCode; var ScrollPos: Integer);
   begin
 //    jmonpaint(sender);
-    if refr_en=0 then pab.Invalidate;
+    RequestPaint;
   end;
 
 procedure TcolorMemo.DisableAutoRepaint(RepaintEnabled:boolean);
@@ -583,10 +614,22 @@ procedure TcolorMemo.DisableAutoRepaint(RepaintEnabled:boolean);
       inc(refr_en)
     else
       if refr_en>0 then
-        dec(refr_en)
+        begin
+          dec(refr_en);
+          // end of a batch: one repaint, and only when the batch changed something visible
+          if (refr_en=0) and FDirty then
+            begin
+              FDirty:=false;
+              pab.Invalidate;
+            end;
+        end
         else
-        refr_en:=0;
-    if refr_en=0 then pab.Refresh;
+        begin
+          // enabling while not disabled: keep the old unconditional repaint
+          refr_en:=0;
+          FDirty:=false;
+          pab.Invalidate;
+        end;
   end;
 
 
@@ -606,7 +649,7 @@ var z:longint;
             bls:=true;
             bl1:=my_2_index(my1);
             bl2:=my_2_index(my);
-            if refr_en=0 then pab.Refresh;
+            RequestPaint;
           end
           else
           begin
@@ -614,7 +657,7 @@ var z:longint;
             z:=bl2;
             bl2:=my_2_index(my);
             if z<>bl2 then
-              if refr_en=0 then pab.Refresh;
+              RequestPaint;
 
           end;
       end;
@@ -646,7 +689,7 @@ procedure TcolorMemo.mys_zmack1(Sender: TObject;Button: TMouseButton;Shift: TShi
     if bls  and (ssleft in shift) then
       begin
         bls:=false;
-        if refr_en=0 then pab.Refresh;
+        RequestPaint;
       end
     else
   end;
@@ -685,6 +728,7 @@ var z,c,v,a:longint;
     p,l :integer;
   begin
      bl1:=x;bl2:=x; //select line under cursor
+     if bls then RequestPaint; // a visible selection moved (callers used to repaint via DisableAutoRepaint(False))
      nactiblok(x,c);
      ua:='';
      if vetp < 0 then exit; //otherwise double click on empty memo crashes program (band map, dx cluster)
@@ -715,7 +759,7 @@ procedure TcolorMemo.SetFont(f:Tfont);
      // nebo si tu pridejte dalsi pismenka, ktere jsou nejak moc nad/pod prumer normalni vysky
 
     aktualizujpozici(nil);
-    if refr_en=0 then pab.Refresh;
+    RequestPaint;
   end;
 
 procedure TcolorMemo.Scroll(Position:longint);
@@ -726,20 +770,20 @@ var z:longint;
         z:=Position;
         if z>sbs.Max then z:=sbs.Max else z:=Position;
         sbs.Position:=z;
-        if refr_en=0 then pab.Refresh;
+        RequestPaint;
   end;
 
 procedure TcolorMemo.mys_WheelDown(Sender: TObject; Shift: TShiftState;
   MousePos: TPoint; var Handled: Boolean);
 begin
    sbs.position:=sbs.position+1;
-   pab.refresh;
+   RequestPaint;
 end;
 procedure TcolorMemo.mys_Wheelup(Sender: TObject; Shift: TShiftState;
   MousePos: TPoint; var Handled: Boolean);
 begin
    sbs.position:=sbs.position-1;
-   pab.refresh;
+   RequestPaint;
 end;
 
 

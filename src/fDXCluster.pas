@@ -237,8 +237,13 @@ type
       // stdout debug logging that are not safe to run concurrently with the
       // main thread, so it must not be called directly from Execute
       procedure ProcessSpot;
+      // main thread: ProcessSpot for BatchSpots[BatchFrom..BatchTo] in one Synchronize, so a burst of spots
+      // gives one repaint of the telnet list instead of one per spot
+      procedure ProcessSpotBatch;
     private
       CurSpot : String;
+      BatchSpots : TStringList;
+      BatchFrom, BatchTo : Integer;
   end;
 
 var
@@ -1615,7 +1620,26 @@ begin
   end
 end;
 
+procedure TTelThread.ProcessSpotBatch;
+var
+  i : Integer;
+begin
+  // nested in SynTelnet's own DisableAutoRepaint pair: the list is repainted once at the end of the slice
+  TelSpots.DisableAutoRepaint(True);
+  try
+    for i := BatchFrom to BatchTo do
+    begin
+      CurSpot := BatchSpots[i];
+      ProcessSpot
+    end
+  finally
+    TelSpots.DisableAutoRepaint(False)
+  end
+end;
+
 procedure TTelThread.Execute;
+const
+  SPOT_BATCH = 25;
 var
   LocalSpots : TStringList;
   LocalChats : TStringList;
@@ -1639,13 +1663,22 @@ begin
         if dmData.DebugLevel>=2 then Writeln('TelThread.Execute - leave critical section ');
       end;
 
+      // ShowSpot (DXCC/log lookups, debug logging) must run on the main
+      // thread - it is not safe to call directly from this thread, so the
+      // whole per-spot handling goes through Synchronize via ProcessSpot,
+      // in slices of SPOT_BATCH spots (one repaint per slice, the UI stays responsive)
       for i:=0 to LocalSpots.Count-1 do
+        LocalSpots[i] := dmUtils.MyTrim(LocalSpots[i]);
+      BatchSpots := LocalSpots;
+      i := 0;
+      while i < LocalSpots.Count do
       begin
-        // ShowSpot (DXCC/log lookups, debug logging) must run on the main
-        // thread - it is not safe to call directly from this thread, so the
-        // whole per-spot handling goes through Synchronize via ProcessSpot
-        CurSpot := dmUtils.MyTrim(LocalSpots[i]);
-        Synchronize(@ProcessSpot)
+        BatchFrom := i;
+        BatchTo   := i + SPOT_BATCH - 1;
+        if BatchTo > LocalSpots.Count - 1 then
+          BatchTo := LocalSpots.Count - 1;
+        Synchronize(@ProcessSpotBatch);
+        i := BatchTo + 1
       end;
       LocalSpots.Clear;
 

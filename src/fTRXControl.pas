@@ -191,6 +191,7 @@ type
     currMin      :String; //for timing rig command: set_clock
 
     procedure ClearBandButtonsColor;
+    procedure SetBandButtonsColor(const b : String);
     procedure ClearModeButtonsColor;
     procedure UpdateModeButtons(mode : String);
     procedure UpdatePollStatus;   // NewQSOステータスラインにTRX Controlポーリング状態(●/▲/×)を反映
@@ -792,31 +793,7 @@ begin
   if BandChanged then
   begin
     fLastBandCache := b;
-    ClearBandButtonsColor;
-    if b = btn160MBand then
-      btn160m.Font.Color := clRed
-    else if b = btn80MBand then
-      btn80m.Font.Color := clRed
-    else if b = btn40MBand then
-      btn40m.Font.Color := clRed
-    else if b = btn30MBand then
-      btn30m.Font.Color := clRed
-    else if b = btn20MBand then
-      btn20m.Font.Color := clRed
-    else if b = btn17MBand then
-      btn17m.Font.Color := clRed
-    else if b = btn15MBand then
-      btn15m.Font.Color := clRed
-    else if b = btn12MBand then
-      btn12m.Font.Color := clRed
-    else if b = btn10MBand then
-      btn10m.Font.Color := clRed
-    else if b = btn6MBand then
-      btn6m.Font.Color := clRed
-    else if b = btn2MBand then
-      btn2m.Font.Color := clRed
-    else if b = btn70CMBand then
-      btn70cm.Font.Color := clRed;
+    SetBandButtonsColor(b);
   end;
 
   // 【最適化】周波数、モード、バンドのいずれかが変化した時のみ外部マップと同期
@@ -2057,6 +2034,60 @@ begin
   btn70cm.Font.Color := COLOR_WINDOWTEXT;
 
 end;
+
+//band of the rig (SynTRX): the first button of band b red, all others normal. Each button gets its final
+//colour once, so the button the user just clicked (already red) is not switched off and on again.
+procedure TfrmTRXControl.SetBandButtonsColor(const b : String);
+var
+  sel : TButton = nil;
+
+  procedure SetBandColor(btn : TButton);
+  begin
+    if btn = sel then
+      btn.Font.Color := clRed
+    else
+      btn.Font.Color := COLOR_WINDOWTEXT
+  end;
+
+begin
+  if b = btn160MBand then
+    sel := btn160m
+  else if b = btn80MBand then
+    sel := btn80m
+  else if b = btn40MBand then
+    sel := btn40m
+  else if b = btn30MBand then
+    sel := btn30m
+  else if b = btn20MBand then
+    sel := btn20m
+  else if b = btn17MBand then
+    sel := btn17m
+  else if b = btn15MBand then
+    sel := btn15m
+  else if b = btn12MBand then
+    sel := btn12m
+  else if b = btn10MBand then
+    sel := btn10m
+  else if b = btn6MBand then
+    sel := btn6m
+  else if b = btn2MBand then
+    sel := btn2m
+  else if b = btn70CMBand then
+    sel := btn70cm;
+  SetBandColor(btn160m);
+  SetBandColor(btn80m);
+  SetBandColor(btn40m);
+  SetBandColor(btn30m);
+  SetBandColor(btn20m);
+  SetBandColor(btn17m);
+  SetBandColor(btn15m);
+  SetBandColor(btn12m);
+  SetBandColor(btn10m);
+  SetBandColor(btn6m);
+  SetBandColor(btn2m);
+  SetBandColor(btn70cm)
+end;
+
 procedure TfrmTRXControl.ClearModeButtonsColor;
 begin
   btnCW.Font.Color := COLOR_WINDOWTEXT;
@@ -2094,25 +2125,34 @@ end;
 procedure TfrmTRXControl.UpdateModeButtons(mode : String);
 var
   usermode :String;
-begin
-  ClearModeButtonsColor;
+  sel : TButton = nil;
 
+  //each button gets its final colour once: clearing all and then setting the red one changed the font
+  //of the active button twice (each change re-applies the font to the Qt widget and repaints it)
+  procedure SetModeColor(btn : TButton);
+  begin
+    if btn = sel then
+      btn.Font.Color := clRed
+    else
+      btn.Font.Color := COLOR_WINDOWTEXT
+  end;
+
+begin
   usermode:=cqrini.ReadString('Band'+RigInUse, 'Datacmd', 'RTTY');
 
-  btnCW.Font.Color    := COLOR_WINDOWTEXT;
-  btnSSB.Font.Color   := COLOR_WINDOWTEXT;
-  btnDATA.Font.Color  := COLOR_WINDOWTEXT;
-  btnAM.Font.Color    := COLOR_WINDOWTEXT;
-  btnFM.Font.Color    := COLOR_WINDOWTEXT;
-
-  if mode = usermode then btnDATA.Font.Color := clRed
+  if mode = usermode then sel := btnDATA
      else
        case mode of
-        'CW' : btnCW.Font.Color := clRed;
-        'SSB' : btnSSB.Font.Color := clRed;
-        'AM' : btnAM.Font.Color := clRed;
-        'FM' : btnFM.Font.Color := clRed;
+        'CW' : sel := btnCW;
+        'SSB' : sel := btnSSB;
+        'AM' : sel := btnAM;
+        'FM' : sel := btnFM;
        end;
+  SetModeColor(btnCW);
+  SetModeColor(btnSSB);
+  SetModeColor(btnDATA);
+  SetModeColor(btnAM);
+  SetModeColor(btnFM);
    //update vfobuttons if vfo is known by radio.vfostr
   if Assigned(radio) then
   begin
@@ -2330,9 +2370,13 @@ Begin
                 pnlPwrBar.Visible:=false;
                 if pos('.',tmp)>0 then
                    tmp:=copy(tmp,1,pos('.',tmp)+1);
-                lblTXPwr.Caption:=tmp+'W';
-                lblTXPwr.Font.Height:=14;
-                lblTXPwr.Repaint;
+                //runs every poll while transmitting: the forced synchronous Repaint only when the text/font changed
+                if (lblTXPwr.Caption <> tmp+'W') or (lblTXPwr.Font.Height <> 14) then
+                begin
+                  lblTXPwr.Caption:=tmp+'W';
+                  lblTXPwr.Font.Height:=14;
+                  lblTXPwr.Repaint;
+                end;
                end;
             end;
           end;

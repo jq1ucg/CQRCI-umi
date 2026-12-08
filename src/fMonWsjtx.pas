@@ -314,7 +314,8 @@ procedure TfrmMonWsjtx.AddColorStr(s: string; const col: TColor = clBlack; c:int
 var
   i: integer;
 begin
-  sgMonitor.Height:=250;
+  //no sgMonitor.Height:=250 here: the grid is alClient, the write resized it and the parent re-aligned it back
+  //(two relayouts + a full grid repaint per printed cell of every decode)
 
   for i := 1 to length(s) do
   begin
@@ -373,8 +374,14 @@ procedure TfrmMonWsjtx.clearSgMonitor;
 var
   l: integer;
 begin
-  for l:= sgMonitor.rowcount - 1 downto 0 do
-    sgMonitor.DeleteRow(l);
+  //one size update + invalidate for all deleted rows instead of one per row
+  sgMonitor.BeginUpdate;
+  try
+    for l:= sgMonitor.rowcount - 1 downto 0 do
+      sgMonitor.DeleteRow(l);
+  finally
+    sgMonitor.EndUpdate
+  end;
   SetsgMonitorColumnHW;
   setDefaultColorSgMonitorAttributes;
   if LocalDbg then
@@ -2645,7 +2652,8 @@ begin
                   sgMonitorAttributes[i,j].isBold:=false;
        end;
   end;
-  sgMonitor.Repaint;
+  //Invalidate, not Repaint: one paint at the next event loop pass instead of a synchronous full repaint per decode
+  sgMonitor.Invalidate;
 end;
 Procedure TfrmMonWsjtx.DxccStatus(adif:word;CB,Cm:String;var R:String);    //used in map mode
 var

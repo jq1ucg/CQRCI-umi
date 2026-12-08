@@ -12,6 +12,14 @@
     <strong>Cqrlog_Improved</strong><br>
     What is new:
     <ul style="list-style: square;text-align:left; color: green;" >
+    <li>(143)2o</li><ul>
+    <li>Qt6 repaint reduction (a profile showed 45 % of the CPU time in Qt's paintAndFlush). Note: LCL setters already ignore equal values, so the work targets forced repaints and needless redraws:
+      Gray line: the map is re-plotted / repainted only when the target, the settings or the drawn lines and dots changed (it was redrawn on every key-up in the New QSO call field and every second by the RBN timer); the night shading of the map bitmap is no longer recomputed on every paint of a window wider than the map image.
+      DX cluster / band map / color lists: added lines are painted once per event-loop pass (Invalidate instead of Refresh), lines below the visible area and unchanged band map rows do not repaint, telnet spots arrive in slices of 25 per main-thread call.
+      New QSO: country memo, country label and status bar repaint only on a change; the date field is no longer cleared and refilled every 2 s.
+      TRX / rotor / RBN monitor: no forced repaint of an unchanged TX power label or rotor panel per poll, band / mode buttons change color once, the RBN grid is not repainted for chunks that added no spot.
+      QSO list: the attachment / QSL image / profile check runs only when the current QSO (or what is shown about it) changed, not after every painted cell or key-up (moving across columns of one QSO: 153 -&gt; 6 file checks, 51 -&gt; 2 profile queries); the profile is read once instead of twice. Contest: the status memo and the common status grid are rewritten only when their content changed. WSJT-X monitor: no grid resize per printed cell, row deletion batched.</li>
+    </ul>
     <li>(143)2n</li><ul>
     <li>Contest definition editor V0.3.3: all buttons (Open contests folder / Open files / New / template / Import UDC / Save / the Definition, ADIF bulk test, Single test and Self test tabs / Help) are in ONE header row like the layout editor; Help opens as a pop-up (dialog) instead of a tab.</li>
     </ul>

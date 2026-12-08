@@ -207,6 +207,8 @@ type
 
     FGridDirty                : Boolean;   // SyncGridRows has work waiting for tmrGridSync
     FLastGridSync             : QWord;     // GetTickCount64 of the last DoSyncGridRows
+    FRowGen                   : QWord;     // bumped whenever FRows gets or loses a row
+    FSeenRowGen               : QWord;     // FRowGen when SyncGridRows last scheduled a grid update
     tmrGridSync               : TTimer;    // single shot, 100 ms: coalesces the grid repaints at high spot rates
 
     FSpotRatePopup            : TForm; // 20260803-nakajimak: Spot rateラベルのクリックで開閉するポップアップ
@@ -356,20 +358,30 @@ end;
 procedure TfrmRbnMonitor.FitStatusPanels;
 var
   w : Integer;
+  panelChanged : Boolean = False;
 begin
   if sbRbn.Panels.Count < 3 then exit;
   //C_QT_PANEL_GAP: Qt puts spacing between the panels and the size grip at the right end, so the real panels end
   //about 30 px further right than the plain sum (measured: the clipped text ran 31 px under "Fail:")
   w := Max(40, sbRbn.Width - sbRbn.Panels[0].Width - sbRbn.Panels[2].Width - 40);
   if sbRbn.Panels[1].Width <> w then
+  begin
     sbRbn.Panels[1].Width := w;
+    panelChanged := True
+  end;
   if sbRbn.Panels[1].Text <> FPanel1Full then
+  begin
     sbRbn.Panels[1].Text := FPanel1Full;
+    panelChanged := True
+  end;
   if (FPanel1Full <> '') and (sbRbn.Canvas.TextWidth(FPanel1Full) > w - 8) then
     sbRbn.Hint := FPanel1Full
   else
     sbRbn.Hint := '';
-  sbRbn.Invalidate
+  //the owner drawn panel needs a repaint only when its width or text changed (the server repeats the same
+  //"Spot rate" line, and a resize repaints the status bar by itself)
+  if panelChanged then
+    sbRbn.Invalidate
 end;
 
 procedure TfrmRbnMonitor.sbRbnDrawPanelClip(StatusBar : TStatusBar; Panel : TStatusPanel; const Rect : TRect);
@@ -606,7 +618,8 @@ begin
     Spotter := ASpotter; Time := ATime; Freq := AFreq; Dx := ADx;
     Mode := AMode; Stren := AStren; Qsl := AQsl; Dxcc := ADxcc
   end;
-  inc(FRowCount)
+  inc(FRowCount);
+  inc(FRowGen)
 end;
 
 procedure TfrmRbnMonitor.DropOldestRows(N : Integer);
@@ -615,6 +628,8 @@ var
 begin
   if N > FRowCount then
     N := FRowCount;
+  if N > 0 then
+    inc(FRowGen);
   for k := 1 to N do
   begin
     FRows[FRowHead] := Default(TRbnRow);       // let go of the strings
@@ -660,6 +675,12 @@ procedure TfrmRbnMonitor.SyncGridRows;
 begin
   //at most one RowCount/Row/repaint per 100 ms: a repaint per received chunk was 80 % of the CPU at 100 spots/s.
   //The rows themselves (FRows) are always current, RbnCell answers '' outside of FRowCount.
+  //called after every received chunk, also when no spot reached the grid (dupes, filtered, server lines):
+  //no new/dropped row and nothing to scroll -> no full grid repaint
+  if (FRowGen = FSeenRowGen) and (not FGridDirty) and (sgRbn.RowCount = FRowCount + 1) and
+     (NoScroll or (sgRbn.RowCount <= sgRbn.FixedRows) or (sgRbn.Row = sgRbn.RowCount - 1)) then
+    exit;
+  FSeenRowGen := FRowGen;
   FGridDirty := True;
   if GetTickCount64 - FLastGridSync >= 100 then
     DoSyncGridRows

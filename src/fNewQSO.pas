@@ -688,6 +688,7 @@ type
     fClHighDirtySince : TDateTime;
     fClHighLastStart  : TDateTime;
     fClHighPending    : Integer;    //not yet uploaded Club Log changes (shown in the status bar)
+    fSbClDrawn        : String;     //panel 3 text + frame colour last invalidated (RefreshClubLogLiveMenu)
     fHoldBefore       : Boolean;    //HoldUploadsForReset: fUploadHold before (another hold stays in force)
     fCycleBefore      : Boolean;    //HoldUploadsForReset: an upload cycle or run was going on
     fUploadHold       : Boolean;    //exit / log switch / ADIF import question: no new upload run may start
@@ -1263,11 +1264,15 @@ end;
 
 Procedure TfrmNewQSO.ShowCountryInfo;
 var
-  index : Integer;
+  index    : Integer;
+  OldInfo  : String;
+  OldColor : TColor;
 begin
   if (edtCall.Text = '') then
     exit;
   index := 0;
+  OldInfo  := lblCountryInfo.Caption;
+  OldColor := lblCountryInfo.Font.Color;
   lblCountryInfo.Caption := dmDXCC.DXCCInfo(adif, cmbFreq.Text, cmbMode.Text,index);
   if pos('UNKN',Uppercase(lblCountryInfo.Caption))>0 then lblCountryInfo.Font.Color:=clRed;
   if pos('CONF',Uppercase(lblCountryInfo.Caption))>0 then lblCountryInfo.Font.Color:=clGreen;
@@ -1277,7 +1282,9 @@ begin
   lblCountryInfo.Font.Color:=cqrini.ReadInteger('DXCluster','NewBand',0);
   if pos('NEW M',Uppercase(lblCountryInfo.Caption))>0 then
   lblCountryInfo.Font.Color:=cqrini.ReadInteger('DXCluster','NewMode',0);
-  lblCountryInfo.Refresh;
+  //forced synchronous repaint only when the label really changed (callers run this twice in a row)
+  if (lblCountryInfo.Caption <> OldInfo) or (lblCountryInfo.Font.Color <> OldColor) then
+    lblCountryInfo.Refresh;
 end;
 
 procedure TfrmNewQSO.ShowDXCCInfo(ref_adif : Word = 0);
@@ -1288,6 +1295,7 @@ var
   sDate : String = '';
   Delta : Currency;
   sDelta : String;
+  NewLines : TStringList;
 begin
   cont    := '';
   country := '';
@@ -1329,12 +1337,25 @@ begin
   dmUtils.DateInRightFormat(date,sDelta,sDate);
   lblHisTime.Caption := sDate + '  ' + TimeToStr(Date) + '     ';
   lblGreeting.Caption := dmUtils.GetGreetings(lblHisTime.Caption);
-  mCountry.Clear;
-  mCountry.Lines.Add(country);
-  if QSLcfm<>'' then mCountry.Lines.Add(QSLcfm);
-  if eQSLcfm<>'' then mCountry.Lines.Add(eQSLcfm);
-  if LoTWcfm<>'' then mCountry.Lines.Add(LoTWcfm);
-  mCountry.Repaint;
+  //runs on every key-up in edtCall: Clear + refill + Repaint only when the lines differ
+  NewLines := TStringList.Create;
+  try
+    NewLines.Add(country);
+    if QSLcfm<>'' then NewLines.Add(QSLcfm);
+    if eQSLcfm<>'' then NewLines.Add(eQSLcfm);
+    if LoTWcfm<>'' then NewLines.Add(LoTWcfm);
+    if not mCountry.Lines.Equals(NewLines) then
+    begin
+      mCountry.Clear;
+      mCountry.Lines.Add(country);
+      if QSLcfm<>'' then mCountry.Lines.Add(QSLcfm);
+      if eQSLcfm<>'' then mCountry.Lines.Add(eQSLcfm);
+      if LoTWcfm<>'' then mCountry.Lines.Add(LoTWcfm);
+      mCountry.Repaint
+    end
+  finally
+    NewLines.Free
+  end;
   if not (fEditQSO or fViewQSO) then
   begin
     lblWAZ.Caption  := WAZ;
@@ -2467,7 +2488,8 @@ begin
     
       if (cqrini.ReadBool('NewQSO', 'UseRigPwr', False) and frmTRXControl.GetRigPower(tmp)) then
          if tryStrToCurr(tmp,p) then  //conversion str->int->str is needed to allow power factor usage
-            edtPWR.Text:=FloatToStrF(p,ffFixed,3,1);
+            if edtPWR.Text <> FloatToStrF(p,ffFixed,3,1) then   //same text: no repaint
+              edtPWR.Text:=FloatToStrF(p,ffFixed,3,1);
 
       if cbOffline.Checked
         and ((mnuRemoteMode.Checked and (cqrini.ReadInteger('fldigi','freq',0) > 0))
@@ -2478,10 +2500,12 @@ begin
       if (frmTRXControl.GetModeFreqNewQSO(mode,freq)) then
       begin
         if( mode <> '') and chkAutoMode.Checked then
-          cmbMode.Text := RigCmd2DataMode(mode);
+          if cmbMode.Text <> RigCmd2DataMode(mode) then   //polled every 500 ms: write only a change
+            cmbMode.Text := RigCmd2DataMode(mode);
         if (freq <> empty_freq) then
         begin
-          cmbFreq.Text := freq;
+          if cmbFreq.Text <> freq then
+            cmbFreq.Text := freq;
           if frmTRXControl.GetModeBand(mode,band) then
             Begin
              if (edtCall.Text<>'') and (edtCall.Text+mode+band <> DetailsCMBColorDone) then
@@ -5553,6 +5577,9 @@ begin
 end;
 
 procedure TfrmNewQSO.RefreshClubLogLiveMenu;
+var
+  c   : TColor;
+  sig : String;
 begin
   if (cqrini = nil) or (acClubLogLiveRT = nil) then
     exit;
@@ -5569,7 +5596,19 @@ begin
   else
     sbNewQSO.Panels[3].Text := 'CL LiveStream: OFF';
   ClHighEnsureTimer;
-  sbNewQSO.Invalidate
+  //called after every upload run: repaint the status bar only when what sbNewQSODrawPanel draws changed
+  c := clGray;
+  if acClubLogLiveRT.Checked then
+    c := clGreen;
+  if acClubLogHigh.Checked and (frmLogUploadStatus <> nil) and
+     frmLogUploadStatus.ClHighLastFailed and (fClHighPending > 0) then
+    c := clRed;
+  sig := IntToStr(c) + '|' + sbNewQSO.Panels[3].Text;
+  if sig <> fSbClDrawn then
+  begin
+    fSbClDrawn := sig;
+    sbNewQSO.Invalidate
+  end
 end;
 
 function ClRestReady : Boolean;
@@ -9325,8 +9364,8 @@ begin
   lblHisTime.Refresh;
   lblGreeting.Refresh;
   lblTarSunRise.Refresh;
-  lblTarSunSet.Refresh;
-  lblHisTime.Refresh
+  lblTarSunSet.Refresh
+  //(a second lblHisTime.Refresh here only painted the same label again; runs on every key-up in edtCall)
 end;
 
 procedure TfrmNewQSO.FillDateTimeFields;
@@ -9337,9 +9376,11 @@ var
 begin
   date := dmUtils.GetDateTime(0);
   StartTime := date;
-  edtDate.Clear;
   dmUtils.DateInRightFormat(date,Mask,sDate);
-  edtDate.Text      := sDate;
+  //tmrStart runs this every 2 s: Clear + refill changed the text twice (two repaints) for the same date.
+  //edtDate has no OnChange, so writing only a change ends with the same text.
+  if edtDate.Text <> sDate then
+    edtDate.Text    := sDate;
   edtStartTime.Text := FormatDateTime('hh:mm',date);
   edtEndTime.Text   := FormatDateTime('hh:mm',date)
 end;

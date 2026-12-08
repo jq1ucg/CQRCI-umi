@@ -205,6 +205,8 @@ type
     FRunLast60, FSpLast60 : Integer;   // RUN / S&P QSOs of the last hour (from Rates)
     FStatKey : String;     // contest name + data generation of the last full status run
     FStatTick: QWord;      // GetTickCount64 of the last full status run
+    FStatusBuf: TStringList;   // status memo text being built by the Status procedures
+    FStatusShown: String;      // FStatusBuf.Text last put into mStatus (#0: nothing yet)
     { private declarations }
       btnRules : TButton;   // opens the contest definitions dialog
       btnALLJAMult : TButton; // 【新機能】マルチ表別ウィンドウ用トグルボタン(動的生成、.lfmは無変更)
@@ -261,9 +263,11 @@ type
     procedure CQstart(start:boolean);
     procedure ResetCQButton;
     procedure ChangeStatusPop(Sender: TObject);
+    procedure FlushStatusLines;
   public
     { public declarations }
     ContestReady: Boolean;
+    destructor Destroy; override;
     procedure ChkSerialNrUpd(IncNr: boolean);
     procedure AdvanceSerialAfterNewQSOSave;   //New QSO saved another call with this window's serial: next number
     procedure InvalidateRunSp;     // the RUN/S&P of a QSO was edited: ask the total again
@@ -1107,7 +1111,8 @@ begin
     if (cmbContestName.Text='') then
        begin
          UseStatus:=-1; //no Contest name, noStatus
-         mStatus.Clear;
+         FStatusBuf.Clear;
+         FlushStatusLines;
          sgStatus.Visible:=False;
          gbStatus.Visible:=False;
          if chkSetFilter.Checked then
@@ -1391,7 +1396,11 @@ begin
      for f:=10 to 20 do
       sgStatus.Columns.Items[f-9].Visible:=popCommonStatus.Items[f].Checked;
      tmrScore.Enabled:=True;
-     CommonStatus;
+     try
+       CommonStatus;
+     finally
+       FlushStatusLines
+     end;
 end;
 
 procedure TfrmContest.edtRSTrEnter(Sender: TObject); //launch memory key F2 when RSTr,NRr or MSGr is entered
@@ -1574,12 +1583,20 @@ begin
    end;
 end;
 
+destructor TfrmContest.Destroy;
+begin
+  inherited Destroy;
+  FreeAndNil(FStatusBuf)
+end;
+
 procedure TfrmContest.FormCreate(Sender: TObject);
 begin
   ContestReady:=False;
   WasContestName:='';
   WasContestNameChange:='';
   frmContest.KeyPreview := True;
+  FStatusBuf := TStringList.Create;
+  FStatusShown := #0;
   dmUtils.InsertContests(cmbContestName);
   sgStatus.Cells[0,0]:='Settings';
   sgStatus.Cells[0,1]:='QSOs';
@@ -2446,7 +2463,7 @@ var
    bands         : array [1..2] of string=('80M','40M');
 Begin
    sgStatus.Visible:=False;
-   mStatus.Clear;
+   FStatusBuf.Clear;
     for band:=2 downto 1 do
       begin
        QSOc[band]:=0;
@@ -2527,13 +2544,13 @@ Begin
            dmData.CQ.Close();
            dmData.trCQ.Rollback;
 
-           mStatus.Lines.Add(bands[band]+' CW:    '+Mlist[band]+'   '+IntToStr(MULc[band])+
+           FStatusBuf.Add(bands[band]+' CW:    '+Mlist[band]+'   '+IntToStr(MULc[band])+
            '   QSOs:' + IntToStr(QSOc[band])+'   DUPEs:' + IntToStr(DUPEc[band]));
           end;
       end;
-    mStatus.Lines.Add('-----------------------------------------------------------------------------------------');
-    mStatus.Lines.Add(' Total    QSOs: ' + IntToStr(QSOc[1]+QSOc[2])+'   DUPEs: '+ IntToStr( DUPEc[1]+DUPEc[2]) );
-    mStatus.Lines.Add(' Total    Pts:  ' + IntToStr(QSOc[1]+QSOc[2]-(DUPEc[1]+DUPEc[2]))+'   Multipliers: '+IntToStr(MULc[1]+MULc[2])+
+    FStatusBuf.Add('-----------------------------------------------------------------------------------------');
+    FStatusBuf.Add(' Total    QSOs: ' + IntToStr(QSOc[1]+QSOc[2])+'   DUPEs: '+ IntToStr( DUPEc[1]+DUPEc[2]) );
+    FStatusBuf.Add(' Total    Pts:  ' + IntToStr(QSOc[1]+QSOc[2]-(DUPEc[1]+DUPEc[2]))+'   Multipliers: '+IntToStr(MULc[1]+MULc[2])+
                       '   Score: '+ IntToStr(  (QSOc[1]+QSOc[2]-DUPEc[1]-DUPEc[2]) * (MULc[1]+MULc[2])  ) );
 
     AllQsos:= QSOc[1]+QSOc[2];
@@ -2569,7 +2586,7 @@ Begin
     Points:=0;
     LocPoints:=0;
     LocList:='';
-    mStatus.Clear;
+    FStatusBuf.Clear;
 
     //QSO count  (28MHz and up)
     //--------------------------------------------------------------
@@ -2665,15 +2682,15 @@ Begin
      dmData.CQ.Close;
      dmData.trCQ.Rollback;
 
-     mStatus.Lines.Add('QSO count: '+IntToStr(QSOs));
-     mStatus.Lines.Add('DUPE count: '+IntToStr(Dupes));
-     mStatus.Lines.Add('QSO points: '+IntToStr(Points));
-     mStatus.Lines.Add('-----------------------------------------------------------');
-     mStatus.Lines.Add('Locator count: '+IntToStr(LOCs));
-     mStatus.Lines.Add('Locator points: '+IntToStr(LocPoints));
-     mStatus.Lines.Add('Locator list: '+LocList);
-     mStatus.Lines.Add('-----------------------------------------------------------');
-     mStatus.Lines.Add('Total points: '+ IntToStr(Points+LocPoints)+'          Max QRB: '+IntToStr(MaxQRB));
+     FStatusBuf.Add('QSO count: '+IntToStr(QSOs));
+     FStatusBuf.Add('DUPE count: '+IntToStr(Dupes));
+     FStatusBuf.Add('QSO points: '+IntToStr(Points));
+     FStatusBuf.Add('-----------------------------------------------------------');
+     FStatusBuf.Add('Locator count: '+IntToStr(LOCs));
+     FStatusBuf.Add('Locator points: '+IntToStr(LocPoints));
+     FStatusBuf.Add('Locator list: '+LocList);
+     FStatusBuf.Add('-----------------------------------------------------------');
+     FStatusBuf.Add('Total points: '+ IntToStr(Points+LocPoints)+'          Max QRB: '+IntToStr(MaxQRB));
 
      AllQsos:=Qsos;
      Rates;
@@ -2697,7 +2714,7 @@ var
    bands         : array [1..2] of string=('80M','40M');
 Begin
    sgStatus.Visible:=False;
-   mStatus.Clear;
+   FStatusBuf.Clear;
     for band:=2 downto 1 do
       begin
        QSOc[band]:=0;
@@ -2755,14 +2772,14 @@ Begin
            dmData.CQ.Close();
            dmData.trCQ.Rollback;
          end;
-           mStatus.Lines.Add(bands[band]+':   Loc:'+IntToStr(MULc[band])+
+           FStatusBuf.Add(bands[band]+':   Loc:'+IntToStr(MULc[band])+
            '   QSOs:' + IntToStr(QSOc[band])+'   DUPEs:' + IntToStr(DUPEc[band])+LineEnding+
            Mlist[band]+LineEnding);
       end;
 
-    mStatus.Lines.Add('-----------------------------------------------------------------------------------------');
-    mStatus.Lines.Add(' Total    QSOs: ' + IntToStr(QSOc[1]+QSOc[2])+'   DUPEs: '+ IntToStr( DUPEc[1]+DUPEc[2]) );
-    mStatus.Lines.Add(' Total    Pts:  ' + IntToStr( (QSOc[1]+QSOc[2]-DUPEc[1]-DUPEc[2])*2 )+'   Multipliers: '+IntToStr(MULc[1]+MULc[2])+
+    FStatusBuf.Add('-----------------------------------------------------------------------------------------');
+    FStatusBuf.Add(' Total    QSOs: ' + IntToStr(QSOc[1]+QSOc[2])+'   DUPEs: '+ IntToStr( DUPEc[1]+DUPEc[2]) );
+    FStatusBuf.Add(' Total    Pts:  ' + IntToStr( (QSOc[1]+QSOc[2]-DUPEc[1]-DUPEc[2])*2 )+'   Multipliers: '+IntToStr(MULc[1]+MULc[2])+
                       '   Score: '+ IntToStr(  ((QSOc[1]+QSOc[2]-DUPEc[1]-DUPEc[2])*2) * (MULc[1]+MULc[2])  ) );
 
     AllQsos:= QSOc[1]+QSOc[2];
@@ -2843,6 +2860,9 @@ end;
 // Run the Status procedure of a kind (MWC / NAC / SRAL / common keep their own set-up in cmbContestNameExit)
 procedure TfrmContest.RunContestStatus(AKind: TContestStatusKind);
 begin
+  //the status routines fill FStatusBuf; the memo is rewritten only when the text changed (on Qt every Clear/Add is a
+  //QTextEdit relayout + repaint, Lines.BeginUpdate does nothing there)
+  try
   case AKind of
     cskFieldDay : begin UseStatus := 14; RuleStatusByName end;
     cskAllJa    : begin UseStatus := 4;  RuleStatusByName end;
@@ -2856,6 +2876,22 @@ begin
     cskSRAL     : begin UseStatus := 3;  SRALFt8Status end;
     else begin end   // cskCommon: cmbContestNameExit does the common status
   end;
+  finally
+    FlushStatusLines
+  end;
+end;
+
+// Show FStatusBuf in mStatus when it differs from what was shown last (same Clear + Add sequence as before)
+procedure TfrmContest.FlushStatusLines;
+var
+  i: Integer;
+begin
+  if FStatusBuf.Text = FStatusShown then
+    exit;
+  FStatusShown := FStatusBuf.Text;
+  mStatus.Clear;
+  for i := 0 to FStatusBuf.Count - 1 do
+    mStatus.Lines.Add(FStatusBuf[i]);
 end;
 
 // 【新機能】選択中のコンテスト名に応じてボタンの有効/グレーアウトを切り替える。
@@ -3146,12 +3182,12 @@ begin
   if R <> nil then RuleStatus(R)
   else
   begin
-    mStatus.Lines.BeginUpdate;
+    FStatusBuf.BeginUpdate;
     try
-      mStatus.Clear;
-      mStatus.Lines.Add('No definition file (contests/*.ini) for "' + cmbContestName.Text + '".');
+      FStatusBuf.Clear;
+      FStatusBuf.Add('No definition file (contests/*.ini) for "' + cmbContestName.Text + '".');
     finally
-      mStatus.Lines.EndUpdate;
+      FStatusBuf.EndUpdate;
     end;
   end;
 end;
@@ -3180,18 +3216,18 @@ begin
         dmData.CQ.Close;
       end;
       Res := R.Compute(Rows, dupes);
-      mStatus.Lines.BeginUpdate;
+      FStatusBuf.BeginUpdate;
       try
-        mStatus.Clear;
-        if R.FmtHeader <> '' then mStatus.Lines.Add(R.FmtHeader);
+        FStatusBuf.Clear;
+        if R.FmtHeader <> '' then FStatusBuf.Add(R.FmtHeader);
         for i := 0 to High(Res.Bands) do
           if Res.Bands[i].Qso > 0 then
-            mStatus.Lines.Add(R.FormatBandLine(Res.Bands[i], Res.Bands[i].Codes.Count));
-        if R.FmtSeparator <> '' then mStatus.Lines.Add(R.FmtSeparator);
-        mStatus.Lines.Add(R.FormatTotal(Res, False));
-        if R.FmtTotal2 <> '' then mStatus.Lines.Add(R.FormatTotal(Res, True));
+            FStatusBuf.Add(R.FormatBandLine(Res.Bands[i], Res.Bands[i].Codes.Count));
+        if R.FmtSeparator <> '' then FStatusBuf.Add(R.FmtSeparator);
+        FStatusBuf.Add(R.FormatTotal(Res, False));
+        if R.FmtTotal2 <> '' then FStatusBuf.Add(R.FormatTotal(Res, True));
       finally
-        mStatus.Lines.EndUpdate;
+        FStatusBuf.EndUpdate;
       end;
       dmData.trCQ.Commit;
       //RUN/S&P and rate labels; the transaction is ended above
@@ -3201,7 +3237,7 @@ begin
       on E: Exception do
       begin
         if dmData.trCQ.Active then dmData.trCQ.Rollback;
-        mStatus.Lines.Add('Error: ' + E.Message);
+        FStatusBuf.Add('Error: ' + E.Message);
       end;
     end;
   finally
@@ -3237,10 +3273,10 @@ begin
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
   
   try
-    mStatus.Lines.BeginUpdate;
+    FStatusBuf.BeginUpdate;
     try
-      mStatus.Clear;
-      mStatus.Lines.Add('--- 静岡コンテスト集計 (Sorted & Upper) ---');
+      FStatusBuf.Clear;
+      FStatusBuf.Add('--- 静岡コンテスト集計 (Sorted & Upper) ---');
       TotalQSO := 0; TotalMUL := 0;
 
       Rows := LoadBandSrx(cName, C_STATUS_BANDS);
@@ -3257,16 +3293,16 @@ begin
         if qCount > 0 then begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + SL.Count;
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi [%s]',
+          FStatusBuf.Add(Format('%-6s: %3d QSO / %2d Multi [%s]',
             [bandLabels[i], qCount, SL.Count, SL.CommaText]));
         end;
       end;
 
-      mStatus.Lines.Add('---------------------------------------------');
-      mStatus.Lines.Add(Format('合 計: %d QSO x %d Multi = %d 点', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
+      FStatusBuf.Add('---------------------------------------------');
+      FStatusBuf.Add(Format('合 計: %d QSO x %d Multi = %d 点', [TotalQSO, TotalMUL, TotalQSO * TotalMUL]));
         
     finally
-      mStatus.Lines.EndUpdate;
+      FStatusBuf.EndUpdate;
       SL.Free;
     end;
     dmData.trCQ.Commit;
@@ -3276,7 +3312,7 @@ begin
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      mStatus.Lines.Add('Error: ' + E.Message);
+      FStatusBuf.Add('Error: ' + E.Message);
     end;
   end;
 end;
@@ -3301,9 +3337,9 @@ begin
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
   
   try
-    mStatus.Lines.BeginUpdate;
-    mStatus.Clear;
-    mStatus.Lines.Add('--- おいでませ山口コンテスト集計 ---');
+    FStatusBuf.BeginUpdate;
+    FStatusBuf.Clear;
+    FStatusBuf.Add('--- おいでませ山口コンテスト集計 ---');
     TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
     Rows := LoadBandSrx(cName, C_STATUS_BANDS);
@@ -3321,14 +3357,14 @@ begin
       mCount := SL.Count;
       if qCount > 0 then begin
         TotalQSO += qCount; TotalMUL += mCount; TotalPoints += bPoints;
-        mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]', [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
+        FStatusBuf.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]', [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
       end;
     end;
-    mStatus.Lines.Add('---------------------------------------------');
-    mStatus.Lines.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
-    mStatus.Lines.Add(Format('(総QSO: %d)', [TotalQSO]));
+    FStatusBuf.Add('---------------------------------------------');
+    FStatusBuf.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
+    FStatusBuf.Add(Format('(総QSO: %d)', [TotalQSO]));
   finally
-    mStatus.Lines.EndUpdate;
+    FStatusBuf.EndUpdate;
     SL.Free;
     dmData.trCQ.Commit;
   end;
@@ -3358,10 +3394,10 @@ begin
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
   
   try
-    mStatus.Lines.BeginUpdate;
+    FStatusBuf.BeginUpdate;
     try
-      mStatus.Clear;
-      mStatus.Lines.Add('--- オール三重コンテスト集計 (1.8M準拠版) ---');
+      FStatusBuf.Clear;
+      FStatusBuf.Add('--- オール三重コンテスト集計 (1.8M準拠版) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
 
       Rows := LoadBandSrx(cName, C_STATUS_BANDS);
@@ -3396,17 +3432,17 @@ begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + mCount;
           TotalPoints := TotalPoints + bPoints;
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]',
+          FStatusBuf.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]',
             [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
         end;
       end;
 
-      mStatus.Lines.Add('---------------------------------------------');
-      mStatus.Lines.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
-      mStatus.Lines.Add(Format('(総QSO: %d)', [TotalQSO]));
+      FStatusBuf.Add('---------------------------------------------');
+      FStatusBuf.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
+      FStatusBuf.Add(Format('(総QSO: %d)', [TotalQSO]));
         
     finally
-      mStatus.Lines.EndUpdate;
+      FStatusBuf.EndUpdate;
       SL.Free;
     end;
     dmData.trCQ.Commit;
@@ -3416,7 +3452,7 @@ begin
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      mStatus.Lines.Add('Error: ' + E.Message);
+      FStatusBuf.Add('Error: ' + E.Message);
     end;
   end;
 end;
@@ -3449,10 +3485,10 @@ begin
   if not dmData.trCQ.Active then dmData.trCQ.StartTransaction;
 
   try
-    mStatus.Lines.BeginUpdate;
+    FStatusBuf.BeginUpdate;
     try
-      mStatus.Clear;
-      mStatus.Lines.Add('--- QRP SPRINT 集計 (P:2pt, Q:5pt) ---');
+      FStatusBuf.Clear;
+      FStatusBuf.Add('--- QRP SPRINT 集計 (P:2pt, Q:5pt) ---');
       TotalQSO := 0; TotalMUL := 0; TotalPoints := 0;
       Rows := LoadBandSrx(cName, C_STATUS_BANDS);
       for i := Low(bands) to High(bands) do
@@ -3488,17 +3524,17 @@ begin
           TotalQSO := TotalQSO + qCount;
           TotalMUL := TotalMUL + mCount;
           TotalPoints := TotalPoints + bPoints;
-          mStatus.Lines.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]',
+          FStatusBuf.Add(Format('%-6s: %3d QSO / %2d Multi / %3d Pts [%s]',
             [bandLabels[i], qCount, mCount, bPoints, SL.CommaText]));
         end;
       end;
 
-      mStatus.Lines.Add('---------------------------------------------');
-      mStatus.Lines.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
-      mStatus.Lines.Add(Format('(総QSO: %d)', [TotalQSO]));
+      FStatusBuf.Add('---------------------------------------------');
+      FStatusBuf.Add(Format('合 計: %d 点 x %d Multi = %d 点', [TotalPoints, TotalMUL, TotalPoints * TotalMUL]));
+      FStatusBuf.Add(Format('(総QSO: %d)', [TotalQSO]));
 
     finally
-      mStatus.Lines.EndUpdate;
+      FStatusBuf.EndUpdate;
       SL.Free;
     end;
     dmData.trCQ.Commit;
@@ -3508,7 +3544,7 @@ begin
   except
     on E: Exception do begin
       if dmData.trCQ.Active then dmData.trCQ.Rollback;
-      mStatus.Lines.Add('Error: ' + E.Message);
+      FStatusBuf.Add('Error: ' + E.Message);
     end;
   end;
 end;
@@ -3533,6 +3569,18 @@ var
   PerBand         : array[0..10] of array[0..6] of string;
   BandNames       : array[0..10] of string;
   k               : integer;
+  G               : array of array of string;   //the grid as it is to be shown: written to sgStatus only where it differs
+
+  //sgStatus.Clean + Cells[] invalidated (Clean: repainted) the whole grid every run even when no number changed
+  procedure ApplyGrid;
+  var
+    c, r: integer;
+  begin
+    for c := 0 to High(G) do
+      for r := 0 to High(G[c]) do
+        if sgStatus.Cells[c,r] <> G[c][r] then
+          sgStatus.Cells[c,r] := G[c][r];
+  end;
 
   function AggExprs: string;
   begin
@@ -3551,10 +3599,10 @@ var
   var
     i: integer;
   begin
-    sgStatus.Cells[1,Row] := Tot[AggIdx];
+    G[1][Row] := Tot[AggIdx];
     for i := 0 to 10 do
       if popCommonStatus.Items[i+10].Checked then
-        sgStatus.Cells[i+2,Row] := PerBand[i][AggIdx];
+        G[i+2][Row] := PerBand[i][AggIdx];
   end;
 
   // country prefixes of the DX (cont <> own) and own continent (cont = own) lists: one statement
@@ -3597,8 +3645,15 @@ Begin
     DXList:='';
     MyCountList:='';
     sgStatus.Visible:=True;
-    mStatus.Clear;
-    sgStatus.Clean([gzNormal]);
+    FStatusBuf.Clear;
+    //same result as sgStatus.Clean([gzNormal]): the normal (non fixed) cells start empty
+    SetLength(G, sgStatus.ColCount, sgStatus.RowCount);
+    for f := 0 to sgStatus.ColCount - 1 do
+      for k := 0 to sgStatus.RowCount - 1 do
+        if (f >= sgStatus.FixedCols) and (k >= sgStatus.FixedRows) then
+          G[f][k] := ''
+        else
+          G[f][k] := sgStatus.Cells[f,k];
     cName := QuotedSqlStr(cmbContestName.Text);
     mc    := QuotedStr(mycont);
     for f := 0 to 10 do
@@ -3671,7 +3726,7 @@ Begin
           PutMetric(4, aDXC);
         if popCommonStatus.Items[5].Checked then
         begin
-          sgStatus.Cells[0,5] := mycont+'Ctrys';
+          G[0][5] := mycont+'Ctrys';
           PutMetric(5, aMYC);
         end;
         if popCommonStatus.Items[7].Checked then
@@ -3683,16 +3738,16 @@ Begin
 
       //list of DX country prefixes
       if popCommonStatus.Items[4].Checked then
-        mStatus.Lines.Add('DX Country list : '+DXList);
+        FStatusBuf.Add('DX Country list : '+DXList);
 
       //list of own continent country prefixes
       if popCommonStatus.Items[6].Checked then
-        mStatus.Lines.Add(mycont+' Country list : '+MyCountList);
+        FStatusBuf.Add(mycont+' Country list : '+MyCountList);
 
       //list of different srx_strings (msg multipliers) of every band: one statement
       if popCommonStatus.Items[8].Checked then
       begin
-        mStatus.Lines.Add('Msg multipliers list:');
+        FStatusBuf.Add('Msg multipliers list:');
         aggSql := '';
         for f := 0 to 10 do
         begin
@@ -3718,10 +3773,11 @@ Begin
             dmData.CQ.Next;
           end;
           if SRXSList<>'' then
-            mStatus.Lines.Add('-'+BandNames[b]+'='+copy(SRXSList,1,length(SRXSList)-1));
+            FStatusBuf.Add('-'+BandNames[b]+'='+copy(SRXSList,1,length(SRXSList)-1));
         end;
       end;
     finally
+      ApplyGrid;
       dmData.CQ.Close;
       { Every other Status procedure ends its refresh cycle with Commit, not Rollback (see the note in the older
         version: a Rollback tick after tick can leave the connection on a stale snapshot). }

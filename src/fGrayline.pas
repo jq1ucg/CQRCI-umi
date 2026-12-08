@@ -82,6 +82,8 @@ type
     watchFor : String;
     LocalDbg : boolean;
     GC_lock  : boolean;
+    FRbnSig  : String;      //what SynRBN last drew (own band + spot dots): equal again -> no repaint of the map
+    FKresliKey : String;    //inputs + map state (ob^.chg) after the last kresli: equal again -> nothing to redraw
 
     procedure lConnect(aSocket: TLSocket);
     procedure lDisconnect(aSocket: TLSocket);
@@ -545,17 +547,18 @@ begin
       RemoveOldSpots(delAfter);
      end;
     
-  sbGrayLine.SimpleText := rbn_status;
+  if sbGrayLine.SimpleText <> rbn_status then
+    sbGrayLine.SimpleText := rbn_status;
   //"Disconnect" also while a reconnect is pending: it is the way to cancel it
   if (rbn_status='Connected') or FReconn.Wanted then
    Begin
-    acConnect.Caption := 'Disconnect';
-    pumLinkToRBNMonitor.Enabled:=false;
+    if acConnect.Caption <> 'Disconnect' then acConnect.Caption := 'Disconnect';
+    if pumLinkToRBNMonitor.Enabled then pumLinkToRBNMonitor.Enabled:=false;
    end
   else
    Begin
-     acConnect.Caption := 'Connect to RBN';
-     pumLinkToRBNMonitor.Enabled:=True;
+    if acConnect.Caption <> 'Connect to RBN' then acConnect.Caption := 'Connect to RBN';
+    if not pumLinkToRBNMonitor.Enabled then pumLinkToRBNMonitor.Enabled:=True;
    end;
 
    SynRBN;
@@ -568,8 +571,26 @@ var
   lat,long : Currency;
   lat1,long1 : Currency;
   my_loc : String;
+  key : String;
 begin
     my_loc := frmNewQSO.CurrentMyLoc;   //cqrini.ReadString('Station','LOC','JO70GG');
+  //New QSO calls this on every key-up in the call field: same target, same settings and no other change of the
+  //map lines/points since the last call (ob^.chg) -> the map already shows it, skip the plot and the full repaint
+  key := my_loc + '|' + s + '|' + d + '|' + pfx + '|' + BoolToStr(pumShowShortPath.Checked, '1', '0') +
+         BoolToStr(pumShowLongPath.Checked, '1', '0');
+  if pumShowShortPath.Checked or pumShowLongPath.Checked then   //settings PlotGreatCircleArcLine reads
+    key := key + '|' + cqrini.ReadString('Program', 'GraylineGCstep', '') + '|' +
+           cqrini.ReadString('Program', 'GraylineGCLineWidth', '') + '|' +
+           cqrini.ReadString('Program', 'GraylineGBeamLineWidth', '') + '|' +
+           cqrini.ReadString('Program', 'GraylineGCLineSPColor', '') + '|' +
+           cqrini.ReadString('Program', 'GraylineGCLineLPColor', '') + '|' +
+           cqrini.ReadString('Program', 'GraylineGCLineBEColor', '');
+  if key + '|' + IntToStr(ob^.chg) = FKresliKey then
+  begin
+    s := '';
+    d := '';
+    exit
+  end;
   if (s='') or (d='') then
     dmUtils.GetCoordinate(pfx,lat1,long1)
   else begin
@@ -601,6 +622,7 @@ begin
     end
    else
     ob^.jachcucaru(true,long,lat*-1,long1,lat1*-1);
+  FKresliKey := key + '|' + IntToStr(ob^.chg);
   Refresh
 end;
 
@@ -797,12 +819,22 @@ end;
 procedure TfrmGrayline.SynRBN;
 var
   i : Integer;
+  Sig : String;
   c : TColor;
   CqrBand:String;
 
 begin
-  ob^.body_smaz;
   CqrBand := dmUtils.GetBandFromFreq(frmNewQSO.cmbFreq.Text);
+
+  //signature of the dots to draw; it ran every second and repainted the whole map even with no change
+  Sig := CqrBand + '|';
+  for i:=1 to MAX_ITEMS do
+    if (RBNSpotList[i].band <> '') and (CqrBand <> '') and (CqrBand = RBNSpotList[i].band) then
+      Sig := Sig + IntToStr(i) + ':' + RBNSpotList[i].spotter + ':' + IntToStr(RBNSpotList[i].strengt) + ';';
+  if Sig = FRbnSig then
+    exit;
+  FRbnSig := Sig;
+  ob^.body_smaz;
 
   for i:=1 to MAX_ITEMS do
   begin
